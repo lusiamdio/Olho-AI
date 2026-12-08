@@ -1,0 +1,2425 @@
+import express from 'express';
+import http from 'http';
+import fs from 'fs';
+import crypto from 'crypto';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { WebSocketServer, WebSocket } from 'ws';
+import { GoogleGenAI, Type, Modality, type LiveServerMessage } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Load runtime-only .env.local variables if not already present in process.env
+(function loadEnvLocal() {
+  try {
+    const envPath = path.join(__dirname, '.env.local');
+    if (!fs.existsSync(envPath)) return;
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (!process.env[key]) {
+        process.env[key] = val;
+      }
+    }
+  } catch (err) {
+    console.warn('[env.local loader warning]:', err);
+  }
+})();
+
+const CLIENT_HEADERS = { 'User-Agent': 'aistudio-build' };
+
+// Module-scope Gemini SDK clients (server-side only)
+const ai = new GoogleGenAI({
+  httpOptions: { headers: CLIENT_HEADERS },
+});
+
+const decisionsAi = new GoogleGenAI({
+  apiVersion: 'v1beta',
+  httpOptions: { headers: CLIENT_HEADERS },
+});
+
+const liveAi = new GoogleGenAI({
+  apiVersion: 'v1beta',
+  httpOptions: { headers: CLIENT_HEADERS },
+});
+
+function getErrorInfo(err: unknown): { status: number; message: string } {
+  if (err && typeof err === 'object') {
+    const anyErr = err as Record<string, any>;
+    const rawStatus = anyErr.status || anyErr.statusCode || anyErr.code;
+    const status = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+    const message = typeof anyErr.message === 'string' && anyErr.message.trim()
+      ? anyErr.message
+      : 'An unexpected AI service error occurred.';
+    return { status, message };
+  }
+  return { status: 500, message: 'An unexpected AI service error occurred.' };
+}
+
+function sendJsonError(res: express.Response, err: unknown, fallbackContext: string) {
+  console.error(`[API Error - ${fallbackContext}]:`, err);
+  const { status, message } = getErrorInfo(err);
+  res.status(status).json({ error: message });
+}
+
+function cosineSimilarity(a: number[], b: number[]): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < len; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+const translationSchema = {
+  type: Type.OBJECT,
+  properties: {
+    directTranslation: { type: Type.STRING },
+    culturallyAwareTranslation: { type: Type.STRING },
+    explanation: { type: Type.STRING },
+    pronunciation: { type: Type.STRING },
+    linguisticAnalysis: {
+      type: Type.OBJECT,
+      properties: {
+        structural: {
+          type: Type.OBJECT,
+          properties: {
+            tonality: { type: Type.STRING },
+            nounClasses: { type: Type.STRING },
+            phonetics: { type: Type.STRING },
+            grammarNotes: { type: Type.STRING },
+          },
+        },
+        sociolinguistic: {
+          type: Type.OBJECT,
+          properties: {
+            intellectualization: { type: Type.STRING },
+            translanguaging: { type: Type.STRING },
+            culturalContext: { type: Type.STRING },
+          },
+        },
+        glottolog: {
+          type: Type.OBJECT,
+          properties: {
+            family: { type: Type.STRING },
+            parent: { type: Type.STRING },
+            glottocode: { type: Type.STRING },
+            features: { type: Type.STRING },
+          },
+        },
+      },
+    },
+  },
+  required: ['directTranslation', 'culturallyAwareTranslation', 'explanation'],
+};
+
+const emailLocalizationSchema = {
+  type: Type.OBJECT,
+  properties: {
+    subject: { type: Type.STRING },
+    body: { type: Type.STRING },
+    culturalTips: { type: Type.ARRAY, items: { type: Type.STRING } },
+  },
+  required: ['subject', 'body', 'culturalTips'],
+};
+
+const bookTranslationSchema = {
+  type: Type.OBJECT,
+  properties: {
+    translation: { type: Type.STRING },
+    notes: { type: Type.STRING },
+    annotations: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          originalPhrase: { type: Type.STRING },
+          type: { type: Type.STRING, enum: ['idiom', 'cultural', 'proverb', 'entity'] },
+          explanation: { type: Type.STRING },
+        },
+        required: ['originalPhrase', 'type', 'explanation'],
+      },
+    },
+    metrics: {
+      type: Type.OBJECT,
+      properties: {
+        culturalAccuracy: { type: Type.NUMBER },
+        idiomPreservation: { type: Type.NUMBER },
+        readability: { type: Type.NUMBER },
+        localizationDepth: { type: Type.NUMBER },
+      },
+      required: ['culturalAccuracy', 'idiomPreservation', 'readability', 'localizationDepth'],
+    },
+  },
+  required: ['translation'],
+};
+
+const MEETING_BAAS_API_URL = 'https://api.meetingbaas.com';
+const MEETING_BAAS_CALLBACK_SECRET =
+  process.env.MEETING_BAAS_CALLBACK_SECRET || crypto.randomBytes(24).toString('hex');
+
+interface MeetingUtterance {
+  speaker: string;
+  text: string;
+  start?: number;
+  end?: number;
+  confidence?: number;
+  language?: string;
+}
+
+interface MeetingSpeakerState {
+  name: string;
+  id: number | null;
+  timestamp: number;
+  isSpeaking: boolean;
+}
+
+interface MeetingChatMessage {
+  message_id: string;
+  sender_name: string;
+  text: string;
+  sent_at: string;
+}
+
+interface TrackedMeetingBot {
+  bot_id: string;
+  bot_name: string;
+  meeting_url: string;
+  platform: 'zoom' | 'meet' | 'teams' | 'unknown';
+  status: string;
+  status_history: { code: string; created_at: string; error_message?: string }[];
+  transcription_provider: string;
+  streaming_mode: 'transcription' | 'audio' | 'none';
+  stream_session_active: boolean;
+  interim_text: string;
+  live_utterances: MeetingUtterance[];
+  transcript_text: string;
+  speakers: MeetingSpeakerState[];
+  participants: any[];
+  chat_messages: MeetingChatMessage[];
+  artifacts: {
+    transcription?: string;
+    raw_transcription?: string;
+    mp4?: string;
+    audio?: string;
+    diarization?: string;
+    chat_messages?: string;
+  };
+  duration_seconds?: number;
+  error_message?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface WebhookEventLog {
+  id: string;
+  event: string;
+  bot_id?: string;
+  status_code?: string;
+  summary: string;
+  received_at: string;
+  source: 'webhook' | 'callback' | 'stream';
+}
+
+const trackedBots = new Map<string, TrackedMeetingBot>();
+const streamTokenToBotId = new Map<string, string>();
+const validStreamTokens = new Set<string>();
+const processedWebhookIds = new Set<string>();
+const webhookLogs: WebhookEventLog[] = [];
+const meetingSseClients = new Set<express.Response>();
+
+function getMeetingBaasKey(): string {
+  return (process.env.MEETING_BAAS_API_KEY || '').trim();
+}
+
+function detectPlatform(meetingUrl: string): 'zoom' | 'meet' | 'teams' | 'unknown' {
+  const lower = meetingUrl.toLowerCase();
+  if (lower.includes('zoom.us')) return 'zoom';
+  if (lower.includes('meet.google.com')) return 'meet';
+  if (lower.includes('teams.microsoft.com') || lower.includes('teams.live.com')) return 'teams';
+  return 'unknown';
+}
+
+function validateMeetingUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (!parsed.hostname || parsed.hostname === 'localhost' || /^(\d+\.){3}\d+$/.test(parsed.hostname)) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedArtifactUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host === '169.254.169.254' ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return (
+      host.endsWith('.amazonaws.com') ||
+      host.endsWith('.cloudfront.net') ||
+      host.endsWith('.meetingbaas.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function getBaseUrls(req: express.Request): { httpBase: string; wsBase: string } {
+  const configuredAppUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configuredAppUrl && /^https?:\/\//i.test(configuredAppUrl)) {
+    const wsBase = configuredAppUrl.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+    return { httpBase: configuredAppUrl, wsBase };
+  }
+  const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000').split(',')[0].trim();
+  const httpBase = `${protoHeader}://${host}`;
+  const wsProto = protoHeader === 'https' ? 'wss' : 'ws';
+  return { httpBase, wsBase: `${wsProto}://${host}` };
+}
+
+function broadcastMeetingEvent(event: string, payload: any) {
+  const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of meetingSseClients) {
+    try {
+      client.write(frame);
+    } catch {
+      meetingSseClients.delete(client);
+    }
+  }
+}
+
+function appendWebhookLog(entry: Omit<WebhookEventLog, 'id' | 'received_at'>) {
+  const record: WebhookEventLog = {
+    id: crypto.randomUUID(),
+    received_at: new Date().toISOString(),
+    ...entry,
+  };
+  webhookLogs.unshift(record);
+  if (webhookLogs.length > 80) webhookLogs.length = 80;
+  broadcastMeetingEvent('meeting-log', record);
+}
+
+function upsertTrackedBot(botId: string, patch: Partial<TrackedMeetingBot>): TrackedMeetingBot {
+  const existing = trackedBots.get(botId) || {
+    bot_id: botId,
+    bot_name: patch.bot_name || 'Olho Cultural Agent',
+    meeting_url: patch.meeting_url || '',
+    platform: detectPlatform(patch.meeting_url || ''),
+    status: patch.status || 'queued',
+    status_history: [],
+    transcription_provider: patch.transcription_provider || 'gladia',
+    streaming_mode: patch.streaming_mode || 'transcription',
+    stream_session_active: false,
+    interim_text: '',
+    live_utterances: [],
+    transcript_text: '',
+    speakers: [],
+    participants: [],
+    chat_messages: [],
+    artifacts: {},
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+
+  const merged: TrackedMeetingBot = {
+    ...existing,
+    ...patch,
+    platform: patch.meeting_url ? detectPlatform(patch.meeting_url) : existing.platform,
+    artifacts: { ...existing.artifacts, ...(patch.artifacts || {}) },
+    updated_at: new Date().toISOString(),
+  };
+
+  trackedBots.set(botId, merged);
+  if (trackedBots.size > 50) {
+    const oldestKey = trackedBots.keys().next().value;
+    if (oldestKey) trackedBots.delete(oldestKey);
+  }
+  broadcastMeetingEvent('bot-update', merged);
+  return merged;
+}
+
+function formatUtterancesToTranscript(utterances: MeetingUtterance[]): string {
+  return utterances
+    .map((u) => {
+      const speaker = u.speaker || 'Speaker';
+      const ts = typeof u.start === 'number' ? `[${Math.floor(u.start / 60).toString().padStart(2, '0')}:${Math.floor(u.start % 60).toString().padStart(2, '0')}] ` : '';
+      return `${ts}${speaker}: ${u.text}`;
+    })
+    .join('\n');
+}
+
+async function fetchAndNormalizeTranscriptArtifact(artifactUrl: string): Promise<{
+  transcriptText: string;
+  utterances: MeetingUtterance[];
+  rawSummary?: string;
+  languages?: string[];
+}> {
+  if (!isAllowedArtifactUrl(artifactUrl)) {
+    throw new Error('Blocked untrusted transcription artifact URL.');
+  }
+  const resp = await fetch(artifactUrl);
+  if (!resp.ok) {
+    throw new Error(`Failed to download transcription artifact (${resp.status}).`);
+  }
+  const json: any = await resp.json();
+
+  // Standardized output_transcription.json: { result: { utterances: [...] } }
+  const outputUtterances = json?.result?.utterances || json?.utterances;
+  if (Array.isArray(outputUtterances)) {
+    const normalized: MeetingUtterance[] = outputUtterances
+      .filter((u: any) => u && String(u.text || '').trim())
+      .map((u: any) => ({
+        speaker: u.speaker || 'Speaker',
+        text: String(u.text).trim(),
+        start: typeof u.start === 'number' ? u.start : undefined,
+        end: typeof u.end === 'number' ? u.end : undefined,
+        language: u.language || undefined,
+      }));
+    return {
+      transcriptText: formatUtterancesToTranscript(normalized),
+      utterances: normalized,
+      languages: Array.from(new Set(normalized.map((u) => u.language).filter(Boolean) as string[])),
+    };
+  }
+
+  // Raw transcription.json: { bot_id, transcriptions: [{ transcription: { utterances, summary, languages } }] }
+  if (Array.isArray(json?.transcriptions)) {
+    const allUtterances: MeetingUtterance[] = [];
+    const summaries: string[] = [];
+    const langs = new Set<string>();
+    for (const chunk of json.transcriptions) {
+      const t = chunk?.transcription || chunk;
+      if (t?.summary) summaries.push(String(t.summary));
+      if (Array.isArray(t?.languages)) t.languages.forEach((l: string) => langs.add(l));
+      if (Array.isArray(t?.utterances)) {
+        for (const u of t.utterances) {
+          if (u?.text) {
+            allUtterances.push({
+              speaker: u.speaker || `Speaker ${u.channel ?? ''}`.trim() || 'Speaker',
+              text: String(u.text).trim(),
+              start: typeof u.start === 'number' ? u.start : undefined,
+              end: typeof u.end === 'number' ? u.end : undefined,
+              language: u.language || undefined,
+            });
+          }
+        }
+      }
+    }
+    return {
+      transcriptText: formatUtterancesToTranscript(allUtterances),
+      utterances: allUtterances,
+      rawSummary: summaries.join('\n\n') || undefined,
+      languages: Array.from(langs),
+    };
+  }
+
+  return { transcriptText: JSON.stringify(json, null, 2), utterances: [] };
+}
+
+function verifySvixWebhook(
+  rawBody: string,
+  headers: http.IncomingHttpHeaders,
+  secret: string
+): boolean {
+  const svixId = String(headers['svix-id'] || '').trim();
+  const svixTimestamp = String(headers['svix-timestamp'] || '').trim();
+  const svixSignature = String(headers['svix-signature'] || '').trim();
+  if (!svixId || !svixTimestamp || !svixSignature) return false;
+
+  const tsNum = Number(svixTimestamp);
+  if (!Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {
+    return false;
+  }
+
+  const secretBody = secret.startsWith('whsec_') ? secret.slice(6) : secret;
+  const secretBytes = Buffer.from(secretBody, 'base64');
+  const signedPayload = `${svixId}.${svixTimestamp}.${rawBody}`;
+  const expectedSig = crypto.createHmac('sha256', secretBytes).update(signedPayload).digest('base64');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+
+  const candidates = svixSignature.split(/\s+/);
+  for (const part of candidates) {
+    const [version, sig] = part.split(',');
+    if (version === 'v1' && sig) {
+      const sigBuf = Buffer.from(sig, 'utf8');
+      if (sigBuf.length === expectedBuf.length && crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+async function meetingBaasFetch(endpoint: string, init: RequestInit = {}) {
+  const apiKey = getMeetingBaasKey();
+  if (!apiKey) {
+    throw Object.assign(new Error('MEETING_BAAS_API_KEY is not configured on the server.'), { status: 503 });
+  }
+  const resp = await fetch(`${MEETING_BAAS_API_URL}${endpoint}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-meeting-baas-api-key': apiKey,
+      ...(init.headers || {}),
+    },
+  });
+  const text = await resp.text();
+  let json: any = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch {
+    json = { message: text };
+  }
+  if (!resp.ok) {
+    const msg = json?.message || json?.error || `MeetingBaaS request failed (${resp.status})`;
+    throw Object.assign(new Error(msg), { status: resp.status });
+  }
+  return json;
+}
+
+async function startServer() {
+  const app = express();
+  app.use(
+    express.json({
+      limit: '50mb',
+      verify: (req: any, _res, buf) => {
+        if (req.originalUrl?.startsWith('/api/meeting-agent/webhook')) {
+          req.rawBody = buf.toString('utf8');
+        }
+      },
+    })
+  );
+
+  // Healthcheck
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // --- MEETINGBAAS v2 AGENT INFRASTRUCTURE ---
+  app.get('/api/meeting-agent/config', (req, res) => {
+    const { httpBase, wsBase } = getBaseUrls(req);
+    res.json({
+      configured: Boolean(getMeetingBaasKey()),
+      webhookEndpoint: `${httpBase}/api/meeting-agent/webhook`,
+      callbackEndpoint: `${httpBase}/api/meeting-agent/callback`,
+      streamWsEndpoint: `${wsBase}/ws/meetingbaas-stream`,
+      hasWebhookSecret: Boolean(process.env.MEETING_BAAS_WEBHOOK_SECRET),
+      activeBotsCount: Array.from(trackedBots.values()).filter(
+        (b) => !['completed', 'failed', 'call_ended'].includes(b.status)
+      ).length,
+    });
+  });
+
+  app.get('/api/meeting-agent/events', (req, res) => {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    });
+    res.write(
+      `event: snapshot\ndata: ${JSON.stringify({
+        bots: Array.from(trackedBots.values()),
+        logs: webhookLogs.slice(0, 30),
+      })}\n\n`
+    );
+    meetingSseClients.add(res);
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+      }
+    }, 25000);
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      meetingSseClients.delete(res);
+    });
+  });
+
+  app.get('/api/meeting-agent/bots', async (_req, res) => {
+    try {
+      let remoteBots: any[] = [];
+      let listNote: string | null = null;
+      if (getMeetingBaasKey()) {
+        try {
+          const resp = await meetingBaasFetch('/v2/bots?limit=25');
+          remoteBots = Array.isArray(resp?.data) ? resp.data : [];
+          for (const rb of remoteBots) {
+            const id = rb.bot_id || rb.id;
+            if (!id) continue;
+            upsertTrackedBot(id, {
+              bot_id: id,
+              bot_name: rb.bot_name || 'Meeting Agent',
+              meeting_url: rb.meeting_url || '',
+              status: typeof rb.status === 'string' ? rb.status : rb.status?.code || 'unknown',
+              duration_seconds: rb.duration_seconds,
+              participants: Array.isArray(rb.participants) ? rb.participants : undefined,
+              artifacts: {
+                transcription: rb.transcription,
+                raw_transcription: rb.raw_transcription,
+                mp4: rb.video || rb.mp4,
+                audio: rb.audio,
+                diarization: rb.diarization,
+                chat_messages: rb.chat_messages,
+              },
+            });
+          }
+        } catch (err: any) {
+          if (err?.status === 403) {
+            listNote = 'Key has Sending Access only; displaying local tracked sessions & webhook events.';
+          } else {
+            listNote = err?.message || 'Unable to sync remote bot list.';
+          }
+        }
+      }
+      res.json({
+        bots: Array.from(trackedBots.values()).sort(
+          (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+        ),
+        logs: webhookLogs.slice(0, 30),
+        note: listNote,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'listing meeting bots');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots', async (req, res) => {
+    try {
+      const {
+        meetingUrl,
+        botName = 'Olho Cultural Agent',
+        transcriptionProvider = 'gladia',
+        transcriptionLanguage = '',
+        customVocabulary = [],
+        enableSummary = true,
+        enableStreaming = true,
+        streamingMode = 'transcription',
+        enableCallback = true,
+        recordingMode = 'speaker_view',
+        requestedBy = '',
+      } = req.body;
+
+      const safeUrl = validateMeetingUrl(String(meetingUrl || ''));
+      if (!safeUrl) {
+        return res.status(400).json({ error: 'Provide a valid Zoom, Google Meet, or Microsoft Teams URL.' });
+      }
+
+      const { httpBase, wsBase } = getBaseUrls(req);
+      const streamToken = crypto.randomBytes(18).toString('hex');
+      const allowedProviders = ['gladia', 'deepgram', 'assemblyai', 'speechmatics', 'soniox', 'elevenlabs'];
+      const provider = allowedProviders.includes(transcriptionProvider) ? transcriptionProvider : 'gladia';
+
+      const vocabList: string[] = Array.isArray(customVocabulary)
+        ? customVocabulary.map((v: any) => String(v).trim()).filter(Boolean).slice(0, 40)
+        : String(customVocabulary || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, 40);
+
+      // Build batch transcription custom_params (Gladia pre-recorded shape)
+      const batchCustomParams: Record<string, any> = {};
+      if (provider === 'gladia') {
+        if (transcriptionLanguage) {
+          batchCustomParams.language_config = {
+            languages: [transcriptionLanguage],
+            detect_language: true,
+          };
+        }
+        if (enableSummary) {
+          batchCustomParams.summarization = true;
+          batchCustomParams.summarization_config = { type: 'bullet_points' };
+        }
+        if (vocabList.length > 0) {
+          batchCustomParams.custom_vocabulary = vocabList;
+        }
+      }
+
+      // MeetingBaaS v2 bot creation payload
+      const batchProvider = provider === 'elevenlabs' ? 'gladia' : provider;
+      const payload: Record<string, any> = {
+        meeting_url: safeUrl,
+        bot_name: String(botName).trim().slice(0, 80) || 'Olho Cultural Agent',
+        recording_mode: recordingMode,
+        transcription_enabled: true,
+        transcription_config: {
+          provider: batchProvider,
+          ...(Object.keys(batchCustomParams).length > 0 ? { custom_params: batchCustomParams } : {}),
+        },
+        extra: {
+          source: 'olho-meeting-insights',
+          requested_by: requestedBy ? String(requestedBy).slice(0, 120) : undefined,
+        },
+      };
+
+      if (enableCallback) {
+        payload.callback_enabled = true;
+        payload.callback_config = {
+          url: `${httpBase}/api/meeting-agent/callback`,
+          method: 'POST',
+          secret: MEETING_BAAS_CALLBACK_SECRET,
+        };
+      }
+
+      if (enableStreaming && streamingMode !== 'none') {
+        validStreamTokens.add(streamToken);
+        const streamOutputUrl = `${wsBase}/ws/meetingbaas-stream?session=${streamToken}`;
+
+        if (streamingMode === 'transcription') {
+          const liveCustomParams: Record<string, any> = {};
+          if (provider === 'gladia' && transcriptionLanguage) {
+            liveCustomParams.language_config = { languages: [transcriptionLanguage] };
+          }
+          payload.streaming_enabled = true;
+          payload.streaming_config = {
+            mode: 'transcription',
+            output_url: streamOutputUrl,
+            transcription: {
+              provider,
+              api_key: null,
+              custom_params: Object.keys(liveCustomParams).length > 0 ? liveCustomParams : null,
+              region: null,
+            },
+          };
+        } else {
+          // Raw audio mode (16kHz PCM so Gemini Live Scribe can also transcribe it directly)
+          payload.streaming_enabled = true;
+          payload.streaming_config = {
+            output_url: streamOutputUrl,
+            input_url: null,
+            audio_frequency: 16000,
+          };
+        }
+      }
+
+      const mbResponse = await meetingBaasFetch('/v2/bots', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+
+      const botId = mbResponse?.data?.bot_id || mbResponse?.bot_id;
+      if (!botId) {
+        return res.status(502).json({ error: 'MeetingBaaS did not return a bot_id.' });
+      }
+
+      if (enableStreaming && streamingMode !== 'none') {
+        streamTokenToBotId.set(streamToken, botId);
+      }
+
+      const tracked = upsertTrackedBot(botId, {
+        bot_id: botId,
+        bot_name: payload.bot_name,
+        meeting_url: safeUrl,
+        status: 'queued',
+        status_history: [{ code: 'queued', created_at: new Date().toISOString() }],
+        transcription_provider: provider,
+        streaming_mode: enableStreaming ? streamingMode : 'none',
+      });
+
+      appendWebhookLog({
+        event: 'bot.dispatched',
+        bot_id: botId,
+        status_code: 'queued',
+        summary: `${payload.bot_name} dispatched (${provider} · ${streamingMode} stream)`,
+        source: 'webhook',
+      });
+
+      res.status(201).json({ bot: tracked, raw: mbResponse });
+    } catch (err) {
+      sendJsonError(res, err, 'deploying meeting agent');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots/scheduled', async (req, res) => {
+    try {
+      const { meetingUrl, botName = 'Olho Scheduled Agent', joinAt, transcriptionProvider = 'gladia' } = req.body;
+      const safeUrl = validateMeetingUrl(String(meetingUrl || ''));
+      if (!safeUrl) {
+        return res.status(400).json({ error: 'Provide a valid Zoom, Google Meet, or Microsoft Teams URL.' });
+      }
+      if (!joinAt) {
+        return res.status(400).json({ error: 'Scheduled join timestamp is required.' });
+      }
+
+      const { httpBase } = getBaseUrls(req);
+      const mbResponse = await meetingBaasFetch('/v2/bots/scheduled', {
+        method: 'POST',
+        body: JSON.stringify({
+          meeting_url: safeUrl,
+          bot_name: String(botName).slice(0, 80),
+          join_at: new Date(joinAt).toISOString(),
+          transcription_enabled: true,
+          transcription_config: { provider: transcriptionProvider === 'elevenlabs' ? 'gladia' : transcriptionProvider },
+          callback_enabled: true,
+          callback_config: {
+            url: `${httpBase}/api/meeting-agent/callback`,
+            method: 'POST',
+            secret: MEETING_BAAS_CALLBACK_SECRET,
+          },
+        }),
+      });
+      res.status(201).json(mbResponse);
+    } catch (err) {
+      sendJsonError(res, err, 'scheduling meeting agent');
+    }
+  });
+
+  app.get('/api/meeting-agent/bots/:botId', async (req, res) => {
+    try {
+      const { botId } = req.params;
+      const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}`);
+      const d = mbResponse?.data || mbResponse;
+      const tracked = upsertTrackedBot(botId, {
+        bot_id: botId,
+        bot_name: d.bot_name,
+        meeting_url: d.meeting_url,
+        status: typeof d.status === 'string' ? d.status : d.status?.code || 'unknown',
+        duration_seconds: d.duration_seconds,
+        participants: Array.isArray(d.participants) ? d.participants : undefined,
+        artifacts: {
+          transcription: d.transcription,
+          raw_transcription: d.raw_transcription,
+          mp4: d.video || d.mp4,
+          audio: d.audio,
+          diarization: d.diarization,
+          chat_messages: d.chat_messages,
+        },
+      });
+      res.json({ bot: tracked, raw: d });
+    } catch (err) {
+      sendJsonError(res, err, 'fetching meeting bot details');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots/:botId/transcript', async (req, res) => {
+    try {
+      const { botId } = req.params;
+      let bot = trackedBots.get(botId);
+
+      // Refresh from MeetingBaaS details if artifact URL isn't cached yet
+      if (!bot?.artifacts?.transcription && !bot?.artifacts?.raw_transcription) {
+        try {
+          const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}`);
+          const d = mbResponse?.data || mbResponse;
+          bot = upsertTrackedBot(botId, {
+            bot_id: botId,
+            status: typeof d.status === 'string' ? d.status : d.status?.code || bot?.status || 'unknown',
+            artifacts: {
+              transcription: d.transcription,
+              raw_transcription: d.raw_transcription,
+              mp4: d.video || d.mp4,
+              audio: d.audio,
+              diarization: d.diarization,
+              chat_messages: d.chat_messages,
+            },
+          });
+        } catch {
+          // Fall back to live streamed utterances if key is Sending-only or bot is still live
+        }
+      }
+
+      const artifactUrl = bot?.artifacts?.transcription || bot?.artifacts?.raw_transcription;
+      if (artifactUrl) {
+        const parsed = await fetchAndNormalizeTranscriptArtifact(artifactUrl);
+        const updated = upsertTrackedBot(botId, {
+          transcript_text: parsed.transcriptText,
+          live_utterances: parsed.utterances.length > 0 ? parsed.utterances : bot?.live_utterances,
+        });
+        return res.json({
+          transcriptText: parsed.transcriptText,
+          utterances: parsed.utterances,
+          rawSummary: parsed.rawSummary,
+          languages: parsed.languages,
+          source: 'artifact',
+          bot: updated,
+        });
+      }
+
+      if (bot && (bot.transcript_text || bot.live_utterances.length > 0)) {
+        const liveText = bot.transcript_text || formatUtterancesToTranscript(bot.live_utterances);
+        return res.json({
+          transcriptText: liveText,
+          utterances: bot.live_utterances,
+          source: 'live_stream',
+          bot,
+        });
+      }
+
+      return res.status(404).json({
+        error: 'Transcript is not available yet. Wait for live segments or bot.completed.',
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'loading bot transcript');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots/:botId/leave', async (req, res) => {
+    try {
+      const { botId } = req.params;
+      const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/leave`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      const tracked = upsertTrackedBot(botId, { status: 'api_request_stop' });
+      appendWebhookLog({
+        event: 'bot.leave_requested',
+        bot_id: botId,
+        status_code: 'api_request_stop',
+        summary: 'Leave signal sent to active meeting agent.',
+        source: 'webhook',
+      });
+      res.json({ bot: tracked, raw: mbResponse });
+    } catch (err) {
+      sendJsonError(res, err, 'instructing bot to leave');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots/:botId/resend-webhook', async (req, res) => {
+    try {
+      const { botId } = req.params;
+      const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/resend-webhook`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      res.json(mbResponse);
+    } catch (err) {
+      sendJsonError(res, err, 'resending webhook');
+    }
+  });
+
+  app.post('/api/meeting-agent/bots/:botId/retry-callback', async (req, res) => {
+    try {
+      const { botId } = req.params;
+      const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/retry-callback`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      res.json(mbResponse);
+    } catch (err) {
+      sendJsonError(res, err, 'retrying callback');
+    }
+  });
+
+  async function processMeetingBaasEvent(body: any, source: 'webhook' | 'callback') {
+    const eventName = String(body?.event || '');
+    const data = body?.data || {};
+    const botId = String(data?.bot_id || '');
+    if (!eventName) return;
+
+    if (eventName === 'bot.status_change' && botId) {
+      const code = String(data?.status?.code || 'unknown');
+      const existing = trackedBots.get(botId);
+      const history = existing?.status_history ? [...existing.status_history] : [];
+      history.push({
+        code,
+        created_at: data?.status?.created_at || new Date().toISOString(),
+        error_message: data?.status?.error_message,
+      });
+      upsertTrackedBot(botId, {
+        status: code,
+        status_history: history.slice(-25),
+        error_message: data?.status?.error_message || existing?.error_message,
+      });
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId,
+        status_code: code,
+        summary: `Bot status changed to ${code}${data?.status?.error_message ? `: ${data.status.error_message}` : ''}`,
+        source,
+      });
+    } else if (eventName === 'bot.completed' && botId) {
+      const updated = upsertTrackedBot(botId, {
+        status: 'completed',
+        duration_seconds: data?.duration_seconds,
+        participants: Array.isArray(data?.participants) ? data.participants : undefined,
+        artifacts: {
+          transcription: data?.transcription,
+          raw_transcription: data?.raw_transcription,
+          mp4: data?.mp4 || data?.video,
+          audio: data?.audio,
+          diarization: data?.diarization,
+          chat_messages: data?.chat_messages,
+        },
+      });
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId,
+        status_code: 'completed',
+        summary: `Recording & transcription artifacts ready (${data?.duration_seconds ? `${data.duration_seconds}s` : 'completed'}).`,
+        source,
+      });
+      const artifactUrl = updated.artifacts.transcription || updated.artifacts.raw_transcription;
+      if (artifactUrl) {
+        fetchAndNormalizeTranscriptArtifact(artifactUrl)
+          .then((parsed) => {
+            upsertTrackedBot(botId, {
+              transcript_text: parsed.transcriptText,
+              live_utterances: parsed.utterances.length > 0 ? parsed.utterances : updated.live_utterances,
+            });
+          })
+          .catch((err) => console.warn('[Auto-fetch transcript error]:', err));
+      }
+    } else if (eventName === 'bot.failed' && botId) {
+      const errMsg = data?.error_message || data?.error || data?.status?.error_message || 'Bot execution failed.';
+      upsertTrackedBot(botId, {
+        status: 'failed',
+        error_message: errMsg,
+      });
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId,
+        status_code: 'failed',
+        summary: errMsg,
+        source,
+      });
+    } else if (eventName === 'bot.chat_message' && botId) {
+      const existing = trackedBots.get(botId);
+      const msgs = existing?.chat_messages ? [...existing.chat_messages] : [];
+      const nextMsg: MeetingChatMessage = {
+        message_id: String(data?.message_id || crypto.randomUUID()),
+        sender_name: String(data?.sender_name || 'Participant'),
+        text: String(data?.text || ''),
+        sent_at: String(data?.sent_at || new Date().toISOString()),
+      };
+      if (!msgs.some((m) => m.message_id === nextMsg.message_id)) {
+        msgs.push(nextMsg);
+        upsertTrackedBot(botId, { chat_messages: msgs.slice(-100) });
+      }
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId,
+        summary: `${nextMsg.sender_name}: ${nextMsg.text.slice(0, 80)}`,
+        source,
+      });
+    } else if (botId && eventName.startsWith('bot.participant_')) {
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId,
+        summary: `Participant event (${eventName})`,
+        source,
+      });
+    } else {
+      appendWebhookLog({
+        event: eventName,
+        bot_id: botId || undefined,
+        summary: `Received ${eventName}`,
+        source,
+      });
+    }
+  }
+
+  // Account-level SVIX Webhook endpoint
+  app.post('/api/meeting-agent/webhook', async (req: any, res) => {
+    try {
+      const webhookSecret = (process.env.MEETING_BAAS_WEBHOOK_SECRET || '').trim();
+      if (webhookSecret) {
+        const rawBody = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body || {});
+        if (!verifySvixWebhook(rawBody, req.headers, webhookSecret)) {
+          return res.status(401).json({ error: 'Invalid SVIX webhook signature.' });
+        }
+      }
+
+      const idempotencyKey =
+        String(req.headers['svix-id'] || '') ||
+        String(req.body?.data?.event_id || '');
+      if (idempotencyKey) {
+        if (processedWebhookIds.has(idempotencyKey)) {
+          return res.status(200).json({ ok: true, deduplicated: true });
+        }
+        processedWebhookIds.add(idempotencyKey);
+        if (processedWebhookIds.size > 500) {
+          const first = processedWebhookIds.values().next().value;
+          if (first) processedWebhookIds.delete(first);
+        }
+      }
+
+      await processMeetingBaasEvent(req.body, 'webhook');
+      res.status(200).json({ ok: true });
+    } catch (err) {
+      sendJsonError(res, err, 'processing meeting webhook');
+    }
+  });
+
+  // Per-bot direct Callback endpoint (verifies x-mb-secret)
+  app.post('/api/meeting-agent/callback', async (req, res) => {
+    try {
+      const providedSecret = String(req.headers['x-mb-secret'] || '');
+      const a = Buffer.from(providedSecret, 'utf8');
+      const b = Buffer.from(MEETING_BAAS_CALLBACK_SECRET, 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ error: 'Invalid callback secret.' });
+      }
+      await processMeetingBaasEvent(req.body, 'callback');
+      res.status(200).json({ ok: true });
+    } catch (err) {
+      sendJsonError(res, err, 'processing meeting callback');
+    }
+  });
+
+  // --- LIVE VOICES DISCOVERY ---
+  app.get('/api/live/voices', async (_req, res) => {
+    try {
+      const { voices = [] } = await liveAi.voices.list({
+        type: ['prebuilt'],
+        page_size: 100,
+      });
+      res.json({ voices });
+    } catch (err) {
+      sendJsonError(res, err, 'listing voices');
+    }
+  });
+
+  // --- EXISTING GEMINI TRANSLATION & CONTENT ROUTES (SERVER-SIDE) ---
+  app.post('/api/gemini/translate', async (req, res) => {
+    try {
+      const {
+        text,
+        sourceLang,
+        targetLang,
+        tone,
+        targetRegion,
+        glottologInfo,
+        attachments = [],
+        glossaryTerms = [],
+        assetType = 'General Communication',
+        includeBackTranslation = false,
+      } = req.body;
+      const regionInstruction = targetRegion && targetRegion !== 'General'
+        ? `STRICT REGIONAL LOCALIZATION: You are translating specifically for ${targetRegion}. Use vocabulary, idioms, and social etiquette specific to ${targetRegion}.`
+        : 'Standard Localization: Translate for a general audience of the target language.';
+
+      const glottologPrompt = glottologInfo
+        ? `\n[SCIENTIFIC CLASSIFICATION - GLOTTOLOG]\nTarget Language: ${targetLang}\nFamily: ${glottologInfo.family} > ${glottologInfo.parent}\nGlottocode: ${glottologInfo.glottocode}\nTypological Features: ${glottologInfo.features}\nStrictly adhere to these structural rules.`
+        : '';
+
+      const glossaryPrompt = Array.isArray(glossaryTerms) && glossaryTerms.length > 0
+        ? `\n[MANDATORY GLOSSARY / TERMINOLOGY LOCK]\nEnforce these exact term rules (preserve Do-Not-Translate terms verbatim or use the specified localized equivalent):\n${glossaryTerms
+            .map((g: any) => `- "${g.source}" -> ${g.lockVerbatim ? 'KEEP VERBATIM (Do Not Translate)' : `"${g.target}"`}${g.notes ? ` (${g.notes})` : ''}`)
+            .join('\n')}`
+        : '';
+
+      const backTranslationInstruction = includeBackTranslation
+        ? '\nAlso verify accuracy by providing a strict literal back-translation into the source language inside "explanation" under a "Back-Translation Verification:" heading.'
+        : '';
+
+      const prompt = `You are an expert Enterprise Localization & Cultural Intelligence AI specialized in African and global languages, rooted in the "African Linguistic Gaze".
+Asset Type: ${assetType}
+Task: Localize the source text from ${sourceLang} to ${targetLang}.
+Target Tone: ${tone}.
+${regionInstruction}
+${glottologPrompt}${glossaryPrompt}${backTranslationInstruction}
+
+Output JSON matching the schema with: directTranslation, culturallyAwareTranslation, explanation, pronunciation, and linguisticAnalysis.
+Source Text: "${text}"`;
+
+      const parts: any[] = [];
+      for (const att of attachments) {
+        if (att?.data && att?.mimeType) {
+          parts.push({ inlineData: { mimeType: att.mimeType, data: att.data } });
+        }
+      }
+      parts.push({ text: prompt });
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: { parts },
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: translationSchema,
+        },
+      });
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'translating');
+    }
+  });
+
+  app.post('/api/gemini/batch-translate', async (req, res) => {
+    try {
+      const {
+        texts,
+        sourceLang,
+        targetLang,
+        tone,
+        context,
+        targetRegion,
+        glottologInfo,
+        glossaryTerms = [],
+        assetType = 'Enterprise Strings',
+      } = req.body;
+      const regionInstruction = targetRegion && targetRegion !== 'General' ? `Target Region: ${targetRegion}.` : '';
+      const glottologPrompt = glottologInfo
+        ? `\n[GLOTTOLOG] Family: ${glottologInfo.family} > ${glottologInfo.parent}. Features: ${glottologInfo.features}`
+        : '';
+      const glossaryPrompt = Array.isArray(glossaryTerms) && glossaryTerms.length > 0
+        ? `\n[MANDATORY GLOSSARY]\n${glossaryTerms
+            .map((g: any) => `- "${g.source}" -> ${g.lockVerbatim ? 'KEEP VERBATIM' : `"${g.target}"`}`)
+            .join('\n')}`
+        : '';
+
+      const prompt = `Batch localize these ${assetType} items from ${sourceLang} to ${targetLang} with a ${tone} tone.
+Context: ${context || 'Enterprise operations'}. ${regionInstruction}${glottologPrompt}${glossaryPrompt}
+Preserve technical, legal, and placeholder tokens (such as {name}, %s, {{var}}) accurately. Return a JSON array.
+Texts: ${JSON.stringify(texts)}`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                original: { type: Type.STRING },
+                directTranslation: { type: Type.STRING },
+                culturallyAwareTranslation: { type: Type.STRING },
+                explanation: { type: Type.STRING },
+                pronunciation: { type: Type.STRING },
+              },
+              required: ['original', 'directTranslation', 'culturallyAwareTranslation', 'explanation'],
+            },
+          },
+        },
+      });
+      res.json(JSON.parse((response.text || '[]').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'batch translating');
+    }
+  });
+
+  // --- LOCALIZATION STUDIO: MULTI-MARKET ROLLOUT & STRATEGY BRIEF ---
+  app.post('/api/studio/strategy', async (req, res) => {
+    try {
+      const {
+        text,
+        sourceLang = 'en',
+        targetMarkets = [],
+        tone = 'Business',
+        assetType = 'Campaign Copy',
+        context = '',
+        glossaryTerms = [],
+        includeBackTranslation = true,
+      } = req.body;
+
+      if (!text || !String(text).trim()) {
+        return res.status(400).json({ error: 'Source text is required for localization strategy.' });
+      }
+      if (!Array.isArray(targetMarkets) || targetMarkets.length === 0) {
+        return res.status(400).json({ error: 'Select at least one target language/market.' });
+      }
+
+      const marketSpecs = targetMarkets.slice(0, 6).map((m: any) =>
+        `${m.langName || m.langCode} (${m.region || 'General'})`
+      );
+
+      const glossaryPrompt = Array.isArray(glossaryTerms) && glossaryTerms.length > 0
+        ? `\n[TERMINOLOGY LOCK RULES]\n${glossaryTerms
+            .map((g: any) => `- "${g.source}" -> ${g.lockVerbatim ? 'KEEP VERBATIM' : `"${g.target}"`}${g.notes ? ` (${g.notes})` : ''}`)
+            .join('\n')}`
+        : '';
+
+      const prompt = `You are the Principal Localization Strategist & African Cultural Intelligence Architect at Olho AI.
+Analyze the source asset and produce an operational multi-market localization rollout package plus an executive strategy brief.
+
+Source Language: ${sourceLang}
+Asset Type: ${assetType}
+Persona / Tone: ${tone}
+Operational Context: ${context || 'Pan-African commercial deployment'}
+Target Markets: ${marketSpecs.join('; ')}
+Include Literal Back-Translation: ${includeBackTranslation ? 'Yes' : 'No'}
+${glossaryPrompt}
+
+Source Asset:
+"""
+${String(text).trim()}
+"""
+
+Return structured JSON with:
+1. strategyBrief: executiveFraming, stakeholderHierarchyNotes, launchReadinessSummary, channelCadence (array of { channel, recommendation, timing }), culturalAndRegulatoryRisks (array of { severity, market, risk, mitigation }).
+2. marketVariants: one object per target market in the exact order listed above, containing targetLang, targetRegion, localizedCopy, literalBackTranslation, glossaryCompliance ("Verified", "Partial", or "No Rules"), glossaryNotes, and culturalRationale.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              strategyBrief: {
+                type: Type.OBJECT,
+                properties: {
+                  executiveFraming: { type: Type.STRING },
+                  stakeholderHierarchyNotes: { type: Type.STRING },
+                  launchReadinessSummary: { type: Type.STRING },
+                  channelCadence: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        channel: { type: Type.STRING },
+                        recommendation: { type: Type.STRING },
+                        timing: { type: Type.STRING },
+                      },
+                      required: ['channel', 'recommendation', 'timing'],
+                    },
+                  },
+                  culturalAndRegulatoryRisks: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                        market: { type: Type.STRING },
+                        risk: { type: Type.STRING },
+                        mitigation: { type: Type.STRING },
+                      },
+                      required: ['severity', 'market', 'risk', 'mitigation'],
+                    },
+                  },
+                },
+                required: ['executiveFraming', 'stakeholderHierarchyNotes', 'launchReadinessSummary', 'channelCadence', 'culturalAndRegulatoryRisks'],
+              },
+              marketVariants: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    targetLang: { type: Type.STRING },
+                    targetRegion: { type: Type.STRING },
+                    localizedCopy: { type: Type.STRING },
+                    literalBackTranslation: { type: Type.STRING },
+                    glossaryCompliance: { type: Type.STRING, enum: ['Verified', 'Partial', 'No Rules'] },
+                    glossaryNotes: { type: Type.STRING },
+                    culturalRationale: { type: Type.STRING },
+                  },
+                  required: ['targetLang', 'targetRegion', 'localizedCopy', 'literalBackTranslation', 'glossaryCompliance', 'culturalRationale'],
+                },
+              },
+            },
+            required: ['strategyBrief', 'marketVariants'],
+          },
+        },
+      });
+
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'generating localization strategy');
+    }
+  });
+
+  app.post('/api/gemini/localize-email', async (req, res) => {
+    try {
+      const { subject, body, targetLang, tone, context, targetRegion } = req.body;
+      const regionContext = targetRegion ? `Target Region: ${targetRegion}.` : '';
+      const prompt = `Role: Executive Assistant & Cultural Liaison.
+Task: Localize this email into ${targetLang} with a ${tone} tone.
+Context: ${context}. ${regionContext}
+Align greetings, sign-offs, hierarchy, and directness for ${targetRegion || targetLang}.
+Source Subject: "${subject}"
+Source Body: "${body}"
+Return JSON: { subject, body, culturalTips }.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: emailLocalizationSchema,
+          temperature: 0.5,
+        },
+      });
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'localizing email');
+    }
+  });
+
+  app.post('/api/gemini/tts', async (req, res) => {
+    try {
+      const { text, voiceName = 'Kore' } = req.body;
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash-preview-tts',
+        contents: [{ parts: [{ text }] }],
+        config: {
+          responseModalities: [Modality.AUDIO],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+        },
+      });
+      const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || '';
+      res.json({ audioBase64 });
+    } catch (err) {
+      sendJsonError(res, err, 'generating speech');
+    }
+  });
+
+  app.post('/api/gemini/transcribe', async (req, res) => {
+    try {
+      const { mimeType, data, style = 'normal' } = req.body;
+      const prompt = `Transcribe audio accurately. Style: ${style}. Preserve technical, medical, legal, and regional terms accurately.`;
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: { parts: [{ inlineData: { mimeType, data } }, { text: prompt }] },
+      });
+      res.json({ text: response.text || '' });
+    } catch (err) {
+      sendJsonError(res, err, 'transcribing audio');
+    }
+  });
+
+  app.post('/api/gemini/translate-script', async (req, res) => {
+    try {
+      const { scriptText, sourceLang, targetLang, tone, targetRegion } = req.body;
+      const regionPrompt = targetRegion ? `Localize strictly for ${targetRegion}.` : '';
+      const prompt = `Translate script from ${sourceLang} to ${targetLang} (${tone}). ${regionPrompt} Keep screenplay formatting, adapt for regional cultural resonance while preserving plot points.\nText:\n${scriptText}`;
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: { temperature: 0.5 },
+      });
+      res.json({ text: response.text || '' });
+    } catch (err) {
+      sendJsonError(res, err, 'translating script');
+    }
+  });
+
+  app.post('/api/gemini/translate-book-chunk', async (req, res) => {
+    try {
+      const { chunkText, chunkIndex, totalChunks, sourceLang, targetLang, tone, config } = req.body;
+      const systemInstruction = `Long-form literary translation. Translate meaning, intent, emotion, and cultural significance specific to the target region. Adapt idioms and proverbs faithfully when direct equivalents do not exist.`;
+      const prompt = `Source Language: ${sourceLang}
+Target Language: ${targetLang}
+Target Cultural Context: ${config?.culturalContext || 'General Audience'}
+Genre: ${config?.genre || 'Literary Fiction'}
+Tone: ${tone}
+Style: ${config?.style || 'Adaptive'}
+Dialect: ${config?.dialect || 'Standard'}
+Section: Chunk ${chunkIndex + 1} of ${totalChunks}
+
+Source Text:
+"${chunkText}"
+
+Return valid JSON matching schema.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-neon',
+        contents: prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: bookTranslationSchema,
+          temperature: 0.4,
+        },
+      });
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'translating book chunk');
+    }
+  });
+
+  app.post('/api/gemini/summarize-meeting', async (req, res) => {
+    try {
+      const { transcript, summaryLangName = 'English' } = req.body;
+      const prompt = `Analyze the provided meeting transcript and return a structured JSON report in ${summaryLangName}.
+Extract clear summary, keyPoints, decisions, actionItems (task, owner, deadline, priority), culturalInsights (tone, hierarchy, idioms), and sentiment.
+Transcript:
+"${transcript}"`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+              decisions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              actionItems: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    task: { type: Type.STRING },
+                    owner: { type: Type.STRING },
+                    deadline: { type: Type.STRING },
+                    priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                  },
+                },
+              },
+              culturalInsights: { type: Type.STRING },
+              sentiment: { type: Type.STRING, enum: ['Positive', 'Neutral', 'Negative', 'Tensile'] },
+              sentimentScore: { type: Type.INTEGER },
+            },
+            required: ['summary', 'keyPoints', 'decisions', 'actionItems', 'culturalInsights', 'sentiment'],
+          },
+        },
+      });
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'summarizing meeting');
+    }
+  });
+
+  app.post('/api/gemini/script-analysis', async (req, res) => {
+    try {
+      const { tool, scriptText, translatedText, sourceLang, targetLang } = req.body;
+      let prompt = '';
+      let responseSchema: any = undefined;
+
+      switch (tool) {
+        case 'synopsis':
+          prompt = `Generate logline and synopsis for: ${scriptText} in ${targetLang}. JSON.`;
+          responseSchema = {
+            type: Type.OBJECT,
+            properties: { logline: { type: Type.STRING }, synopsis: { type: Type.STRING } },
+            required: ['logline', 'synopsis'],
+          };
+          break;
+        case 'characters':
+          prompt = `Analyze up to 3 characters in: ${scriptText} for ${targetLang} audience. JSON array.`;
+          responseSchema = {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                description: { type: Type.STRING },
+                motivation: { type: Type.STRING },
+                emotionalArc: { type: Type.STRING },
+              },
+              required: ['name', 'description', 'motivation', 'emotionalArc'],
+            },
+          };
+          break;
+        case 'cultural':
+          prompt = `Compare scripts (${sourceLang} to ${targetLang}). Identify cultural adaptations (idioms, jokes, norms). JSON.\nOriginal: ${scriptText}\nTranslated: ${translatedText}`;
+          responseSchema = {
+            type: Type.OBJECT,
+            properties: {
+              summary: { type: Type.STRING },
+              adaptations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    original: { type: Type.STRING },
+                    adapted: { type: Type.STRING },
+                    reason: { type: Type.STRING },
+                  },
+                  required: ['original', 'adapted', 'reason'],
+                },
+              },
+            },
+            required: ['summary', 'adaptations'],
+          };
+          break;
+        case 'audience':
+          prompt = `Analyze audience reception for: ${scriptText} in ${targetLang} region. JSON.`;
+          responseSchema = {
+            type: Type.OBJECT,
+            properties: {
+              targetDemographic: { type: Type.STRING },
+              keyStrengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+              potentialChallenges: { type: Type.ARRAY, items: { type: Type.STRING } },
+              genreAppeal: { type: Type.STRING },
+            },
+            required: ['targetDemographic', 'keyStrengths', 'potentialChallenges', 'genreAppeal'],
+          };
+          break;
+        case 'scene_breakdown':
+          prompt = `Analyze the script text and extract scene breakdown details (sceneNumber, slugline, location, time, characters, estimatedDuration). JSON array. Script: ${String(scriptText).slice(0, 30000)}`;
+          responseSchema = {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                sceneNumber: { type: Type.INTEGER },
+                slugline: { type: Type.STRING },
+                location: { type: Type.STRING },
+                time: { type: Type.STRING },
+                characters: { type: Type.ARRAY, items: { type: Type.STRING } },
+                estimatedDuration: { type: Type.STRING },
+              },
+              required: ['sceneNumber', 'slugline', 'location', 'time', 'characters', 'estimatedDuration'],
+            },
+          };
+          break;
+        case 'casting_sheet':
+          prompt = `Analyze the script and generate detailed casting sides/profiles for main characters with African cultural nuance. JSON array. Script: ${String(scriptText).slice(0, 30000)}`;
+          responseSchema = {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                role: { type: Type.STRING },
+                ageRange: { type: Type.STRING },
+                gender: { type: Type.STRING },
+                ethnicity: { type: Type.STRING },
+                bio: { type: Type.STRING },
+                requirements: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['role', 'ageRange', 'gender', 'ethnicity', 'bio', 'requirements'],
+            },
+          };
+          break;
+        case 'dubbing_script':
+          prompt = `Translate key dialogue lines to ${targetLang} formatted for dubbing with timecode and lip-sync notes. JSON array. Script: ${String(scriptText).slice(0, 10000)}`;
+          responseSchema = {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                original: { type: Type.STRING },
+                translated: { type: Type.STRING },
+                timecode: { type: Type.STRING },
+                lipSyncNote: { type: Type.STRING },
+              },
+              required: ['original', 'translated', 'timecode', 'lipSyncNote'],
+            },
+          };
+          break;
+        case 'storyboard':
+          prompt = `Analyze key scenes and generate visual storyboard prompts with camera angles and lighting. JSON array. Script: ${String(scriptText).slice(0, 15000)}`;
+          responseSchema = {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                sceneNumber: { type: Type.INTEGER },
+                description: { type: Type.STRING },
+                cameraAngle: { type: Type.STRING },
+                visualPrompt: { type: Type.STRING },
+              },
+              required: ['sceneNumber', 'description', 'cameraAngle', 'visualPrompt'],
+            },
+          };
+          break;
+        default:
+          return res.status(400).json({ error: `Unsupported analysis tool: ${tool}` });
+      }
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+      res.json(JSON.parse((response.text || '{}').trim()));
+    } catch (err) {
+      sendJsonError(res, err, 'analyzing script');
+    }
+  });
+
+  // --- NEW FEATURE 1: CALIBRATED DECISIONS API (gemini-decision-1) ---
+  app.post('/api/decisions/evaluate', async (req, res) => {
+    try {
+      const { input, questions } = req.body;
+      if (!input || typeof input !== 'string' || !input.trim()) {
+        return res.status(400).json({ error: 'Input text is required for decision evaluation.' });
+      }
+      if (!questions || typeof questions !== 'object' || Object.keys(questions).length === 0) {
+        return res.status(400).json({ error: 'At least one decision question is required.' });
+      }
+
+      const response = await decisionsAi.decisions.create({
+        model: 'gemini-decision-1',
+        input: input.trim(),
+        questions,
+      });
+
+      res.json({
+        answers: response.answers || {},
+        usage: response.usage || null,
+        prompt_feedback: response.prompt_feedback || null,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'evaluating decisions');
+    }
+  });
+
+  app.post('/api/decisions/batch', async (req, res) => {
+    try {
+      const { items, questions } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ error: 'Provide at least one item in the batch triage queue.' });
+      }
+      if (!questions || typeof questions !== 'object' || Object.keys(questions).length === 0) {
+        return res.status(400).json({ error: 'Decision rubric questions are required.' });
+      }
+
+      const batchItems = items.slice(0, 25);
+      const results: any[] = [];
+      const concurrency = 4;
+
+      for (let i = 0; i < batchItems.length; i += concurrency) {
+        const chunk = batchItems.slice(i, i + concurrency);
+        const settled = await Promise.all(
+          chunk.map(async (item: any, idx: number) => {
+            const text = String(item?.input || '').trim();
+            const id = String(item?.id || `row-${i + idx + 1}`);
+            const label = String(item?.label || `Item ${i + idx + 1}`);
+            if (!text) {
+              return { id, label, input: text, error: 'Empty row input' };
+            }
+            try {
+              const resp = await decisionsAi.decisions.create({
+                model: 'gemini-decision-1',
+                input: text,
+                questions,
+              });
+              return {
+                id,
+                label,
+                input: text,
+                answers: resp.answers || {},
+                prompt_feedback: resp.prompt_feedback || null,
+              };
+            } catch (err) {
+              const info = getErrorInfo(err);
+              return { id, label, input: text, error: info.message };
+            }
+          })
+        );
+        results.push(...settled);
+      }
+
+      res.json({ results });
+    } catch (err) {
+      sendJsonError(res, err, 'running batch decisions');
+    }
+  });
+
+  // --- NEW FEATURE 2: DOCUMENT & FILE ANALYZER (gemini-4-hydrogen) ---
+  app.post('/api/docs/analyze', async (req, res) => {
+    try {
+      const { fileName, mimeType, base64Data, mode = 'summary', question = '', targetLang = 'English' } = req.body;
+      if (!base64Data || !mimeType) {
+        return res.status(400).json({ error: 'Uploaded file data and MIME type are required.' });
+      }
+
+      const approxBytes = Math.floor((base64Data.length * 3) / 4);
+      let filePart: any;
+      let uploadedFileName: string | null = null;
+
+      if (approxBytes > 15 * 1024 * 1024) {
+        const buffer = Buffer.from(base64Data, 'base64');
+        const blob = new Blob([buffer], { type: mimeType });
+        const uploaded = await ai.files.upload({
+          file: blob,
+          config: { mimeType, displayName: fileName || 'document' },
+        });
+        uploadedFileName = uploaded.name || null;
+        filePart = { fileData: { fileUri: uploaded.uri, mimeType: uploaded.mimeType || mimeType } };
+      } else {
+        filePart = { inlineData: { mimeType, data: base64Data } };
+      }
+
+      let taskInstruction = `Provide an executive summary, key points, structured data highlights, and African market/regional cultural considerations for "${fileName}".`;
+      if (mode === 'qa' && question.trim()) {
+        taskInstruction = `Answer the user's question grounded strictly in the uploaded document "${fileName}": "${question.trim()}". Also provide a concise summary and extracted key points.`;
+      } else if (mode === 'extract') {
+        taskInstruction = `Extract structured entities, metrics, dates, organizations, financial/operational clauses, and key obligations from "${fileName}".`;
+      } else if (mode === 'compliance_audit') {
+        taskInstruction = `Perform a Contract, SLA & Regulatory Compliance Audit on "${fileName}". Populate riskFlags with specific clauses, severity levels (High/Medium/Low), and remediation recommendations, alongside extractedFields and summary.`;
+      } else if (mode === 'action_plan') {
+        taskInstruction = `Extract an operational Execution & Action Plan from "${fileName}". Populate actionPlan with concrete tasks, responsible owners, deadlines, and priority levels (High/Medium/Low), alongside summary and extractedFields.`;
+      }
+
+      const prompt = `You are a precision Enterprise Document & Operations Intelligence analyst for Olho AI.
+Output Language: ${targetLang}.
+${taskInstruction}
+Ground all claims strictly in the attached document. If information is absent from the document, say so explicitly.`;
+
+      try {
+        const response = await ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: [{ role: 'user', parts: [filePart, { text: prompt }] }],
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                answer: { type: Type.STRING },
+                documentType: { type: Type.STRING },
+                keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+                extractedFields: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      label: { type: Type.STRING },
+                      value: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                    },
+                    required: ['label', 'value'],
+                  },
+                },
+                riskFlags: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                      clause: { type: Type.STRING },
+                      recommendation: { type: Type.STRING },
+                    },
+                    required: ['severity', 'clause', 'recommendation'],
+                  },
+                },
+                actionPlan: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      action: { type: Type.STRING },
+                      owner: { type: Type.STRING },
+                      deadline: { type: Type.STRING },
+                      priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                    },
+                    required: ['action', 'owner', 'deadline', 'priority'],
+                  },
+                },
+                culturalNotes: { type: Type.STRING },
+                suggestedQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ['summary', 'keyPoints', 'extractedFields'],
+            },
+          },
+        });
+
+        res.json(JSON.parse((response.text || '{}').trim()));
+      } finally {
+        if (uploadedFileName) {
+          ai.files.delete({ name: uploadedFileName }).catch(() => {});
+        }
+      }
+    } catch (err) {
+      sendJsonError(res, err, 'analyzing document');
+    }
+  });
+
+  // --- NEW FEATURE 3: SMART SEARCH & MATCH (gemini-embedding-2) ---
+  app.post('/api/search/match', async (req, res) => {
+    try {
+      const { query, corpus } = req.body;
+      if (!query || (!query.text?.trim() && !query.base64Data)) {
+        return res.status(400).json({ error: 'Provide query text, image, or audio to search.' });
+      }
+      if (!Array.isArray(corpus) || corpus.length === 0) {
+        return res.status(400).json({ error: 'Corpus must include at least one item.' });
+      }
+
+      const toParts = (item: { type?: string; text?: string; mimeType?: string; base64Data?: string; title?: string }) => {
+        const parts: any[] = [];
+        if (item.base64Data && item.mimeType) {
+          parts.push({ inlineData: { mimeType: item.mimeType, data: item.base64Data } });
+        }
+        const combinedText = [item.title, item.text].filter(Boolean).join(' — ').trim();
+        if (combinedText) {
+          parts.push({ text: combinedText });
+        }
+        return parts;
+      };
+
+      const queryParts = toParts(query);
+      const queryEmbed = await ai.models.embedContent({
+        model: 'gemini-embedding-2',
+        contents: [{ role: 'user', parts: queryParts }],
+        config: {
+          taskType: 'RETRIEVAL_QUERY',
+          outputDimensionality: 768,
+        },
+      });
+
+      const queryVector = queryEmbed.embeddings?.[0]?.values;
+      if (!queryVector || queryVector.length === 0) {
+        return res.status(500).json({ error: 'Failed to compute query embedding vector.' });
+      }
+
+      // Embed corpus items in parallel batches
+      const scored = await Promise.all(
+        corpus.map(async (doc: any) => {
+          const docParts = toParts(doc);
+          const docEmbed = await ai.models.embedContent({
+            model: 'gemini-embedding-2',
+            contents: [{ role: 'user', parts: docParts }],
+            config: {
+              taskType: 'RETRIEVAL_DOCUMENT',
+              title: doc.title || undefined,
+              outputDimensionality: 768,
+            },
+          });
+          const vec = docEmbed.embeddings?.[0]?.values || [];
+          const score = cosineSimilarity(queryVector, vec);
+          return {
+            id: doc.id,
+            title: doc.title,
+            category: doc.category,
+            region: doc.region,
+            type: doc.type || 'text',
+            text: doc.text,
+            similarity: score,
+            dimensions: vec.length,
+          };
+        })
+      );
+
+      scored.sort((a, b) => b.similarity - a.similarity);
+      res.json({
+        results: scored,
+        dimensions: queryVector.length,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'computing semantic embeddings');
+    }
+  });
+
+  // --- NEW FEATURE 4: GROUNDED WEB RESEARCH (gemini-4-hydrogen + Google Search + URL Context) ---
+  app.post('/api/research/query', async (req, res) => {
+    try {
+      const {
+        query,
+        urls = [],
+        region = 'Pan-African',
+        depth = 'comprehensive',
+        playbook = 'general',
+        followUpContext = '',
+      } = req.body;
+      if (!query || typeof query !== 'string' || !query.trim()) {
+        return res.status(400).json({ error: 'Research query is required.' });
+      }
+
+      const cleanedUrls: string[] = Array.isArray(urls)
+        ? urls.map((u: string) => String(u).trim()).filter((u) => /^https?:\/\//i.test(u))
+        : [];
+
+      const tools: any[] = [{ googleSearch: {} }];
+      if (cleanedUrls.length > 0) {
+        tools.push({ urlContext: {} });
+      }
+
+      const urlSection = cleanedUrls.length > 0
+        ? `\nInspect and synthesize context from these specific URLs as well:\n${cleanedUrls.join('\n')}`
+        : '';
+
+      const playbookGuidance: Record<string, string> = {
+        market_entry: 'Focus on Market Entry Mechanics, Payment Corridors, Licensing Timelines, and Go-To-Market Operations.',
+        regulatory: 'Focus on Regulatory Directives, Cross-Border Compliance (AfCFTA/CEMAC/ECOWAS/EAC), Data Residency, and Filing Requirements.',
+        competitor_audit: 'Focus on Competitor Presence, Local Language Coverage, Pricing Positioning, and Operational Differentiation.',
+        telecom_reach: 'Focus on Language Demographics, Mobile Penetration, WhatsApp/USSD Channels, and Dialect Distribution.',
+        general: 'Focus on Verified Market Data, Stakeholder Implications, and Actionable Operations.',
+      };
+
+      const contextSection = followUpContext && String(followUpContext).trim()
+        ? `\nPrior Research Context (drill down further without repeating everything verbatim):\n${String(followUpContext).slice(0, 2500)}\n`
+        : '';
+
+      const prompt = `Conduct ${depth} grounded enterprise intelligence research focused on ${region}.
+Operational Lens: ${playbookGuidance[playbook] || playbookGuidance.general}
+Research Question: "${query.trim()}"${urlSection}${contextSection}
+
+Structure the brief clearly in Markdown with:
+1. Executive Overview
+2. Verified Findings & Operational Metrics
+3. Regional, Regulatory & Cultural Nuances across African markets
+4. Operational Action Plan & Risk Matrix (include a Markdown table with Initiative, Owner/Function, Risk Level, and Immediate Next Step)
+
+Cite verified evidence directly from retrieved sources.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: { tools },
+      });
+
+      const candidate = response.candidates?.[0];
+      const grounding = candidate?.groundingMetadata;
+      const chunks = grounding?.groundingChunks || [];
+      const sources = chunks
+        .filter((c: any) => c.web?.uri)
+        .map((c: any) => ({
+          uri: c.web.uri,
+          title: c.web.title || c.web.uri,
+        }));
+
+      // Deduplicate sources by URI
+      const uniqueSources = Array.from(
+        new Map(sources.map((s: any) => [s.uri, s])).values()
+      );
+
+      res.json({
+        report: response.text || '',
+        sources: uniqueSources,
+        searchQueries: grounding?.webSearchQueries || [],
+        urlMetadata: candidate?.urlContextMetadata?.urlMetadata || [],
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'running grounded web research');
+    }
+  });
+
+  // --- VITE / STATIC FRONTEND SERVING ---
+  const isProd = process.env.NODE_ENV === 'production';
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true, hmr: false },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.join(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.use((_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on('upgrade', (request, socket, head) => {
+    const url = new URL(request.url || '/', 'http://localhost');
+    if (
+      url.pathname === '/ws/live' ||
+      url.pathname === '/ws/live-translate' ||
+      url.pathname === '/ws/live-scribe' ||
+      url.pathname === '/ws/meetingbaas-stream'
+    ) {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit('connection', ws, request, url);
+      });
+    } else {
+      socket.destroy();
+    }
+  });
+
+  wss.on('connection', async (clientWs: WebSocket, _request: http.IncomingMessage, url: URL) => {
+    let session: any = null;
+    let closed = false;
+
+    const safeSend = (payload: Record<string, any>) => {
+      if (clientWs.readyState === WebSocket.OPEN) {
+        clientWs.send(JSON.stringify(payload));
+      }
+    };
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      try {
+        session?.close();
+      } catch {
+        // ignore close error
+      }
+      session = null;
+    };
+
+    clientWs.on('close', cleanup);
+    clientWs.on('error', cleanup);
+
+    if (url.pathname === '/ws/meetingbaas-stream') {
+      const token = url.searchParams.get('session') || '';
+      if (!token || !validStreamTokens.has(token)) {
+        clientWs.close(1008, 'Unauthorized stream session');
+        return;
+      }
+
+      let activeBotId = streamTokenToBotId.get(token) || '';
+      let audioBridgeSession: any = null;
+      let bridgeClosed = false;
+
+      if (activeBotId) {
+        upsertTrackedBot(activeBotId, { stream_session_active: true });
+      }
+
+      const closeBridge = () => {
+        if (bridgeClosed) return;
+        bridgeClosed = true;
+        try {
+          audioBridgeSession?.close();
+        } catch {
+          // ignore
+        }
+        audioBridgeSession = null;
+        if (activeBotId) {
+          upsertTrackedBot(activeBotId, { stream_session_active: false });
+        }
+      };
+
+      clientWs.on('close', closeBridge);
+      clientWs.on('error', closeBridge);
+
+      clientWs.on('message', async (raw, isBinary) => {
+        try {
+          if (isBinary) {
+            // Raw 16-bit PCM audio frames (every 100ms) from MeetingBaaS output_url
+            if (audioBridgeSession && !bridgeClosed) {
+              const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw as ArrayBuffer);
+              audioBridgeSession.sendRealtimeInput({
+                audio: {
+                  data: buf.toString('base64'),
+                  mimeType: 'audio/pcm;rate=16000',
+                },
+              });
+            }
+            return;
+          }
+
+          const parsed = JSON.parse(raw.toString());
+
+          // Mode 1: Raw Audio Handshake ({ protocol_version, bot_id, offset, sample_rate, start_time })
+          if (parsed && typeof parsed.protocol_version === 'number' && parsed.bot_id) {
+            activeBotId = parsed.bot_id;
+            streamTokenToBotId.set(token, activeBotId);
+            upsertTrackedBot(activeBotId, {
+              stream_session_active: true,
+              streaming_mode: 'audio',
+            });
+            appendWebhookLog({
+              event: 'stream.handshake',
+              bot_id: activeBotId,
+              summary: `Audio stream connected (${parsed.sample_rate || 16000}Hz PCM)`,
+              source: 'stream',
+            });
+            // Connect Gemini Live Scribe bridge when sample_rate is 16000Hz
+            if (!audioBridgeSession && (parsed.sample_rate || 16000) === 16000) {
+              try {
+                audioBridgeSession = await liveAi.live.connect({
+                  model: 'gemini-3.5-transcribe-live',
+                  config: {
+                    responseModalities: [Modality.TEXT],
+                    inputAudioTranscription: { languageCodes: [] },
+                  },
+                  callbacks: {
+                    onmessage: (msg: LiveServerMessage) => {
+                      const sc = msg.serverContent;
+                      const current = activeBotId ? trackedBots.get(activeBotId) : null;
+                      if (!activeBotId || !current) return;
+                      if (sc?.interimInputTranscription?.text) {
+                        upsertTrackedBot(activeBotId, { interim_text: sc.interimInputTranscription.text });
+                      }
+                      if (sc?.inputTranscription?.text) {
+                        const activeSpeaker =
+                          current.speakers.find((s) => s.isSpeaking)?.name || 'Meeting Participant';
+                        const nextUtterances = [
+                          ...current.live_utterances,
+                          {
+                            speaker: activeSpeaker,
+                            text: sc.inputTranscription.text.trim(),
+                            start: Math.round((Date.now() - new Date(current.created_at).getTime()) / 1000),
+                          },
+                        ];
+                        upsertTrackedBot(activeBotId, {
+                          interim_text: '',
+                          live_utterances: nextUtterances,
+                          transcript_text: formatUtterancesToTranscript(nextUtterances),
+                        });
+                      }
+                    },
+                    onerror: (err: any) => {
+                      console.warn('[MeetingBaaS Gemini audio bridge error]:', err?.message);
+                    },
+                  },
+                });
+              } catch (err) {
+                console.warn('[Unable to initialize Gemini audio bridge]:', err);
+              }
+            }
+            return;
+          }
+
+          // Mode 1b: Speaker State Updates ([{ name, id, timestamp, isSpeaking }])
+          if (Array.isArray(parsed)) {
+            if (activeBotId) {
+              const speakers: MeetingSpeakerState[] = parsed.map((s: any) => ({
+                name: String(s?.name || 'Speaker'),
+                id: typeof s?.id === 'number' ? s.id : null,
+                timestamp: Number(s?.timestamp || Date.now()),
+                isSpeaking: Boolean(s?.isSpeaking),
+              }));
+              upsertTrackedBot(activeBotId, { speakers });
+            }
+            return;
+          }
+
+          // Mode 2: Managed Real-Time Transcription ({ event, bot_id, data })
+          if (parsed?.event && parsed?.bot_id) {
+            activeBotId = String(parsed.bot_id);
+            streamTokenToBotId.set(token, activeBotId);
+            const current = trackedBots.get(activeBotId);
+
+            if (parsed.event === 'session.started') {
+              upsertTrackedBot(activeBotId, {
+                stream_session_active: true,
+                transcription_provider: parsed?.data?.provider || current?.transcription_provider || 'gladia',
+              });
+              appendWebhookLog({
+                event: 'stream.session.started',
+                bot_id: activeBotId,
+                summary: `Managed live transcription active (${parsed?.data?.provider || 'gladia'})`,
+                source: 'stream',
+              });
+            } else if (parsed.event === 'transcript.segment' && parsed.data) {
+              const seg = parsed.data;
+              const segText = String(seg.text || '').trim();
+              if (!segText) return;
+              const speakerName = seg?.speaker?.name || (seg?.speaker?.id != null ? `Speaker ${seg.speaker.id}` : 'Speaker');
+
+              if (!seg.isFinal) {
+                upsertTrackedBot(activeBotId, {
+                  stream_session_active: true,
+                  interim_text: `${speakerName}: ${segText}`,
+                });
+              } else {
+                const existingUtterances = current?.live_utterances ? [...current.live_utterances] : [];
+                existingUtterances.push({
+                  speaker: speakerName,
+                  text: segText,
+                  start: typeof seg.utteranceStart === 'number' ? seg.utteranceStart : undefined,
+                  end: typeof seg.utteranceEnd === 'number' ? seg.utteranceEnd : undefined,
+                  confidence: typeof seg.confidence === 'number' ? seg.confidence : undefined,
+                });
+                upsertTrackedBot(activeBotId, {
+                  stream_session_active: true,
+                  interim_text: '',
+                  live_utterances: existingUtterances,
+                  transcript_text: formatUtterancesToTranscript(existingUtterances),
+                });
+              }
+            } else if (parsed.event === 'error') {
+              const errMsg = parsed?.data?.message || 'Live transcription stream failed.';
+              upsertTrackedBot(activeBotId, {
+                stream_session_active: false,
+                error_message: errMsg,
+              });
+              appendWebhookLog({
+                event: 'stream.error',
+                bot_id: activeBotId,
+                summary: errMsg,
+                source: 'stream',
+              });
+            }
+          }
+        } catch (err) {
+          console.error('[WS meetingbaas-stream parse error]:', err);
+        }
+      });
+      return;
+    }
+
+    try {
+      if (url.pathname === '/ws/live-translate') {
+        const targetLanguageCode = url.searchParams.get('targetLanguageCode') || 'sw';
+        const voice = url.searchParams.get('voice') || '';
+        const glossary = (url.searchParams.get('glossary') || '').trim().slice(0, 300);
+
+        const config: any = {
+          responseModalities: [Modality.AUDIO],
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          translationConfig: {
+            targetLanguageCode,
+            echoTargetLanguage: false,
+          },
+        };
+        if (glossary) {
+          config.systemInstruction = `Apply these domain glossary terms accurately when translating: ${glossary}`;
+        }
+        if (voice) {
+          config.speechConfig = {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+          };
+        }
+
+        session = await liveAi.live.connect({
+          model: 'gemini-4-live-translate',
+          config,
+          callbacks: {
+            onopen: () => {
+              safeSend({ type: 'ready', mode: 'live-translate', targetLanguageCode });
+            },
+            onmessage: (msg: LiveServerMessage) => {
+              const sc = msg.serverContent;
+              if (sc?.inputTranscription?.text) {
+                safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
+              }
+              if (sc?.outputTranscription?.text) {
+                safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
+              }
+              if (sc?.interrupted) {
+                safeSend({ type: 'interrupted' });
+              }
+              if (sc?.turnComplete) {
+                safeSend({ type: 'turnComplete' });
+              }
+              for (const part of sc?.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  safeSend({ type: 'audio', data: part.inlineData.data });
+                }
+              }
+            },
+            onerror: (err: any) => {
+              safeSend({ type: 'error', message: err?.message || 'Live translation connection error.' });
+            },
+            onclose: () => {
+              safeSend({ type: 'closed' });
+              if (clientWs.readyState === WebSocket.OPEN) clientWs.close();
+            },
+          },
+        });
+      } else if (url.pathname === '/ws/live-scribe') {
+        session = await liveAi.live.connect({
+          model: 'gemini-3.5-transcribe-live',
+          config: {
+            responseModalities: [Modality.TEXT],
+            inputAudioTranscription: { languageCodes: [] },
+          },
+          callbacks: {
+            onopen: () => {
+              safeSend({ type: 'ready', mode: 'live-scribe' });
+            },
+            onmessage: (msg: LiveServerMessage) => {
+              const sc = msg.serverContent;
+              if (sc?.interimInputTranscription?.text) {
+                safeSend({ type: 'interimTranscript', text: sc.interimInputTranscription.text });
+              }
+              if (sc?.inputTranscription?.text) {
+                safeSend({ type: 'transcript', text: sc.inputTranscription.text });
+              }
+            },
+            onerror: (err: any) => {
+              safeSend({ type: 'error', message: err?.message || 'Live scribe connection error.' });
+            },
+            onclose: () => {
+              safeSend({ type: 'closed' });
+              if (clientWs.readyState === WebSocket.OPEN) clientWs.close();
+            },
+          },
+        });
+      } else {
+        // /ws/live -> gemini-4-live bidirectional voice conversation
+        const voice = url.searchParams.get('voice') || 'Zephyr';
+        const targetLangName = url.searchParams.get('targetLangName') || 'Swahili';
+        const toneName = url.searchParams.get('toneName') || 'Friendly';
+        const nuanceLevel = url.searchParams.get('nuanceLevel') || 'nuanced';
+
+        const modeInstruction = nuanceLevel === 'literal'
+          ? `You are a strict Linguistic Engine. Translate and respond in ${targetLangName} with literal accuracy and technical precision.`
+          : `You are an Olho AI Cultural Ambassador. Converse and translate naturally into ${targetLangName} with a ${toneName} tone, adapting regional idioms and cadence authentically.`;
+
+        session = await liveAi.live.connect({
+          model: 'gemini-4-live',
+          config: {
+            responseModalities: [Modality.AUDIO],
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } },
+            },
+            systemInstruction: `${modeInstruction} Keep spoken replies clear, warm, and natural.`,
+          },
+          callbacks: {
+            onopen: () => {
+              safeSend({ type: 'ready', mode: 'live' });
+            },
+            onmessage: (msg: LiveServerMessage) => {
+              const sc = msg.serverContent;
+              if (sc?.inputTranscription?.text) {
+                safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
+              }
+              if (sc?.outputTranscription?.text) {
+                safeSend({ type: 'outputTranscript', text: sc.outputTranscription.text });
+              }
+              if (sc?.interrupted) {
+                safeSend({ type: 'interrupted' });
+              }
+              if (sc?.turnComplete) {
+                safeSend({ type: 'turnComplete' });
+              }
+              for (const part of sc?.modelTurn?.parts ?? []) {
+                if (part.inlineData?.data) {
+                  safeSend({ type: 'audio', data: part.inlineData.data });
+                }
+              }
+            },
+            onerror: (err: any) => {
+              safeSend({ type: 'error', message: err?.message || 'Live voice connection error.' });
+            },
+            onclose: () => {
+              safeSend({ type: 'closed' });
+              if (clientWs.readyState === WebSocket.OPEN) clientWs.close();
+            },
+          },
+        });
+      }
+
+      clientWs.on('message', (raw) => {
+        if (!session || closed) return;
+        try {
+          const parsed = JSON.parse(raw.toString());
+          if (parsed.type === 'audio' && parsed.data) {
+            session.sendRealtimeInput({
+              audio: {
+                data: parsed.data,
+                mimeType: parsed.mimeType || 'audio/pcm;rate=16000',
+              },
+            });
+          } else if (parsed.type === 'text' && parsed.text && url.pathname === '/ws/live') {
+            session.sendRealtimeInput({ text: parsed.text });
+          }
+        } catch (err) {
+          console.error('[WS message error]:', err);
+        }
+      });
+    } catch (err: any) {
+      console.error('[WS setup error]:', err);
+      safeSend({ type: 'error', message: err?.message || 'Failed to establish live session.' });
+      cleanup();
+    }
+  });
+
+  const PORT = 3000;
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Olho AI server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();

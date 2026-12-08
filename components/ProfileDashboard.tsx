@@ -1,10 +1,8 @@
-
 import React, { useState } from 'react';
 import type { User } from '../types';
 import { supabase } from '../supabaseClient';
-import { CheckIcon, UserIcon, EmailIcon, BusinessIcon, GlobeIcon, BoltIcon, LockIcon, CloseIcon, UsersIcon, TrashIcon } from './Icons';
+import { CheckIcon, UserIcon, BusinessIcon, LockIcon, UsersIcon, TrashIcon } from './Icons';
 
-// --- Local Copy Icon for Share Link --- //
 const CopyIcon = () => (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
         <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75" />
@@ -27,7 +25,6 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser 
     const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-    // Security States
     const [isUpdatingSecurity, setIsUpdatingSecurity] = useState(false);
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -35,7 +32,6 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser 
     const [securityError, setSecurityError] = useState<string | null>(null);
     const [securitySuccess, setSecuritySuccess] = useState(false);
 
-    // Team States
     const [teamEmails, setTeamEmails] = useState<string[]>(user.team_members || []);
     const [inviteEmail, setInviteEmail] = useState('');
     const [teamError, setTeamError] = useState<string | null>(null);
@@ -51,12 +47,12 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser 
         try {
             const { error } = await supabase
                 .from('profiles')
-                .update({ 
-                    name, 
-                    profession, 
-                    bio, 
-                    interests, 
-                    goals 
+                .update({
+                    name,
+                    profession,
+                    bio,
+                    interests,
+                    goals
                 })
                 .eq('id', user.id);
 
@@ -169,180 +165,172 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser 
     };
 
     const handleCopyLink = () => {
-        const link = `https://afritranslate.ai/join/team/${user.id}`;
+        const link = `https://olho.ai/join/team/${user.id}`;
         navigator.clipboard.writeText(link);
         setIsLinkCopied(true);
         setTimeout(() => setIsLinkCopied(false), 2000);
     };
 
     return (
-        <div className="max-w-4xl mx-auto animate-fade-in py-2">
-            <div className="flex flex-col md:flex-row gap-4">
-                {/* Left Profile Summary */}
-                <div className="w-full md:w-[240px] space-y-3">
-                    <div className="bg-bg-surface p-4 rounded-lg border border-border-default text-center">
-                        <div className="w-14 h-14 rounded-lg bg-gradient-to-tr from-accent to-brand-primary flex items-center justify-center font-bold text-bg-main text-xl shadow-lg mx-auto mb-2 border-2 border-bg-main">
+        <div className="max-w-4xl mx-auto animate-fade-in py-4 px-4">
+            <div className="flex flex-col md:flex-row gap-5">
+                <div className="w-full md:w-[240px] space-y-4">
+                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-5 rounded-2xl text-center">
+                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#0891B2] dark:from-[#397BFF] dark:to-[#4DE4E8] flex items-center justify-center font-bold text-white text-xl shadow-lg mx-auto mb-3">
                             {user.name?.charAt(0).toUpperCase() || 'U'}
                         </div>
-                        <h2 className="text-sm font-bold text-white leading-tight">{user.name || 'User'}</h2>
-                        <p className="text-text-secondary text-[10px] mb-2 truncate">{user.email}</p>
-                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 bg-accent/10 text-accent text-[9px] font-bold rounded-full uppercase tracking-widest border border-accent/20">
+                        <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] leading-tight">{user.name || 'User'}</h2>
+                        <p className="text-[#475569] dark:text-[#A7B0C0] text-xs mb-2 truncate">{user.email}</p>
+                        <span className="inline-block text-[11px] font-semibold text-[#2563EB] dark:text-[#4DE4E8] uppercase tracking-wider">
                             {user.plan} Plan
-                        </div>
+                        </span>
                     </div>
 
-                    <div className="bg-bg-surface p-4 rounded-lg border border-border-default space-y-2">
-                        <h3 className="text-[9px] font-bold text-text-secondary uppercase tracking-widest border-b border-border-default pb-1">Statistics</h3>
-                        <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-text-secondary">Translations</span>
-                            <span className="text-white font-medium">1,248</span>
+                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-5 rounded-2xl space-y-3">
+                        <h3 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider">Statistics</h3>
+                        <div className="flex justify-between items-center text-xs">
+                            <span className="text-[#475569] dark:text-[#A7B0C0]">Translations</span>
+                            <span className="text-[#0B1424] dark:text-[#F5F7FA] font-semibold font-mono-tabular">1,248</span>
                         </div>
-                        <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-text-secondary">Active Assets</span>
-                            <span className="text-white font-medium">14</span>
+                        <div className="flex justify-between items-center text-xs">
+                            <span className="text-[#475569] dark:text-[#A7B0C0]">Active Assets</span>
+                            <span className="text-[#0B1424] dark:text-[#F5F7FA] font-semibold font-mono-tabular">14</span>
                         </div>
                     </div>
                 </div>
 
-                {/* Settings Form */}
-                <div className="flex-1 space-y-3">
-                    <div className="bg-bg-surface p-4 rounded-lg border border-border-default shadow-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-bold text-white">Profile Settings</h2>
-                            <div className="flex items-center gap-2">
-                                {saveStatus === 'success' && <span className="text-[10px] text-green-400 font-bold animate-fade-in">Saved!</span>}
-                                <button 
+                <div className="flex-1 space-y-4">
+                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl">
+                        <div className="flex items-center justify-between mb-5">
+                            <h2 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Profile Settings</h2>
+                            <div className="flex items-center gap-3">
+                                {saveStatus === 'success' && <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold animate-fade-in">Saved</span>}
+                                <button
                                     onClick={handleSave}
                                     disabled={isSaving}
-                                    className="px-3 py-1.5 bg-accent text-bg-main text-[10px] font-bold rounded hover:bg-accent/90 transition-all flex items-center gap-1.5 disabled:opacity-50 uppercase tracking-wide"
+                                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all flex items-center gap-1.5 disabled:opacity-50"
                                 >
-                                    {isSaving ? <div className="w-3 h-3 border-2 border-bg-main border-t-transparent rounded-full animate-spin"></div> : <CheckIcon className="w-3 h-3"/>}
+                                    {isSaving ? <div className="w-3.5 h-3.5 border-2 border-[#F5F7FA] border-t-transparent rounded-full animate-spin"></div> : <CheckIcon className="w-3.5 h-3.5" />}
                                     Save
                                 </button>
                             </div>
                         </div>
 
-                        {errorMessage && <div className="mb-3 p-1.5 bg-red-500/10 border border-red-500/20 rounded text-red-400 text-[10px]">{errorMessage}</div>}
+                        {errorMessage && <div className="mb-4 p-2.5 bg-red-500/10 rounded-xl text-red-500 dark:text-red-400 text-xs">{errorMessage}</div>}
 
-                        <form className="space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider">Display Name</label>
+                        <form className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Display Name</label>
                                     <div className="relative">
-                                        <UserIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-secondary" />
-                                        <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full pl-8 p-1.5 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none" />
+                                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                                        <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full pl-9 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none" />
                                     </div>
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider">Profession</label>
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Profession</label>
                                     <div className="relative">
-                                        <BusinessIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-secondary" />
-                                        <input type="text" value={profession} onChange={e => setProfession(e.target.value)} placeholder="e.g. Scriptwriter" className="w-full pl-8 p-1.5 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none" />
+                                        <BusinessIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                                        <input type="text" value={profession} onChange={e => setProfession(e.target.value)} placeholder="e.g. Scriptwriter" className="w-full pl-9 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none" />
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="space-y-1">
-                                <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider">Professional Bio</label>
-                                <textarea value={bio} onChange={e => setBio(e.target.value)} rows={2} className="w-full p-2 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none resize-none" />
+                            <div className="space-y-1.5">
+                                <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Professional Bio</label>
+                                <textarea value={bio} onChange={e => setBio(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider">Areas of Interest</label>
-                                    <textarea value={interests} onChange={e => setInterests(e.target.value)} rows={2} className="w-full p-2 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none resize-none" />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Areas of Interest</label>
+                                    <textarea value={interests} onChange={e => setInterests(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider">Platform Goals</label>
-                                    <textarea value={goals} onChange={e => setGoals(e.target.value)} rows={2} className="w-full p-2 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none resize-none" />
+                                <div className="space-y-1.5">
+                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Platform Goals</label>
+                                    <textarea value={goals} onChange={e => setGoals(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
                                 </div>
                             </div>
                         </form>
                     </div>
 
                     {user.plan === 'Training' && (
-                        <div className="bg-bg-surface p-4 rounded-lg border border-border-default shadow-sm">
+                        <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl">
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-4">
                                 <div>
-                                    <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                                        <UsersIcon className="w-5 h-5 text-accent" />
+                                    <h2 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-2">
+                                        <UsersIcon className="w-5 h-5 text-[#2563EB] dark:text-[#4DE4E8]" />
                                         Team Management
                                     </h2>
-                                    <p className="text-[10px] text-text-secondary mt-0.5">Manage your training team ({teamEmails.length}/10 users)</p>
+                                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5 font-mono-tabular">Manage your training team ({teamEmails.length}/10 users)</p>
                                 </div>
-                                
+
                                 <form onSubmit={handleAddTeamMember} className="flex gap-2 w-full sm:w-auto">
-                                    <input 
-                                        type="email" 
-                                        value={inviteEmail} 
-                                        onChange={e => setInviteEmail(e.target.value)} 
-                                        placeholder="Add member email" 
-                                        className="flex-1 sm:w-48 p-1.5 px-3 bg-bg-main border border-border-default rounded text-[11px] text-white focus:ring-1 focus:ring-accent outline-none placeholder:text-text-secondary/50"
+                                    <input
+                                        type="email"
+                                        value={inviteEmail}
+                                        onChange={e => setInviteEmail(e.target.value)}
+                                        placeholder="Add member email"
+                                        className="flex-1 sm:w-48 p-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
                                         disabled={teamEmails.length >= 10}
                                     />
-                                    <button 
-                                        type="submit" 
+                                    <button
+                                        type="submit"
                                         disabled={teamEmails.length >= 10 || !inviteEmail.trim()}
-                                        className="px-3 py-1.5 bg-accent text-bg-main text-[10px] font-bold rounded hover:bg-accent/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap uppercase tracking-wide"
+                                        className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                                     >
                                         Invite
                                     </button>
                                 </form>
                             </div>
 
-                            {/* Share Link Section */}
-                            <div className="mb-4 p-3 bg-bg-main/50 border border-border-default rounded-lg">
-                                <div className="flex flex-col sm:flex-row gap-2 items-end sm:items-center">
-                                    <div className="flex-1 w-full">
-                                        <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider mb-1 block">Share Invite Link</label>
-                                        <div className="flex gap-2">
-                                            <input 
-                                                type="text" 
-                                                readOnly 
-                                                value={`https://afritranslate.ai/join/team/${user.id}`}
-                                                className="w-full p-1.5 bg-bg-surface border border-border-default rounded text-[11px] text-text-secondary select-all focus:outline-none"
-                                            />
-                                            <button 
-                                                onClick={handleCopyLink}
-                                                className="p-1.5 px-3 bg-bg-surface border border-border-default text-text-secondary hover:text-white rounded hover:bg-border-default transition-colors"
-                                                title="Copy Link"
-                                            >
-                                                {isLinkCopied ? <CheckIcon className="w-3.5 h-3.5 text-green-400" /> : <CopyIcon />}
-                                            </button>
-                                        </div>
-                                    </div>
+                            <div className="mb-4 p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-xl">
+                                <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider mb-1.5 block">Share Invite Link</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        readOnly
+                                        value={`https://olho.ai/join/team/${user.id}`}
+                                        className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#475569] dark:text-[#A7B0C0] select-all focus:outline-none font-mono"
+                                    />
+                                    <button
+                                        onClick={handleCopyLink}
+                                        className="p-2 px-3 bg-slate-900/[0.05] dark:bg-white/[0.05] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg transition-colors"
+                                        title="Copy Link"
+                                    >
+                                        {isLinkCopied ? <CheckIcon className="w-4 h-4 text-emerald-500" /> : <CopyIcon />}
+                                    </button>
                                 </div>
                             </div>
 
-                            {/* Messages */}
-                            {teamError && <div className="mb-3 p-2 bg-red-500/10 border border-red-500/20 rounded text-red-400 text-[10px] text-center">{teamError}</div>}
-                            {inviteSuccess && <div className="mb-3 p-2 bg-green-500/10 border border-green-500/20 rounded text-green-400 text-[10px] text-center">{inviteSuccess}</div>}
+                            {teamError && <div className="mb-3 p-2 bg-red-500/10 rounded-xl text-red-500 dark:text-red-400 text-xs text-center">{teamError}</div>}
+                            {inviteSuccess && <div className="mb-3 p-2 bg-emerald-500/10 rounded-xl text-emerald-600 dark:text-emerald-400 text-xs text-center">{inviteSuccess}</div>}
 
                             <div className="space-y-2">
                                 {teamEmails.length > 0 ? (
                                     teamEmails.map((email, index) => (
-                                        <div key={index} className="flex items-center justify-between p-2 bg-bg-main border border-border-default rounded hover:border-border-default/80 transition-colors">
+                                        <div key={index} className="flex items-center justify-between p-2.5 bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-xl transition-colors">
                                             <div className="flex items-center gap-3">
-                                                <div className="w-6 h-6 rounded-full bg-accent/20 flex items-center justify-center text-[10px] font-bold text-accent">
+                                                <div className="w-7 h-7 rounded-full bg-[#2563EB]/15 dark:bg-[#397BFF]/20 flex items-center justify-center text-xs font-bold text-[#2563EB] dark:text-[#4DE4E8]">
                                                     {email.charAt(0).toUpperCase()}
                                                 </div>
-                                                <span className="text-[12px] text-text-primary">{email}</span>
+                                                <span className="text-xs text-[#0B1424] dark:text-[#F5F7FA]">{email}</span>
                                             </div>
                                             <div className="flex items-center gap-3">
-                                                <span className="text-[9px] text-green-400 bg-green-400/10 px-2 py-0.5 rounded uppercase tracking-wider font-bold">Active</span>
-                                                <button 
+                                                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Active</span>
+                                                <button
                                                     onClick={() => handleRemoveTeamMember(email)}
-                                                    className="p-1.5 text-text-secondary hover:text-red-400 hover:bg-red-400/10 rounded transition-colors"
+                                                    className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 rounded-lg transition-colors"
                                                     title="Remove User"
                                                 >
-                                                    <TrashIcon className="w-3.5 h-3.5" />
+                                                    <TrashIcon className="w-4 h-4" />
                                                 </button>
                                             </div>
                                         </div>
                                     ))
                                 ) : (
-                                    <div className="text-center py-6 text-text-secondary text-[11px] border border-dashed border-border-default rounded flex flex-col items-center gap-2">
-                                        <UsersIcon className="w-6 h-6 opacity-20" />
+                                    <div className="text-center py-6 text-[#475569] dark:text-[#A7B0C0] text-xs bg-slate-900/[0.02] dark:bg-white/[0.02] rounded-xl flex flex-col items-center gap-2">
+                                        <UsersIcon className="w-6 h-6 opacity-30" />
                                         <p>No team members added yet.</p>
                                     </div>
                                 )}
@@ -350,56 +338,56 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser 
                         </div>
                     )}
 
-                    <div className="bg-bg-surface p-4 rounded-lg border border-border-default flex flex-col gap-3">
+                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl flex flex-col gap-3">
                         <div className="flex items-center justify-between gap-3">
                             <div>
-                                <p className="text-[11px] font-bold text-white flex items-center gap-1.5">
-                                    <LockIcon className="w-3.5 h-3.5 text-accent"/> Security
+                                <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-2">
+                                    <LockIcon className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" /> Security
                                 </p>
-                                <p className="text-[10px] text-text-secondary">Password management</p>
+                                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">Password management</p>
                             </div>
-                            <button 
+                            <button
                                 onClick={() => setIsUpdatingSecurity(!isUpdatingSecurity)}
-                                className={`px-3 py-1 border border-border-default text-[10px] font-bold rounded transition-all ${isUpdatingSecurity ? 'bg-bg-main text-white' : 'bg-bg-main hover:text-white'}`}
+                                className="px-3.5 py-1.5 bg-slate-900/[0.05] dark:bg-white/[0.05] text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] rounded-xl hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.1] transition-all"
                             >
                                 {isUpdatingSecurity ? 'Cancel' : 'Update'}
                             </button>
                         </div>
 
                         {isUpdatingSecurity && (
-                            <form onSubmit={handleSecurityUpdate} className="space-y-3 pt-3 border-t border-border-default animate-fade-in">
+                            <form onSubmit={handleSecurityUpdate} className="space-y-3 pt-3 animate-fade-in">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div className="space-y-1">
-                                        <label className="text-[9px] font-bold text-text-secondary uppercase tracking-widest">New Password</label>
-                                        <input 
-                                            type="password" 
+                                        <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">New Password</label>
+                                        <input
+                                            type="password"
                                             value={newPassword}
                                             onChange={e => setNewPassword(e.target.value)}
                                             placeholder="Min 6 characters"
-                                            className="w-full p-1.5 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none" 
+                                            className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
                                             required
                                         />
                                     </div>
                                     <div className="space-y-1">
-                                        <label className="text-[9px] font-bold text-text-secondary uppercase tracking-widest">Confirm Password</label>
-                                        <input 
-                                            type="password" 
+                                        <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Confirm Password</label>
+                                        <input
+                                            type="password"
                                             value={confirmPassword}
                                             onChange={e => setConfirmPassword(e.target.value)}
                                             placeholder="Repeat password"
-                                            className="w-full p-1.5 bg-bg-main border border-border-default rounded text-[12px] text-white focus:ring-1 focus:ring-accent outline-none" 
+                                            className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
                                             required
                                         />
                                     </div>
                                 </div>
-                                {securityError && <p className="text-red-400 text-[10px] font-medium">{securityError}</p>}
-                                {securitySuccess && <p className="text-green-400 text-[10px] font-medium">Password updated successfully!</p>}
-                                <button 
+                                {securityError && <p className="text-red-500 text-xs font-medium">{securityError}</p>}
+                                {securitySuccess && <p className="text-emerald-600 dark:text-emerald-400 text-xs font-medium">Password updated successfully.</p>}
+                                <button
                                     type="submit"
                                     disabled={securityLoading}
-                                    className="px-3 py-1.5 bg-accent text-bg-main text-[10px] font-bold rounded hover:bg-accent/90 transition-all flex items-center justify-center gap-2 disabled:opacity-50 uppercase tracking-wide w-full sm:w-auto"
+                                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all flex items-center justify-center gap-2 disabled:opacity-50 w-full sm:w-auto"
                                 >
-                                    {securityLoading ? <div className="w-3 h-3 border-2 border-bg-main border-t-transparent rounded-full animate-spin"></div> : 'Update Password'}
+                                    {securityLoading ? <div className="w-3.5 h-3.5 border-2 border-[#F5F7FA] border-t-transparent rounded-full animate-spin"></div> : 'Update Password'}
                                 </button>
                             </form>
                         )}

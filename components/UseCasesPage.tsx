@@ -1,147 +1,157 @@
-
 import React from 'react';
-import { BusinessIcon, MediaIcon, EducationIcon, HealthcareIcon, CheckIcon } from './Icons';
+import { Briefcase, Tv, GraduationCap, HeartPulse, Check } from 'lucide-react';
 import DemoSection from './DemoSection';
+import ScrollReveal from './olho/ScrollReveal';
+import imgGlobalEnterprises from '../src/assets/images/empower_global_enterprises_1796749095839.jpg';
+import imgGovernments from '../src/assets/images/empower_governments_public_1796749096032.jpg';
+import imgMarketingAgencies from '../src/assets/images/empower_marketing_agencies_1796749096857.jpg';
+import imgTechPlatforms from '../src/assets/images/empower_tech_platforms_1796749097845.jpg';
 
-const UseCaseSection: React.FC<{ 
-    title: string; 
-    subtitle: string; 
-    description: string; 
-    points: string[]; 
-    icon: React.ReactNode; 
-    isReversed?: boolean;
-    colorClass: string;
-    imageUrl: string;
-}> = ({ title, subtitle, description, points, icon, isReversed = false, colorClass, imageUrl }) => (
-    <div className={`flex flex-col ${isReversed ? 'md:flex-row-reverse' : 'md:flex-row'} gap-10 items-center py-12 border-b border-white/5 last:border-0`}>
-        <div className="flex-1 space-y-5">
-            <div className={`inline-flex items-center justify-center w-12 h-12 rounded-xl ${colorClass} bg-opacity-10 text-current mb-2`}>
-                <div className={colorClass.replace('bg-', 'text-')}>{React.cloneElement(icon as React.ReactElement<{ className?: string }>, { className: "w-6 h-6" })}</div>
-            </div>
-            <div>
-                <h3 className="text-sm font-bold text-accent uppercase tracking-widest mb-2">{subtitle}</h3>
-                <h2 className="text-3xl font-bold text-white">{title}</h2>
-            </div>
-            <p className="text-text-secondary text-lg leading-relaxed">
-                {description}
-            </p>
-            <ul className="space-y-3 mt-4">
-                {points.map((point, idx) => (
-                    <li key={idx} className="flex items-start gap-3">
-                        <CheckIcon className={`w-5 h-5 mt-0.5 ${colorClass.replace('bg-', 'text-')}`} />
-                        <span className="text-white/90 text-sm">{point}</span>
-                    </li>
-                ))}
-            </ul>
-        </div>
-        <div className="flex-1 w-full">
-            <div className="aspect-video bg-bg-surface border border-border-default rounded-2xl overflow-hidden relative group shadow-lg">
-                <img 
-                    src={imageUrl} 
-                    alt={title} 
-                    className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-80 group-hover:scale-105 transition-all duration-700"
-                />
-                <div className={`absolute inset-0 ${colorClass} bg-opacity-20 mix-blend-overlay`}></div>
-                <div className="absolute inset-0 bg-gradient-to-t from-bg-main via-bg-surface/50 to-transparent"></div>
-                
-                <div className="relative z-10 h-full flex flex-col items-center justify-center text-center p-8">
-                    <div className="w-16 h-16 bg-bg-main/80 backdrop-blur-sm rounded-full flex items-center justify-center mx-auto border border-white/10 shadow-xl group-hover:scale-110 transition-transform duration-500">
-                        {React.cloneElement(icon as React.ReactElement<{ className?: string }>, { className: "w-8 h-8 opacity-80" })}
-                    </div>
-                </div>
-            </div>
-        </div>
+const UseCaseSection: React.FC<{
+  title: string;
+  subtitle: string;
+  description: string;
+  points: string[];
+  icon: React.ReactNode;
+  isReversed?: boolean;
+  imageUrl: string;
+}> = ({ title, subtitle, description, points, icon, isReversed = false, imageUrl }) => (
+  <ScrollReveal
+    className={`flex flex-col ${
+      isReversed ? 'md:flex-row-reverse' : 'md:flex-row'
+    } gap-12 items-center py-14`}
+  >
+    <div className="flex-1 space-y-4">
+      <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8]">
+        {icon}
+      </div>
+      <div>
+        <p className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-1.5">{subtitle}</p>
+        <h2 className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">{title}</h2>
+      </div>
+      <p className="text-[#475569] dark:text-[#A7B0C0] text-sm sm:text-base leading-relaxed">{description}</p>
+      <ul className="space-y-2.5 pt-2">
+        {points.map((point) => (
+          <li key={point} className="flex items-start gap-2.5">
+            <Check className="w-4 h-4 mt-0.5 text-[#0891B2] dark:text-[#4DE4E8] shrink-0" />
+            <span className="text-[#0B1424]/90 dark:text-[#F5F7FA]/90 text-sm">{point}</span>
+          </li>
+        ))}
+      </ul>
     </div>
+    <div className="flex-1 w-full">
+      <div className="aspect-[4/3] rounded-2xl overflow-hidden relative group">
+        <img
+          src={imageUrl}
+          alt={title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080B12]/70 via-transparent to-transparent" />
+      </div>
+    </div>
+  </ScrollReveal>
 );
 
-const UseCasesPage: React.FC = () => {
-    return (
-        <div className="animate-fade-in max-w-5xl mx-auto py-16 px-6">
-            <div className="text-center mb-16">
-                <h1 className="text-4xl md:text-5xl font-bold text-white mb-6">
-                    Solutions for Every Sector
-                </h1>
-                <p className="text-lg text-text-secondary max-w-3xl mx-auto leading-relaxed">
-                    From Nollywood scriptwriters to pan-African bank executives, AfriTranslate AI adapts to the specific vocabulary and cultural expectations of your industry.
-                </p>
-            </div>
-            
-            <div className="space-y-6 bg-bg-surface/30 p-8 rounded-3xl border border-white/5 backdrop-blur-sm mb-16">
-                <UseCaseSection 
-                    title="Media & Entertainment"
-                    subtitle="Creative Arts"
-                    description="Storytelling relies on subtext. A literal translation of a joke or a culturally specific proverb can ruin a scene. We help scriptwriters and content creators retain the emotional core of their work across languages."
-                    points={[
-                        "Script localization preserving humor and idioms.",
-                        "Character profile analysis for consistent voice.",
-                        "Subtitle generation that fits reading speeds and cultural context."
-                    ]}
-                    icon={<MediaIcon />}
-                    colorClass="text-purple-400 bg-purple-500"
-                    imageUrl="https://images.unsplash.com/photo-1598899134739-24c46f58b8c0?auto=format&fit=crop&w=800&q=80"
-                />
+interface UseCasesPageProps {
+  onGetStarted?: () => void;
+}
 
-                <UseCaseSection 
-                    title="Enterprise & Finance"
-                    subtitle="Global Business"
-                    description="Trust is the currency of business in Africa. Generic emails can sound cold or disrespectful. Our tools ensure your communications respect hierarchy, formality, and local business etiquette."
-                    points={[
-                        "Formal email adaptation for executives and government officials.",
-                        "Real-time meeting summarization with decision tracking.",
-                        "Marketing copy localization that resonates with local values."
-                    ]}
-                    icon={<BusinessIcon />}
-                    isReversed
-                    colorClass="text-blue-400 bg-blue-500"
-                    imageUrl="https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=800&q=80"
-                />
+const UseCasesPage: React.FC<UseCasesPageProps> = ({ onGetStarted }) => {
+  return (
+    <div className="max-w-6xl mx-auto py-12 px-4 sm:px-6 lg:px-8 space-y-20">
+      <ScrollReveal className="text-center max-w-3xl mx-auto space-y-4">
+        <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8]">
+          Industry Solutions
+        </p>
+        <h1 className="text-4xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          Cultural Intelligence for Every Sector
+        </h1>
+        <p className="text-base sm:text-lg text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+          From pan-African financial institutions to creative studios and public sector initiatives, Olho AI adapts communications to the exact register and cultural context of each market.
+        </p>
+      </ScrollReveal>
 
-                <UseCaseSection 
-                    title="Healthcare & NGOs"
-                    subtitle="Social Impact"
-                    description="In health and humanitarian work, clarity saves lives. We help organizations communicate critical information accurately, using terms that are familiar and non-threatening to local communities."
-                    points={[
-                        "Medical terminology simplification for patient understanding.",
-                        "Culturally sensitive public health announcements.",
-                        "Offline capabilities for remote field work."
-                    ]}
-                    icon={<HealthcareIcon />}
-                    colorClass="text-green-400 bg-green-500"
-                    imageUrl="https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80"
-                />
+      <div>
+        <UseCaseSection
+          title="Enterprise & Financial Services"
+          subtitle="Global Business"
+          description="Trust anchors commercial relationships across Africa. Olho AI ensures institutional communications, product messaging, and customer support respect regional formality and local expectations."
+          points={[
+            'Market-specific campaign adaptation across 54 African countries',
+            'Formal executive correspondence tuned to regional etiquette',
+            'Multilingual meeting insights and decision tracking',
+          ]}
+          icon={<Briefcase className="w-5 h-5" />}
+          imageUrl={imgGlobalEnterprises}
+        />
 
-                <UseCaseSection 
-                    title="Education & Research"
-                    subtitle="Academic Access"
-                    description="Knowledge should have no borders. We facilitate the translation of educational materials and research papers, making high-level academic concepts accessible in indigenous languages."
-                    points={[
-                        "Translating complex STEM concepts into local languages.",
-                        "Facilitating cross-border academic collaboration.",
-                        "Preserving oral histories and indigenous knowledge systems."
-                    ]}
-                    icon={<EducationIcon />}
-                    isReversed
-                    colorClass="text-yellow-400 bg-yellow-500"
-                    imageUrl="https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=800&q=80"
-                />
-            </div>
+        <UseCaseSection
+          title="Media, Film & Entertainment"
+          subtitle="Creative Arts"
+          description="Storytelling depends on subtext, rhythm, and humor. Our script and literary tools help writers and studios preserve emotional depth when adapting content across borders."
+          points={[
+            'Script localization preserving idioms and regional cadence',
+            'Character voice consistency across multilingual dubbing',
+            'Culturally calibrated subtitle adaptation',
+          ]}
+          icon={<Tv className="w-5 h-5" />}
+          isReversed
+          imageUrl={imgMarketingAgencies}
+        />
 
-            <div className="pt-8 border-t border-white/5">
-                <h2 className="text-3xl font-bold text-center text-white mb-8">Interactive Simulation</h2>
-                <DemoSection />
-            </div>
+        <UseCaseSection
+          title="Public Institutions & Healthcare"
+          subtitle="Civic & Social Impact"
+          description="In public health and civic outreach, clarity builds community trust. Communicate critical guidance in terms that feel natural, accessible, and culturally grounded."
+          points={[
+            'Accessible public health localization across dialects',
+            'Culturally sensitive community outreach materials',
+            'Offline-capable reference packs for remote operations',
+          ]}
+          icon={<HeartPulse className="w-5 h-5" />}
+          imageUrl={imgGovernments}
+        />
 
-            <div className="mt-16 bg-gradient-to-r from-accent/10 to-transparent rounded-2xl p-10 text-center border border-accent/20 relative overflow-hidden">
-                <div className="relative z-10">
-                    <h2 className="text-2xl font-bold text-white mb-3">Ready to localize your impact?</h2>
-                    <p className="text-base text-text-secondary max-w-xl mx-auto mb-8">Join the thousands of professionals using AfriTranslate to bridge the cultural gap.</p>
-                    <button className="px-8 py-3 bg-accent text-bg-main text-sm font-bold rounded-xl hover:scale-105 transition-transform shadow-xl">
-                        Get Started Now
-                    </button>
-                </div>
-            </div>
-        </div>
-    );
+        <UseCaseSection
+          title="Technology, Research & Education"
+          subtitle="Knowledge & Digital Platforms"
+          description="Make complex technical documentation, academic research, and digital interfaces understandable in local languages without losing conceptual precision."
+          points={[
+            'Technical terminology adaptation and indigenous coinage awareness',
+            'Cross-border academic and institutional collaboration',
+            'Multilingual digital product workflows',
+          ]}
+          icon={<GraduationCap className="w-5 h-5" />}
+          isReversed
+          imageUrl={imgTechPlatforms}
+        />
+      </div>
+
+      <ScrollReveal className="pt-4">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#0B1424] dark:text-[#F5F7FA] mb-6">
+          Interactive Demonstration
+        </h2>
+        <DemoSection />
+      </ScrollReveal>
+
+      {onGetStarted && (
+        <ScrollReveal className="py-10 text-center space-y-4">
+          <h2 className="text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Ready to explore Olho AI?</h2>
+          <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] max-w-xl mx-auto">
+            Launch Olho Studio to test multilingual cultural adaptation across your target African markets.
+          </p>
+          <button
+            onClick={onGetStarted}
+            className="px-7 py-3 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-sm font-semibold rounded-lg transition-colors"
+          >
+            Launch Olho Studio
+          </button>
+        </ScrollReveal>
+      )}
+    </div>
+  );
 };
 
 export default UseCasesPage;

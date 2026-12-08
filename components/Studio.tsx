@@ -1,353 +1,1061 @@
-
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import {
+  ArrowLeftRight,
+  Download,
+  FileUp,
+  Plus,
+  Trash2,
+  BookOpen,
+  ShieldCheck,
+  Target,
+  Layers,
+  Check,
+  Copy,
+  Bolt,
+} from 'lucide-react';
 import type { TranslationResult, LinguisticAnalysis } from '../types';
 import * as geminiService from '../services/geminiService';
+import type { GlossaryTerm, LocalizationStrategyResponse } from '../services/geminiService';
 import { getOfflineTranslation, getBatchOfflineTranslations } from '../services/offlineService';
-import { LANGUAGES, TONES } from '../constants';
+import { LANGUAGES, LANGUAGE_REGIONS, TONES } from '../constants';
 import LanguageSelector from './LanguageSelector';
 import ToneSelector from './ToneSelector';
-import { TranslateIcon, CheckIcon, InfoIcon, BatchIcon, ThinkingIcon, GlobeIcon } from './Icons';
+import { TranslateIcon, InfoIcon, ThinkingIcon, GlobeIcon } from './Icons';
 
 interface StudioProps {
-    isOffline: boolean;
-    initialText?: string;
+  isOffline: boolean;
+  initialText?: string;
+  onSendToDecisionScorer?: (text: string) => void;
 }
 
+type StudioTab = 'single' | 'rollout' | 'batch';
+
+const ASSET_TYPES = [
+  'Campaign Copy',
+  'Product UI / UX Strings',
+  'Executive & Board Brief',
+  'Legal & Regulatory Policy',
+  'Customer Support Script',
+];
+
+const DEFAULT_GLOSSARY: GlossaryTerm[] = [
+  { source: 'Olho AI', target: 'Olho AI', lockVerbatim: true, notes: 'Brand wordmark' },
+];
+
+const QUICK_MARKETS = [
+  { langCode: 'sw', langName: 'Swahili', region: 'Kenya (Sheng)' },
+  { langCode: 'yo', langName: 'Yoruba', region: 'Nigeria (Lagos)' },
+  { langCode: 'ha', langName: 'Hausa', region: 'Nigeria (Kano)' },
+  { langCode: 'fr', langName: 'French', region: 'Senegal' },
+  { langCode: 'zu', langName: 'Zulu', region: 'Gauteng (Urban)' },
+  { langCode: 'am', langName: 'Amharic', region: 'General' },
+  { langCode: 'ar', langName: 'Arabic', region: 'Morocco' },
+  { langCode: 'pt', langName: 'Portuguese', region: 'Angola' },
+];
+
 const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => {
-    const rawHtml = marked.parse(content, { gfm: true, breaks: true }) as string;
-    const sanitizedHtml = DOMPurify.sanitize(rawHtml, { USE_PROFILES: { html: true } });
-    return (
-        <div 
-            className="prose prose-invert prose-sm max-w-none text-[14px]"
-            dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
-        />
-    );
+  const rawHtml = marked.parse(content, { gfm: true, breaks: true }) as string;
+  const sanitizedHtml = DOMPurify.sanitize(rawHtml, { USE_PROFILES: { html: true } });
+  return <div className="prose max-w-none text-sm" dangerouslySetInnerHTML={{ __html: sanitizedHtml }} />;
 };
 
-const CopyIcon: React.FC<{ className?: string }> = ({ className }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className={className || "w-3.5 h-3.5"}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 3.75H18.5a1.125 1.125 0 011.125 1.125v9.75M9.75 3.75v13.5H3.375" />
-    </svg>
+const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analysis }) => (
+  <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 p-4 rounded-xl mt-4">
+    <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-3 flex items-center gap-2">
+      <ThinkingIcon className="w-4 h-4" />
+      <span>African Linguistic DNA</span>
+    </h4>
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {analysis.glottolog && (
+        <div className="space-y-1.5">
+          <h5 className="text-[11px] font-semibold text-[#2563EB] dark:text-[#4DE4E8] flex items-center gap-1.5">
+            <GlobeIcon className="w-3.5 h-3.5" />
+            <span>Glottolog Classification</span>
+          </h5>
+          <ul className="space-y-1.5 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+            <li>
+              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Family Tree</span>
+              {analysis.glottolog.family} &gt; {analysis.glottolog.parent}
+            </li>
+            <li>
+              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Glottocode</span>
+              <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">{analysis.glottolog.glottocode}</span>
+            </li>
+            <li>
+              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Typology</span>
+              {analysis.glottolog.features}
+            </li>
+          </ul>
+        </div>
+      )}
+
+      <div>
+        <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2">Structural Principles</h5>
+        <ul className="space-y-2 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+          {analysis.structural.tonality && <li><strong>Tonality:</strong> {analysis.structural.tonality}</li>}
+          {analysis.structural.nounClasses && <li><strong>Noun Classes:</strong> {analysis.structural.nounClasses}</li>}
+          {analysis.structural.phonetics && <li><strong>Phonetics:</strong> {analysis.structural.phonetics}</li>}
+          {analysis.structural.grammarNotes && <li><strong>Grammar:</strong> {analysis.structural.grammarNotes}</li>}
+        </ul>
+      </div>
+      <div>
+        <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2">Sociolinguistic Context</h5>
+        <ul className="space-y-2 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+          {analysis.sociolinguistic.intellectualization && (
+            <li><strong>Intellectualization:</strong> {analysis.sociolinguistic.intellectualization}</li>
+          )}
+          {analysis.sociolinguistic.translanguaging && (
+            <li><strong>Translanguaging:</strong> {analysis.sociolinguistic.translanguaging}</li>
+          )}
+          {analysis.sociolinguistic.culturalContext && (
+            <li><strong>Cultural Context:</strong> {analysis.sociolinguistic.culturalContext}</li>
+          )}
+        </ul>
+      </div>
+    </div>
+  </div>
 );
 
-const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analysis }) => {
-    return (
-        <div className="bg-black/30 p-4 rounded-xl border border-white/10 mt-4 animate-fade-in">
-            <h4 className="text-[10px] font-black text-accent uppercase tracking-widest mb-3 flex items-center gap-2">
-                <ThinkingIcon className="w-3.5 h-3.5"/> African Linguistic Deep Dive
-            </h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                
-                {/* Glottolog Classification - New Column */}
-                {analysis.glottolog && (
-                    <div className="bg-white/5 p-3 rounded-lg border border-white/5">
-                        <h5 className="text-[9px] font-bold text-accent uppercase tracking-widest border-b border-white/10 pb-1 mb-2 flex items-center gap-1.5">
-                            <GlobeIcon className="w-3 h-3"/> Glottolog Classification
-                        </h5>
-                        <ul className="space-y-1.5">
-                            <li className="text-[11px] text-text-primary"><strong className="text-white/60 text-[9px] uppercase block mb-0.5">Family Tree</strong> {analysis.glottolog.family} &gt; {analysis.glottolog.parent}</li>
-                            <li className="text-[11px] text-text-primary"><strong className="text-white/60 text-[9px] uppercase block mb-0.5">Glottocode</strong> <span className="font-mono text-accent">{analysis.glottolog.glottocode}</span></li>
-                            <li className="text-[11px] text-text-primary"><strong className="text-white/60 text-[9px] uppercase block mb-0.5">Typology</strong> {analysis.glottolog.features}</li>
-                        </ul>
-                    </div>
-                )}
+function downloadFile(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-                <div>
-                    <h5 className="text-[9px] font-bold text-text-secondary uppercase tracking-widest border-b border-white/5 pb-1 mb-2">Structural Principles</h5>
-                    <ul className="space-y-2">
-                        {analysis.structural.tonality && <li className="text-[11px] text-text-primary"><strong className="text-white">Tonality:</strong> {analysis.structural.tonality}</li>}
-                        {analysis.structural.nounClasses && <li className="text-[11px] text-text-primary"><strong className="text-white">Noun Classes:</strong> {analysis.structural.nounClasses}</li>}
-                        {analysis.structural.phonetics && <li className="text-[11px] text-text-primary"><strong className="text-white">Phonetics:</strong> {analysis.structural.phonetics}</li>}
-                        {analysis.structural.grammarNotes && <li className="text-[11px] text-text-primary"><strong className="text-white">Grammar:</strong> {analysis.structural.grammarNotes}</li>}
-                    </ul>
-                </div>
-                <div>
-                    <h5 className="text-[9px] font-bold text-text-secondary uppercase tracking-widest border-b border-white/5 pb-1 mb-2">Sociolinguistic Context</h5>
-                    <ul className="space-y-2">
-                        {analysis.sociolinguistic.intellectualization && <li className="text-[11px] text-text-primary"><strong className="text-white">Intellectualization:</strong> {analysis.sociolinguistic.intellectualization}</li>}
-                        {analysis.sociolinguistic.translanguaging && <li className="text-[11px] text-text-primary"><strong className="text-white">Translanguaging:</strong> {analysis.sociolinguistic.translanguaging}</li>}
-                        {analysis.sociolinguistic.culturalContext && <li className="text-[11px] text-text-primary"><strong className="text-white">The 'Gaze':</strong> {analysis.sociolinguistic.culturalContext}</li>}
-                    </ul>
-                </div>
-            </div>
-        </div>
-    );
-};
+function escapeCsv(val: string) {
+  const str = String(val ?? '');
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
 
-const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '' }) => {
-    const [sourceText, setSourceText] = useState(initialText);
-    const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    
-    const [sourceLang, setSourceLang] = useState('en');
-    const [targetLang, setTargetLang] = useState('sw');
-    const [tone, setTone] = useState('Friendly');
-    const [context, setContext] = useState('');
-    const [isBatchMode, setIsBatchMode] = useState(false);
-    const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
+const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDecisionScorer }) => {
+  const [activeTab, setActiveTab] = useState<StudioTab>('single');
+  const [sourceText, setSourceText] = useState(initialText);
+  const [sourceLang, setSourceLang] = useState('en');
+  const [targetLang, setTargetLang] = useState('sw');
+  const [targetRegion, setTargetRegion] = useState('General');
+  const [tone, setTone] = useState('Business');
+  const [assetType, setAssetType] = useState(ASSET_TYPES[0]);
+  const [context, setContext] = useState('');
+  const [includeBackTranslation, setIncludeBackTranslation] = useState(true);
 
-    // Batch results state
-    const [batchResults, setBatchResults] = useState<TranslationResult[]>([]);
+  const [glossaryTerms, setGlossaryTerms] = useState<GlossaryTerm[]>(() => {
+    try {
+      const saved = localStorage.getItem('olho_studio_glossary');
+      return saved ? JSON.parse(saved) : DEFAULT_GLOSSARY;
+    } catch {
+      return DEFAULT_GLOSSARY;
+    }
+  });
+  const [showGlossary, setShowGlossary] = useState(false);
+  const [newGlossarySource, setNewGlossarySource] = useState('');
+  const [newGlossaryTarget, setNewGlossaryTarget] = useState('');
+  const [newGlossaryVerbatim, setNewGlossaryVerbatim] = useState(false);
 
-    useEffect(() => {
-        if (initialText) {
-            setSourceText(initialText);
+  const [selectedMarkets, setSelectedMarkets] = useState<
+    { langCode: string; langName: string; region: string }[]
+  >([QUICK_MARKETS[0], QUICK_MARKETS[1], QUICK_MARKETS[3]]);
+
+  const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
+  const [batchResults, setBatchResults] = useState<TranslationResult[]>([]);
+  const [strategyResult, setStrategyResult] = useState<LocalizationStrategyResponse | null>(null);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
+  const importFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (initialText) setSourceText(initialText);
+  }, [initialText]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('olho_studio_glossary', JSON.stringify(glossaryTerms));
+    } catch {
+      // ignore storage errors
+    }
+  }, [glossaryTerms]);
+
+  const availableRegions = useMemo(() => {
+    return LANGUAGE_REGIONS[targetLang] || ['General'];
+  }, [targetLang]);
+
+  useEffect(() => {
+    if (!availableRegions.includes(targetRegion)) {
+      setTargetRegion(availableRegions[0] || 'General');
+    }
+  }, [availableRegions, targetRegion]);
+
+  const handleCopy = (key: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedStates((prev) => ({ ...prev, [key]: true }));
+    setTimeout(() => {
+      setCopiedStates((prev) => ({ ...prev, [key]: false }));
+    }, 2000);
+  };
+
+  const handleSwapLanguages = () => {
+    setSourceLang(targetLang);
+    setTargetLang(sourceLang);
+  };
+
+  const handleAddGlossaryTerm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGlossarySource.trim()) return;
+    if (!newGlossaryVerbatim && !newGlossaryTarget.trim()) return;
+    setGlossaryTerms((prev) => [
+      ...prev,
+      {
+        source: newGlossarySource.trim(),
+        target: newGlossaryVerbatim ? newGlossarySource.trim() : newGlossaryTarget.trim(),
+        lockVerbatim: newGlossaryVerbatim,
+      },
+    ]);
+    setNewGlossarySource('');
+    setNewGlossaryTarget('');
+    setNewGlossaryVerbatim(false);
+  };
+
+  const handleRemoveGlossaryTerm = (index: number) => {
+    setGlossaryTerms((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const toggleMarket = (market: { langCode: string; langName: string; region: string }) => {
+    setSelectedMarkets((prev) => {
+      const exists = prev.some((m) => m.langCode === market.langCode && m.region === market.region);
+      if (exists) {
+        return prev.length > 1 ? prev.filter((m) => !(m.langCode === market.langCode && m.region === market.region)) : prev;
+      }
+      if (prev.length >= 6) return prev;
+      return [...prev, market];
+    });
+  };
+
+  const handleImportStrings = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const raw = await file.text();
+      if (file.name.toLowerCase().endsWith('.json')) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setSourceText(parsed.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join('\n'));
+        } else if (typeof parsed === 'object' && parsed !== null) {
+          setSourceText(Object.values(parsed).map(String).join('\n'));
         }
-    }, [initialText]);
+      } else {
+        setSourceText(raw);
+      }
+      if (raw.includes('\n')) setActiveTab('batch');
+    } catch {
+      setError('Could not parse uploaded localization file.');
+    }
+    e.target.value = '';
+  };
 
-    const handleTranslate = async () => {
-        if (!sourceText.trim()) {
-            setError("Please enter some text to translate.");
-            return;
-        }
-        setIsLoading(true);
-        setError(null);
+  const handleRun = async () => {
+    if (!sourceText.trim()) {
+      setError('Enter source copy, operational strings, or campaign text.');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      if (activeTab === 'batch') {
+        const inputs = sourceText.split('\n').map((l) => l.trim()).filter(Boolean);
+        if (inputs.length === 0) throw new Error('Provide at least one non-empty line.');
         setBatchResults([]);
-        setTranslationResult(null);
-
-        try {
-            if (isBatchMode) {
-                const inputs = sourceText.split('\n').filter(line => line.trim() !== '');
-                if (inputs.length === 0) throw new Error("No valid lines found.");
-                
-                if (isOffline) {
-                    const results = await getBatchOfflineTranslations(inputs, sourceLang, targetLang);
-                    setBatchResults(results);
-                } else {
-                    const results = await geminiService.getBatchTranslations(inputs, sourceLang, targetLang, tone, context);
-                    setBatchResults(results);
-                }
-            } else {
-                // Normal Mode
-                let textToTranslate = sourceText;
-                if(context.trim()){
-                    textToTranslate = `CONTEXT: "${context.trim()}"\n\nTEXT: "${sourceText.trim()}"`;
-                }
-
-                const result = isOffline
-                    ? getOfflineTranslation(textToTranslate, sourceLang, targetLang)
-                    : await geminiService.getNuancedTranslation(textToTranslate, sourceLang, targetLang, tone);
-                setTranslationResult(result);
-            }
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'An unknown error occurred.');
-        } finally {
-            setIsLoading(false);
+        const results = isOffline
+          ? await getBatchOfflineTranslations(inputs, sourceLang, targetLang)
+          : await geminiService.getBatchTranslations(inputs, sourceLang, targetLang, tone, context, targetRegion, {
+              glossaryTerms,
+              assetType,
+            });
+        setBatchResults(results);
+      } else if (activeTab === 'rollout') {
+        if (isOffline) {
+          throw new Error('Multi-market strategy rollout requires an active network connection.');
         }
-    };
-    
-    const handleCopy = (key: string, text: string) => {
-        navigator.clipboard.writeText(text);
-        setCopiedStates(prev => ({ ...prev, [key]: true }));
-        setTimeout(() => {
-            setCopiedStates(prev => ({ ...prev, [key]: false }));
-        }, 2000);
-    };
+        setStrategyResult(null);
+        const res = await geminiService.runLocalizationStrategy({
+          text: sourceText.trim(),
+          sourceLang,
+          targetMarkets: selectedMarkets,
+          tone,
+          assetType,
+          context,
+          glossaryTerms,
+          includeBackTranslation,
+        });
+        setStrategyResult(res);
+      } else {
+        setTranslationResult(null);
+        const textToTranslate = context.trim()
+          ? `OPERATIONAL CONTEXT: "${context.trim()}"\n\nSOURCE ASSET: "${sourceText.trim()}"`
+          : sourceText.trim();
 
-    return (
-        <div className="flex flex-col h-full w-full bg-transparent overflow-hidden">
-            {/* Top Toolbar - Floating Configuration */}
-            <div className="flex-shrink-0 px-4 py-3">
-                <div className="bg-bg-surface/70 backdrop-blur-xl border border-white/5 rounded-2xl p-2 flex flex-col md:flex-row items-center gap-4 shadow-2xl">
-                    <div className="flex-1 flex items-center gap-3 w-full overflow-x-auto no-scrollbar">
-                        <div className="min-w-[140px]">
-                            <LanguageSelector label="From" languages={LANGUAGES} value={sourceLang} onChange={setSourceLang} />
-                        </div>
-                        <div className="text-text-secondary">→</div>
-                        <div className="min-w-[140px]">
-                            <LanguageSelector label="To" languages={LANGUAGES} value={targetLang} onChange={setTargetLang} />
-                        </div>
-                        <div className="w-px h-8 bg-white/10 mx-2"></div>
-                        <div className="min-w-[140px]">
-                            <ToneSelector label="Persona" tones={TONES} value={tone} onChange={setTone} />
-                        </div>
-                        
-                        <div className="w-px h-8 bg-white/10 mx-2"></div>
-                        
-                        {/* Context Toggle */}
-                        <div className="flex flex-col flex-1 min-w-[150px]">
-                            <label className="text-[9px] font-bold text-text-secondary uppercase tracking-wider mb-1">Context</label>
-                            <input 
-                                type="text" 
-                                value={context}
-                                onChange={(e) => setContext(e.target.value)}
-                                placeholder="e.g. Business meeting..."
-                                className="w-full bg-black/20 border border-white/5 rounded-md px-2 py-1 text-xs text-white focus:ring-1 focus:ring-accent outline-none"
-                            />
-                        </div>
-                    </div>
+        const result = isOffline
+          ? getOfflineTranslation(textToTranslate, sourceLang, targetLang)
+          : await geminiService.getNuancedTranslation(textToTranslate, sourceLang, targetLang, tone, [], targetRegion, {
+              glossaryTerms,
+              assetType,
+              includeBackTranslation,
+            });
+        setTranslationResult(result);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Localization request failed.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
-                    <div className="flex items-center gap-3 w-full md:w-auto justify-end px-2 mt-2 md:mt-0">
-                         <button 
-                            onClick={() => setIsBatchMode(!isBatchMode)}
-                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] font-bold uppercase tracking-wide border transition-all ${
-                                isBatchMode 
-                                ? 'bg-accent/20 border-accent text-accent' 
-                                : 'bg-white/5 border-transparent text-text-secondary hover:text-white'
-                            }`}
-                            title="Batch Mode: Translate multiple lines at once"
-                        >
-                            <BatchIcon className="w-4 h-4" />
-                            <span className="hidden sm:inline">Batch</span>
-                        </button>
+  const handleExport = (format: 'csv' | 'json' | 'md') => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (activeTab === 'batch' && batchResults.length > 0) {
+      if (format === 'json') {
+        downloadFile(`olho-batch-localization-${stamp}.json`, JSON.stringify(batchResults, null, 2), 'application/json');
+      } else {
+        const header = ['Original', 'Localized', 'Literal', 'Cultural Rationale', 'Pronunciation'];
+        const rows = batchResults.map((r) => [
+          escapeCsv(r.original || ''),
+          escapeCsv(r.culturallyAwareTranslation),
+          escapeCsv(r.directTranslation),
+          escapeCsv(r.explanation),
+          escapeCsv(r.pronunciation || ''),
+        ]);
+        const csv = [header.join(','), ...rows.map((row) => row.join(','))].join('\n');
+        downloadFile(`olho-batch-localization-${stamp}.csv`, csv, 'text/csv');
+      }
+      return;
+    }
 
-                        <button 
-                            onClick={handleTranslate} 
-                            disabled={isLoading || !sourceText.trim()}
-                            className="h-10 px-6 bg-accent text-bg-main font-black rounded-xl hover:bg-white hover:text-accent disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-accent/20 flex items-center gap-2"
-                        >
-                            {isLoading ? (
-                                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                            ) : (
-                                <TranslateIcon className="w-4 h-4"/>
-                            )}
-                            <span className="text-xs tracking-wider">TRANSLATE</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
+    if (activeTab === 'rollout' && strategyResult) {
+      if (format === 'json') {
+        downloadFile(`olho-strategy-rollout-${stamp}.json`, JSON.stringify(strategyResult, null, 2), 'application/json');
+      } else if (format === 'csv') {
+        const header = ['Market', 'Region', 'Localized Copy', 'Back Translation', 'Glossary Compliance', 'Rationale'];
+        const rows = strategyResult.marketVariants.map((v) => [
+          escapeCsv(v.targetLang),
+          escapeCsv(v.targetRegion),
+          escapeCsv(v.localizedCopy),
+          escapeCsv(v.literalBackTranslation),
+          escapeCsv(v.glossaryCompliance),
+          escapeCsv(v.culturalRationale),
+        ]);
+        downloadFile(`olho-market-matrix-${stamp}.csv`, [header.join(','), ...rows.map((r) => r.join(','))].join('\n'), 'text/csv');
+      } else {
+        const b = strategyResult.strategyBrief;
+        const md = [
+          `# Olho AI Localization Strategy Brief`,
+          `Asset Type: ${assetType} | Register: ${tone}`,
+          ``,
+          `## Executive Framing`,
+          b.executiveFraming,
+          ``,
+          `## Stakeholder Hierarchy & Etiquette`,
+          b.stakeholderHierarchyNotes,
+          ``,
+          `## Launch Readiness`,
+          b.launchReadinessSummary,
+          ``,
+          `## Channel Cadence`,
+          ...b.channelCadence.map((c) => `- **${c.channel}** (${c.timing}): ${c.recommendation}`),
+          ``,
+          `## Risk Matrix`,
+          ...b.culturalAndRegulatoryRisks.map((r) => `- **[${r.severity}] ${r.market}**: ${r.risk} — *Mitigation:* ${r.mitigation}`),
+          ``,
+          `## Market Variants`,
+          ...strategyResult.marketVariants.map(
+            (v) => `### ${v.targetLang} (${v.targetRegion})\n${v.localizedCopy}\n\n- **Back-translation:** ${v.literalBackTranslation}\n- **Rationale:** ${v.culturalRationale}`
+          ),
+        ].join('\n');
+        downloadFile(`olho-localization-brief-${stamp}.md`, md, 'text/markdown');
+      }
+      return;
+    }
 
-            {/* Main Workspace */}
-            <div className="flex-1 flex flex-col md:flex-row gap-4 p-4 min-h-0">
-                {/* Source Input */}
-                <div className="flex-1 bg-bg-surface/40 border border-white/5 rounded-2xl flex flex-col relative focus-within:ring-1 focus-within:ring-accent/50 focus-within:bg-bg-surface/60 transition-all shadow-lg overflow-hidden min-h-[200px]">
-                    <div className="flex justify-between items-center p-3 border-b border-white/5 bg-white/5">
-                        <span className="text-[10px] font-bold text-text-secondary uppercase tracking-widest pl-1">Source Text</span>
-                        {sourceText && (
-                            <button onClick={() => setSourceText('')} className="text-text-secondary hover:text-white text-[10px] uppercase font-bold">Clear</button>
-                        )}
-                    </div>
-                    <textarea 
-                        value={sourceText}
-                        onChange={(e) => setSourceText(e.target.value)}
-                        placeholder={isBatchMode ? "Enter multiple lines of text to translate...\nOne sentence per line." : "Type or paste text here to translate..."}
-                        className="flex-1 w-full p-5 bg-transparent resize-none focus:outline-none text-[14px] leading-relaxed text-text-primary placeholder:text-text-secondary/30 font-sans overflow-y-auto custom-scrollbar"
-                    />
-                    <div className="p-2 text-right text-[10px] text-text-secondary/50 border-t border-white/5">
-                        {sourceText.length} characters
-                    </div>
-                </div>
+    if (translationResult) {
+      if (format === 'json') {
+        downloadFile(`olho-localization-${stamp}.json`, JSON.stringify(translationResult, null, 2), 'application/json');
+      } else {
+        const md = [
+          `# Localization Output (${sourceLang} → ${targetLang} · ${targetRegion})`,
+          `**Asset Type:** ${assetType} | **Persona:** ${tone}`,
+          ``,
+          `## Localized Copy`,
+          translationResult.culturallyAwareTranslation,
+          ``,
+          `## Literal Reference`,
+          translationResult.directTranslation,
+          ``,
+          `## Cultural & Strategic Rationale`,
+          translationResult.explanation,
+        ].join('\n');
+        downloadFile(`olho-localization-${stamp}.md`, md, 'text/markdown');
+      }
+    }
+  };
 
-                {/* Target Output */}
-                <div className="flex-1 bg-[#0c0c0c]/80 border border-white/5 rounded-2xl flex flex-col relative shadow-inner overflow-hidden min-h-[200px]">
-                    <div className="flex justify-between items-center p-3 border-b border-white/5 bg-black/40">
-                        <span className="text-[10px] font-bold text-accent uppercase tracking-widest pl-1">Translation</span>
-                        {translationResult && !isBatchMode && (
-                            <div className="flex gap-2">
-                                <button onClick={() => handleCopy('main', translationResult.culturallyAwareTranslation)} className="text-text-secondary hover:text-white" title="Copy Translation">
-                                    {copiedStates['main'] ? <CheckIcon className="w-4 h-4 text-green-400"/> : <CopyIcon className="w-3 h-3"/>}
-                                </button>
-                            </div>
-                        )}
-                    </div>
+  const hasExportableOutput =
+    (activeTab === 'single' && !!translationResult) ||
+    (activeTab === 'batch' && batchResults.length > 0) ||
+    (activeTab === 'rollout' && !!strategyResult);
 
-                    <div className="flex-1 overflow-y-auto p-5 custom-scrollbar relative">
-                        {isLoading && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-bg-main/50 backdrop-blur-sm z-10">
-                                <div className="flex flex-col items-center gap-3">
-                                    <div className="w-8 h-8 border-2 border-accent border-t-transparent rounded-full animate-spin"></div>
-                                    <span className="text-[10px] font-bold text-accent uppercase tracking-widest animate-pulse">Processing Nuance...</span>
-                                </div>
-                            </div>
-                        )}
-
-                        {!translationResult && batchResults.length === 0 && !isLoading && (
-                            <div className="h-full flex flex-col items-center justify-center text-text-secondary opacity-20">
-                                <TranslateIcon className="w-12 h-12 mb-3"/>
-                                <p className="text-sm font-medium">Ready to translate</p>
-                            </div>
-                        )}
-
-                        {error && (
-                            <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
-                                {error}
-                            </div>
-                        )}
-
-                        {/* Batch Mode Results */}
-                        {isBatchMode && batchResults.length > 0 && (
-                            <div className="space-y-3">
-                                {batchResults.map((item, index) => (
-                                    <details key={index} className="group bg-bg-surface/20 border border-white/5 rounded-lg overflow-hidden open:bg-bg-surface/40 transition-colors">
-                                        <summary className="p-3 cursor-pointer flex items-center justify-between hover:bg-white/5">
-                                            <div className="flex-1 truncate pr-4">
-                                                <span className="text-accent font-bold text-sm block mb-0.5">{item.culturallyAwareTranslation}</span>
-                                                <span className="text-[11px] text-text-secondary truncate block">{item.original}</span>
-                                            </div>
-                                            <div className="text-text-secondary group-open:rotate-90 transition-transform">
-                                                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                                            </div>
-                                        </summary>
-                                        <div className="p-3 pt-0 border-t border-white/5 mt-2">
-                                            <div className="grid grid-cols-2 gap-4 text-xs mt-2">
-                                                <div>
-                                                    <span className="text-[9px] uppercase text-text-secondary font-bold">Literal</span>
-                                                    <p className="text-white/70 italic mt-1">{item.directTranslation}</p>
-                                                </div>
-                                                <div>
-                                                    <span className="text-[9px] uppercase text-text-secondary font-bold">Nuance</span>
-                                                    <p className="text-white/70 mt-1">{item.explanation}</p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </details>
-                                ))}
-                            </div>
-                        )}
-
-                        {/* Single Translation Result */}
-                        {!isBatchMode && translationResult && (
-                            <div className="animate-fade-in space-y-6">
-                                <section>
-                                    <div className="text-[15px] leading-relaxed text-white font-medium">
-                                        <MarkdownRenderer content={translationResult.culturallyAwareTranslation} />
-                                    </div>
-                                    {translationResult.pronunciation && (
-                                        <div className="mt-3 flex items-center gap-2 text-text-secondary text-xs font-mono bg-black/20 p-2 rounded inline-block">
-                                            <span className="text-accent">Pronunciation:</span> {translationResult.pronunciation}
-                                        </div>
-                                    )}
-                                </section>
-
-                                {translationResult.linguisticAnalysis && (
-                                    <LinguisticDeepDive analysis={translationResult.linguisticAnalysis} />
-                                )}
-
-                                <div className="h-px bg-white/10"></div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="bg-white/5 p-3 rounded-xl border border-white/5">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <h4 className="text-[9px] font-bold text-text-secondary uppercase tracking-widest">Literal Meaning</h4>
-                                            <button onClick={() => handleCopy('direct', translationResult.directTranslation)} className="text-text-secondary hover:text-white">
-                                                {copiedStates['direct'] ? <CheckIcon className="w-3 h-3 text-green-400"/> : <CopyIcon className="w-3 h-3"/>}
-                                            </button>
-                                        </div>
-                                        <div className="text-xs text-white/70 italic">
-                                            <MarkdownRenderer content={translationResult.directTranslation} />
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-accent/5 p-3 rounded-xl border border-accent/10">
-                                        <h4 className="text-[9px] font-bold text-accent uppercase tracking-widest mb-2 flex items-center gap-1.5">
-                                            <InfoIcon className="w-3 h-3"/> Cultural Context
-                                        </h4>
-                                        <div className="text-xs text-white/80 leading-relaxed">
-                                            <MarkdownRenderer content={translationResult.explanation} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
+  return (
+    <div className="flex flex-col h-full w-full overflow-y-auto custom-scrollbar p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
+      {/* Studio Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/10">
+        <div>
+          <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+            Localization Studio
+          </h1>
+          <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+            Operational localization, terminology governance, and multi-market launch strategy across African regions
+          </p>
         </div>
-    );
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04]">
+            {(
+              [
+                { id: 'single', label: 'Single Asset' },
+                { id: 'rollout', label: 'Multi-Market Strategy' },
+                { id: 'batch', label: 'Batch Ops' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  activeTab === tab.id
+                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
+                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowGlossary((v) => !v)}
+            className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+              showGlossary
+                ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#2563EB] dark:text-[#4DE4E8]'
+                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Glossary Lock</span>
+            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">({glossaryTerms.length})</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Terminology Governance Drawer */}
+      {showGlossary && (
+        <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                Terminology &amp; Brand Lock Rules
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                Enforce standardized domain translations or keep brand names verbatim across every target language.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddGlossaryTerm} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+            <input
+              type="text"
+              value={newGlossarySource}
+              onChange={(e) => setNewGlossarySource(e.target.value)}
+              placeholder="Source term (e.g. M-Pesa, AfCFTA, Escrow)"
+              className="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+            />
+            <input
+              type="text"
+              value={newGlossaryVerbatim ? '' : newGlossaryTarget}
+              disabled={newGlossaryVerbatim}
+              onChange={(e) => setNewGlossaryTarget(e.target.value)}
+              placeholder={newGlossaryVerbatim ? 'Kept verbatim (Do Not Translate)' : 'Approved local equivalent'}
+              className="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-50"
+            />
+            <label className="sm:col-span-2 flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={newGlossaryVerbatim}
+                onChange={(e) => setNewGlossaryVerbatim(e.target.checked)}
+                className="rounded border-slate-300 text-[#2563EB]"
+              />
+              <span>Do not translate</span>
+            </label>
+            <button
+              type="submit"
+              className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold hover:bg-[#1D4ED8] flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Rule
+            </button>
+          </form>
+
+          {glossaryTerms.length > 0 && (
+            <div className="divide-y divide-slate-200 dark:divide-white/10 border-t border-slate-200 dark:border-white/10">
+              {glossaryTerms.map((term, idx) => (
+                <div key={`${term.source}-${idx}`} className="py-2 flex items-center justify-between gap-4 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] truncate">{term.source}</span>
+                    <span aria-hidden="true" className="text-[#475569] dark:text-[#A7B0C0]">→</span>
+                    <span className="text-[#0891B2] dark:text-[#4DE4E8] truncate">
+                      {term.lockVerbatim ? 'Keep Verbatim' : term.target}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveGlossaryTerm(idx)}
+                    className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors shrink-0"
+                    aria-label="Remove glossary rule"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Configuration Strip */}
+      <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <LanguageSelector label="Source Language" languages={LANGUAGES} value={sourceLang} onChange={setSourceLang} />
+
+          {activeTab !== 'rollout' ? (
+            <>
+              <div className="flex items-end gap-2">
+                <div className="flex-1 min-w-0">
+                  <LanguageSelector label="Target Language" languages={LANGUAGES} value={targetLang} onChange={setTargetLang} />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSwapLanguages}
+                  title="Swap source and target languages"
+                  className="p-2.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors shrink-0"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex flex-col">
+                <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">
+                  Regional Dialect
+                </label>
+                <select
+                  value={targetRegion}
+                  onChange={(e) => setTargetRegion(e.target.value)}
+                  className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                >
+                  {availableRegions.map((reg) => (
+                    <option key={reg} value={reg} className="bg-white dark:bg-[#0B1424]">
+                      {reg}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-2 flex flex-col">
+              <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">
+                Active Target Markets ({selectedMarkets.length}/6)
+              </label>
+              <div className="py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] truncate font-mono-tabular">
+                {selectedMarkets.map((m) => `${m.langName} (${m.region})`).join(' · ')}
+              </div>
+            </div>
+          )}
+
+          <ToneSelector label="Persona & Register" tones={TONES} value={tone} onChange={setTone} />
+
+          <div className="flex flex-col">
+            <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">Asset Class</label>
+            <select
+              value={assetType}
+              onChange={(e) => setAssetType(e.target.value)}
+              className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+            >
+              {ASSET_TYPES.map((t) => (
+                <option key={t} value={t} className="bg-white dark:bg-[#0B1424]">
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col">
+            <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">Campaign / Ops Context</label>
+            <input
+              type="text"
+              value={context}
+              onChange={(e) => setContext(e.target.value)}
+              placeholder="e.g. Fintech Q4 merchant rollout"
+              className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+            />
+          </div>
+        </div>
+
+        {activeTab === 'rollout' && (
+          <div className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[#475569] dark:text-[#A7B0C0]">
+                Select up to 6 regional hubs for simultaneous localization &amp; launch risk assessment:
+              </span>
+              <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+                {selectedMarkets.length} selected
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_MARKETS.map((m) => {
+                const active = selectedMarkets.some((s) => s.langCode === m.langCode && s.region === m.region);
+                return (
+                  <button
+                    key={`${m.langCode}-${m.region}`}
+                    type="button"
+                    onClick={() => toggleMarket(m)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                      active
+                        ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
+                        : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    }`}
+                  >
+                    {m.langName} · {m.region}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-white/10">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={includeBackTranslation}
+                onChange={(e) => setIncludeBackTranslation(e.target.checked)}
+                className="rounded border-slate-300 text-[#2563EB]"
+              />
+              <span>Back-translation QA check</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => importFileRef.current?.click()}
+              className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              <span>Import .txt / .csv / .json</span>
+            </button>
+            <input
+              ref={importFileRef}
+              type="file"
+              accept=".txt,.csv,.json"
+              className="hidden"
+              onChange={handleImportStrings}
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            {hasExportableOutput && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleExport(activeTab === 'batch' || activeTab === 'rollout' ? 'csv' : 'md')}
+                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{activeTab === 'single' ? 'Export Brief (.md)' : 'Export CSV'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExport('json')}
+                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>JSON</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRun}
+              disabled={isLoading || !sourceText.trim()}
+              className="px-5 py-2 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-white text-xs font-semibold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+            >
+              {isLoading ? (
+                <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : activeTab === 'rollout' ? (
+                <Target className="w-3.5 h-3.5" />
+              ) : (
+                <TranslateIcon className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isLoading
+                  ? 'Executing...'
+                  : activeTab === 'rollout'
+                    ? 'Generate Strategy & Variants'
+                    : activeTab === 'batch'
+                      ? 'Localize Batch'
+                      : 'Localize Asset'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-3.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium">
+          {error}
+        </div>
+      )}
+
+      {/* Main Split Workspace */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[380px]">
+        {/* Left: Source Asset Editor */}
+        <div className="lg:col-span-5 flex flex-col bg-white dark:bg-[#0B1424]/50 border border-slate-200 dark:border-white/10 rounded-2xl p-5 min-h-[340px]">
+          <div className="flex justify-between items-center mb-3">
+            <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+              {activeTab === 'batch' ? 'Batch Localization Strings (One per line)' : 'Source Asset Draft'}
+            </span>
+            {sourceText && (
+              <button
+                type="button"
+                onClick={() => setSourceText('')}
+                className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <textarea
+            value={sourceText}
+            onChange={(e) => setSourceText(e.target.value)}
+            placeholder={
+              activeTab === 'batch'
+                ? 'Paste UI strings, notification templates, or survey lines (one per line)...'
+                : 'Paste marketing copy, executive announcement, policy notice, or product copy...'
+            }
+            className="flex-1 w-full bg-transparent resize-none focus:outline-none text-sm leading-relaxed text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/50 dark:placeholder:text-[#A7B0C0]/40 overflow-y-auto custom-scrollbar"
+          />
+          <div className="pt-3 mt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+            <span>{sourceText.split('\n').filter((l) => l.trim()).length} lines</span>
+            <span>{sourceText.length} chars</span>
+          </div>
+        </div>
+
+        {/* Right: Operational Output */}
+        <div className="lg:col-span-7 flex flex-col bg-white dark:bg-[#0B1424]/50 border border-slate-200 dark:border-white/10 rounded-2xl p-5 min-h-[340px] relative">
+          {isLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#080B12]/80 backdrop-blur-sm z-10 rounded-2xl">
+              <div className="flex flex-col items-center gap-3">
+                <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#4DE4E8] border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs font-medium text-[#0891B2] dark:text-[#4DE4E8]">
+                  Running regional localization &amp; strategy checks...
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Empty State */}
+          {!isLoading &&
+            ((activeTab === 'single' && !translationResult) ||
+              (activeTab === 'batch' && batchResults.length === 0) ||
+              (activeTab === 'rollout' && !strategyResult)) && (
+              <div className="flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto py-12">
+                <div className="w-11 h-11 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
+                  {activeTab === 'rollout' ? <Layers className="w-5 h-5" /> : <TranslateIcon className="w-5 h-5" />}
+                </div>
+                <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  {activeTab === 'rollout'
+                    ? 'Multi-Market Localization & Strategy Brief'
+                    : activeTab === 'batch'
+                      ? 'Batch Operational String Processing'
+                      : 'Culturally Grounded Localization'}
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1.5 leading-relaxed">
+                  {activeTab === 'rollout'
+                    ? 'Generate adapted copy across multiple African dialects alongside channel cadence, stakeholder etiquette, and regulatory risk mitigations.'
+                    : 'Localize with regional dialect precision, glossary lock enforcement, linguistic DNA analysis, and back-translation verification.'}
+                </p>
+              </div>
+            )}
+
+          {/* Single Asset Result */}
+          {activeTab === 'single' && translationResult && (
+            <div className="space-y-5 overflow-y-auto custom-scrollbar pr-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-white/10">
+                <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8]">Localized Output</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{targetRegion}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{assetType}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {onSendToDecisionScorer && (
+                    <button
+                      type="button"
+                      onClick={() => onSendToDecisionScorer(translationResult.culturallyAwareTranslation)}
+                      className="px-2.5 py-1 rounded-lg bg-slate-900/[0.05] dark:bg-white/[0.06] text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Bolt className="w-3.5 h-3.5" />
+                      <span>Score Readiness</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleCopy('main', translationResult.culturallyAwareTranslation)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-900/[0.05] dark:bg-white/[0.06] text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
+                  >
+                    {copiedStates['main'] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedStates['main'] ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-base leading-relaxed text-[#0B1424] dark:text-[#F5F7FA] font-medium">
+                <MarkdownRenderer content={translationResult.culturallyAwareTranslation} />
+              </div>
+
+              {translationResult.pronunciation && (
+                <div className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0] bg-slate-900/[0.03] dark:bg-white/[0.04] px-3 py-2 rounded-lg">
+                  <span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Pronunciation: </span>
+                  {translationResult.pronunciation}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]">Literal Reference</h4>
+                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0] italic">
+                    <MarkdownRenderer content={translationResult.directTranslation} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5">
+                    <InfoIcon className="w-3.5 h-3.5" />
+                    <span>Cultural &amp; QA Verification</span>
+                  </h4>
+                  <div className="text-xs text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                    <MarkdownRenderer content={translationResult.explanation} />
+                  </div>
+                </div>
+              </div>
+
+              {translationResult.linguisticAnalysis && <LinguisticDeepDive analysis={translationResult.linguisticAnalysis} />}
+            </div>
+          )}
+
+          {/* Multi-Market Strategy & Rollout Result */}
+          {activeTab === 'rollout' && strategyResult && (
+            <div className="space-y-6 overflow-y-auto custom-scrollbar pr-1">
+              <div className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/10">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Executive Localization Strategy Brief</span>
+                  </h3>
+                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                    {strategyResult.marketVariants.length} target markets
+                  </span>
+                </div>
+                <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                  {strategyResult.strategyBrief.executiveFraming}
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2">
+                  <div>
+                    <span className="font-semibold text-[#475569] dark:text-[#A7B0C0] block mb-1">Stakeholder Hierarchy</span>
+                    <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                      {strategyResult.strategyBrief.stakeholderHierarchyNotes}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-[#475569] dark:text-[#A7B0C0] block mb-1">Launch Readiness</span>
+                    <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                      {strategyResult.strategyBrief.launchReadinessSummary}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Channel Cadence */}
+              {strategyResult.strategyBrief.channelCadence?.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Distribution Channel Cadence</h4>
+                  <div className="divide-y divide-slate-200 dark:divide-white/10 border border-slate-200 dark:border-white/10 rounded-xl">
+                    {strategyResult.strategyBrief.channelCadence.map((c, idx) => (
+                      <div key={idx} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div className="space-y-0.5">
+                          <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{c.channel}</span>
+                          <p className="text-[#475569] dark:text-[#A7B0C0]">{c.recommendation}</p>
+                        </div>
+                        <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8] shrink-0">{c.timing}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Cultural & Regulatory Risk Matrix */}
+              {strategyResult.strategyBrief.culturalAndRegulatoryRisks?.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Cultural &amp; Regulatory Risk Matrix</h4>
+                  <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03] text-[#475569] dark:text-[#A7B0C0]">
+                        <tr>
+                          <th className="p-2.5 font-semibold">Severity</th>
+                          <th className="p-2.5 font-semibold">Market</th>
+                          <th className="p-2.5 font-semibold">Risk</th>
+                          <th className="p-2.5 font-semibold">Mitigation</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                        {strategyResult.strategyBrief.culturalAndRegulatoryRisks.map((r, i) => (
+                          <tr key={i}>
+                            <td
+                              className={`p-2.5 font-semibold whitespace-nowrap ${
+                                r.severity === 'High'
+                                  ? 'text-red-600 dark:text-red-400'
+                                  : r.severity === 'Medium'
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                              }`}
+                            >
+                              {r.severity}
+                            </td>
+                            <td className="p-2.5 font-medium text-[#0B1424] dark:text-[#F5F7FA] whitespace-nowrap">{r.market}</td>
+                            <td className="p-2.5 text-[#475569] dark:text-[#A7B0C0]">{r.risk}</td>
+                            <td className="p-2.5 text-[#0B1424] dark:text-[#F5F7FA]">{r.mitigation}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Market Variants */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Market Localization Matrix</h4>
+                {strategyResult.marketVariants.map((variant, idx) => (
+                  <div key={idx} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{variant.targetLang}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="text-[#475569] dark:text-[#A7B0C0]">{variant.targetRegion}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                          Glossary: {variant.glossaryCompliance}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {onSendToDecisionScorer && (
+                          <button
+                            type="button"
+                            onClick={() => onSendToDecisionScorer(variant.localizedCopy)}
+                            className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] whitespace-nowrap"
+                          >
+                            Score Readiness
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(`var-${idx}`, variant.localizedCopy)}
+                          className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
+                        >
+                          {copiedStates[`var-${idx}`] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>Copy</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                      {variant.localizedCopy}
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-white/10 text-xs">
+                      <div>
+                        <span className="text-[#475569] dark:text-[#A7B0C0] font-semibold block mb-0.5">Back-Translation QA</span>
+                        <p className="text-[#475569] dark:text-[#A7B0C0] italic">{variant.literalBackTranslation}</p>
+                      </div>
+                      <div>
+                        <span className="text-[#475569] dark:text-[#A7B0C0] font-semibold block mb-0.5">Cultural Rationale</span>
+                        <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85">{variant.culturalRationale}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Batch Results Table */}
+          {activeTab === 'batch' && batchResults.length > 0 && (
+            <div className="space-y-3 overflow-y-auto custom-scrollbar pr-1">
+              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200 dark:border-white/10">
+                <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  Localized String Queue ({batchResults.length} items)
+                </span>
+                <span className="text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+                  {targetLang} · {targetRegion}
+                </span>
+              </div>
+              {batchResults.map((item, idx) => (
+                <div key={idx} className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 space-y-2">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] block">
+                        #{idx + 1} · {item.original}
+                      </span>
+                      <p className="text-sm font-medium text-[#0891B2] dark:text-[#4DE4E8] mt-1">
+                        {item.culturallyAwareTranslation}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(`batch-${idx}`, item.culturallyAwareTranslation)}
+                      className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] shrink-0"
+                    >
+                      {copiedStates[`batch-${idx}`] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                    <strong className="text-[#0B1424] dark:text-[#F5F7FA]">Note:</strong> {item.explanation}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default Studio;

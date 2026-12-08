@@ -4,70 +4,55 @@ import { jsPDF } from "jspdf";
 const MANUAL_CONTENT = [
     {
         title: "1. Introduction",
-        body: `AfriTranslate AI Studio is the enterprise standard for African localization. Unlike generic translation tools, this platform is designed to preserve cultural nuance, respect social hierarchy, and handle the structural complexities of African languages (such as tonality and noun classes).
+        body: `Olho AI Studio is the cultural intelligence infrastructure connecting global business with Africa's linguistic and commercial diversity across 54 countries.
 
-This manual guides you through the operational capabilities of the Studio, ensuring you maximize the potential of our "Nuance Engine".`
+This manual guides you through the operational capabilities of the Olho AI Intelligence Engine.`
     },
     {
         title: "2. Getting Started",
         body: `Accessing the Platform:
-1. Navigate to the landing page.
-2. Click "Launch Studio" or "Log In".
-3. Use your credentials or Google Auth.
-4. Complete the Onboarding Agent process to tailor the AI to your profession.
+1. Navigate to the Olho AI flagship platform.
+2. Open Olho Studio from the Platform menu or Get Started workflow.
+3. Sign in with your workspace credentials or Google Auth.
+4. Complete the Onboarding Agent process to tailor the AI to your sector.
 
 Navigation:
-- Sidebar: Access specific tools (Script, Book, Motion, etc.).
-- Header: Monitor connection status, profile settings, and language pair.
-- Workspace: The central area where translation and generation occur.`
+- Sidebar: Access Localization Studio, Intelligence tools, and Professional suites.
+- Header: Monitor your active workspace and account settings.
+- Workspace: The central area where cultural adaptation, strategy, and operations occur.`
     },
     {
-        title: "3. Core Tools: AI Assistant (Chat)",
-        body: `The AI Assistant is your primary interface for general translation and cultural queries.
+        title: "3. Core Tools: Localization Studio",
+        body: `Localization Studio is your primary operations and strategy workspace for culturally aware translation, terminology governance, and multi-market rollouts.
 
 Key Features:
-- Tone Selector: Choose between Formal, Friendly, Business, or Poetic to adjust the output's social register.
-- Region Selector: Drill down to specific dialects (e.g., Nigerian Pidgin vs. Cameroonian Pidgin).
-- Linguistic DNA: Click "Deep Linguistic DNA" after a translation to see technical breakdowns (Tonality, Noun Classes).
-- Offline Mode: Limited vocabulary is available without internet access.`
+- Regional Dialect Targeting: Drill down to country and city-level dialects (e.g., Lagos, Nairobi, Kinshasa, Kano).
+- Terminology & Glossary Lock: Enforce Do-Not-Translate brand terms and standardized regional vocabulary.
+- Multi-Market Rollout & Strategy Brief: Generate localized assets, channel cadence, cultural risk checks, and back-translation verification simultaneously.`
     },
     {
-        title: "4. Professional Tools",
-        body: `Script Translator:
-Designed for screenwriters. Upload .txt or .fountain files. The AI analyzes characters, generates casting sides, and creates cultural adaptation reports.
-
-Literary Studio (Book Translator):
-For long-form content. Use the "Cultural Integrity" slider to balance between literal accuracy and adaptive storytelling. Features a "Source Reader" to highlight idioms.
-
-Meeting Insights:
-Paste transcripts or connect via Zoom link. The AI generates summaries, extracts action items, and detects technical terminology.`
+        title: "4. Intelligence Suite",
+        body: `Live Translation: Real-time speech-to-speech interpretation with glossary hints and transcript export.
+Document Analyzer: Compliance audits, action plan extraction, structured tables, and grounded Q&A.
+Decision Scorer: Calibrated binary gates, multi-class routing, rubric scoring, and batch triage queues.
+Search & Match: Cross-modal semantic similarity search across text, images, and audio.
+Web Research: Live grounded market, regulatory, and competitive research briefs.`
     },
     {
-        title: "5. Creative Tools",
-        body: `Motion Generator:
-Generate short video clips from text prompts. 
-- Use "Deep Regional Localization" to specify visual aesthetics (e.g., "Nairobi 90s Matatu culture").
-- Select Aspect Ratio (16:9 for TV, 9:16 for Social).
-
-Audio Transcriber:
-Upload audio files to convert speech to text. Supports accents and code-switching (mixing languages).`
+        title: "5. Professional Tools",
+        body: `Script Translator: Designed for screenwriters and media studios.
+Literary Translator: Long-form adaptation with idiom annotations.
+Email Localization: Hierarchy and business etiquette alignment.
+Meeting Insights: Analyze meeting transcripts, extract action items, and detect regional terminology.
+Audio Transcriber: Convert speech to text while handling accents and multilingual code-switching.`
     },
     {
         title: "6. Live Conversation (Voice)",
-        body: `Real-time interpretation.
-1. Select Input Source (Microphone or Zoom).
-2. Choose "Nuanced" (cultural adaptation) or "Literal" (word-for-word).
-3. The visualizer indicates audio input levels.
-4. Click "Stop" to end the session and view the transcript.`
+        body: `Real-time interpretation with nuanced cultural adaptation or literal modes.`
     },
     {
-        title: "7. Account & Billing",
-        body: `Manage your subscription in the "Plans" section.
-- Free: Basic access, 100 translations/mo.
-- Premium: Unlimited translations, Voice features, Offline packs.
-- Enterprise: API access, dedicated support.
-
-Payments are processed securely via PayPal or Stripe.`
+        title: "7. Account & Plans",
+        body: `Manage your subscription in the Plans section across Free, Premium, and Enterprise tiers.`
     }
 ];
 
@@ -80,22 +65,22 @@ export const generateOperationalManual = () => {
     let cursorY = margin;
 
     // --- COVER PAGE ---
-    doc.setFillColor(18, 18, 18); // Dark Background #121212
+    doc.setFillColor(8, 11, 18); // Midnight black #080B12
     doc.rect(0, 0, pageWidth, pageHeight, 'F');
 
     // Title
-    doc.setTextColor(244, 163, 0); // Accent Color #F4A300
+    doc.setTextColor(57, 123, 255); // Electric blue #397BFF
     doc.setFont("helvetica", "bold");
     doc.setFontSize(32);
-    doc.text("AfriTranslate AI", pageWidth / 2, pageHeight / 3, { align: "center" });
-    
-    doc.setTextColor(255, 255, 255);
+    doc.text("OLHO AI", pageWidth / 2, pageHeight / 3, { align: "center" });
+
+    doc.setTextColor(245, 247, 250);
     doc.setFontSize(22);
     doc.text("Operational Manual", pageWidth / 2, (pageHeight / 3) + 15, { align: "center" });
 
     doc.setFontSize(12);
-    doc.setTextColor(150, 150, 150);
-    doc.text("Version 1.0 | 2025", pageWidth / 2, pageHeight - 30, { align: "center" });
+    doc.setTextColor(167, 176, 192);
+    doc.text("Intelligence without cultural boundaries | 2026", pageWidth / 2, pageHeight - 30, { align: "center" });
 
     // --- CONTENT PAGES ---
     
@@ -109,7 +94,7 @@ export const generateOperationalManual = () => {
         // Header
         doc.setFontSize(8);
         doc.setTextColor(150, 150, 150);
-        doc.text("AfriTranslate AI Studio - Operational Manual", margin, margin);
+        doc.text("Olho AI Studio - Operational Manual", margin, margin);
         doc.line(margin, margin + 2, pageWidth - margin, margin + 2);
     };
 
@@ -145,5 +130,5 @@ export const generateOperationalManual = () => {
     });
 
     // Save
-    doc.save("AfriTranslate_AI_Manual.pdf");
+    doc.save("Olho_AI_Manual.pdf");
 };

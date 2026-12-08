@@ -47,13 +47,14 @@ const LEGACY_CODE_MAP: Record<string, string> = {
   "Zulu": "zu"
 };
 
-// Function to generate codes for the massive list
-const generateCode = (name: string): string => {
-  if (LEGACY_CODE_MAP[name]) return LEGACY_CODE_MAP[name];
-  return name.toLowerCase()
-    .replace(/[^a-z0-9]/g, '-') // Replace non-alphanumeric with hyphen
-    .replace(/-+/g, '-')        // Remove duplicate hyphens
-    .replace(/^-|-$/g, '');     // Trim hyphens
+// Function to generate a normalized slug for a language name
+const slugifyLanguage = (name: string): string => {
+  return name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'lang';
 };
 
 // Full list from user input
@@ -831,13 +832,38 @@ const RAW_LANGUAGE_LIST = [
   "Zoque, Tabasco", "Zorop", "Zul", "Zula", "Zulgo-Gemzek", "Zulu", "Zumaya", "Zuni"
 ];
 
-// Generate and Sort the final LANGUAGES array
-export const LANGUAGES: Language[] = RAW_LANGUAGE_LIST
-  .map(name => ({
-    name,
-    code: generateCode(name)
-  }))
-  .sort((a, b) => a.name.localeCompare(b.name));
+// Generate and Sort the final LANGUAGES array with guaranteed unique codes
+export const LANGUAGES: Language[] = (() => {
+  const uniqueNames = Array.from(new Set(RAW_LANGUAGE_LIST));
+  const usedCodes = new Set<string>();
+  const codeByName = new Map<string, string>();
+
+  // Reserve primary legacy ISO codes first so canonical languages keep them
+  for (const name of uniqueNames) {
+    const legacy = LEGACY_CODE_MAP[name];
+    if (legacy && !usedCodes.has(legacy)) {
+      usedCodes.add(legacy);
+      codeByName.set(name, legacy);
+    }
+  }
+
+  // Assign unique codes for all remaining languages (and secondary legacy aliases)
+  return uniqueNames
+    .map((name) => {
+      let code = codeByName.get(name);
+      if (!code) {
+        const base = slugifyLanguage(name);
+        code = base;
+        let suffix = 2;
+        while (usedCodes.has(code)) {
+          code = `${base}-${suffix++}`;
+        }
+        usedCodes.add(code);
+      }
+      return { name, code };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+})();
 
 export const GLOTTOLOG_METADATA: Record<string, GlottologData> = {
   sw: { family: 'Atlantic-Congo', parent: 'Northeast Coastal Bantu', features: 'Agglutinative, 18 Noun Classes, SVO', glottocode: 'swah1253' },

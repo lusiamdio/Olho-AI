@@ -1,220 +1,702 @@
-
 import React, { useState, useEffect, useRef } from 'react';
-import type { User } from '../types';
-import { UserIcon, EmailIcon, PasswordIcon, GoogleIcon, LogoIcon } from './Icons';
+import { motion, useReducedMotion } from 'framer-motion';
+import {
+  Sun,
+  Moon,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  AlertCircle,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+} from 'lucide-react';
+import { UserIcon, EmailIcon, PasswordIcon, GoogleIcon } from './Icons';
+import OlhoLogo, { OlhoMark } from './olho/OlhoLogo';
+import { useTheme } from '../contexts/ThemeContext';
 
-const Spinner = () => <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>;
+const Spinner = () => (
+  <svg
+    className="animate-spin h-4 w-4 text-current"
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <path
+      className="opacity-75"
+      fill="currentColor"
+      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+    />
+  </svg>
+);
 
-const GREETINGS = [
-    { lang: 'Swahili', text: 'Karibu!' },
-    { lang: 'Twi', text: 'Akwaaba!' },
-    { lang: 'Yoruba', text: 'Ẹ ku abọ!' },
-    { lang: 'Hausa', text: 'Sannu da zuwa!' },
-    { lang: 'Zulu', text: 'Sawubona!' },
-];
-
-interface AuthProps {
-    onLogin: (email: string, pass: string) => Promise<boolean>;
-    onSignUp: (name: string, email: string, pass: string) => Promise<boolean>;
-    onGoogleLogin: () => Promise<void>;
-    error: string | null;
-    setError: (error: string | null) => void;
+interface TestimonialItem {
+  quote: string;
+  author: string;
+  role: string;
+  organization: string;
+  region: string;
+  outcome: string;
 }
 
-export const Auth: React.FC<AuthProps> = ({ onLogin, onSignUp, onGoogleLogin, error, setError }) => {
-    const [isLoginView, setIsLoginView] = useState(true);
-    const [isLoading, setIsLoading] = useState(false);
-    const [greetingIndex, setGreetingIndex] = useState(0);
+const TESTIMONIALS: TestimonialItem[] = [
+  {
+    quote:
+      'Direct Portuguese templates felt distant to our Angolan customers. With Olho AI calibrating tone and Luanda context, our onboarding completion rose significantly across mobile banking.',
+    author: 'Mateus Carvalho',
+    role: 'Head of Regional Product',
+    organization: 'KwanzaPay Africa',
+    region: 'Luanda · Lusophone Africa',
+    outcome: '+38% onboarding completion in 90 days',
+  },
+  {
+    quote:
+      'Scaling across Lagos, Kano, and Accra meant switching seamlessly between Nigerian Pidgin, Yoruba, Hausa, and formal English without sounding robotic. Olho AI gave our growth team native fluency.',
+    author: 'Amara Okafor',
+    role: 'VP of Market Expansion',
+    organization: 'Veridian Commerce',
+    region: 'Lagos · West Africa',
+    outcome: '4.2x faster campaign localization',
+  },
+  {
+    quote:
+      'In Kenya, everyday customer trust lives where standard Swahili meets urban cadence. Olho AI captures cultural subtext and respect cues that generic translation tools flatten.',
+    author: 'David Kamau',
+    role: 'Director of Customer Experience',
+    organization: 'Safiri Mobility',
+    region: 'Nairobi · East Africa',
+    outcome: '54-country dialect readiness',
+  },
+  {
+    quote:
+      'Localizing series dialogue across Kinshasa and Douala used to dilute humor and proverb structure. Olho AI preserves dramatic intent across Lingala and French workflows.',
+    author: 'Chantal Mbala',
+    role: 'Executive Localization Producer',
+    organization: 'Atelier Lumière Studios',
+    region: 'Kinshasa · Central Africa',
+    outcome: 'Unified script & studio pipeline',
+  },
+];
 
-    const [name, setName] = useState('');
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
-    const [isAdminLogin, setIsAdminLogin] = useState(false);
-    const formRef = useRef<HTMLFormElement>(null);
+export type AuthPanelMode = 'signin' | 'signup' | 'forgot';
 
-    useEffect(() => {
-        const interval = setInterval(() => {
-            setGreetingIndex(prevIndex => (prevIndex + 1) % GREETINGS.length);
-        }, 3000);
-        return () => clearInterval(interval);
-    }, []);
+export interface SignUpResult {
+  success: boolean;
+  needsConfirmation?: boolean;
+}
 
-    useEffect(() => {
-        setIsAdminLogin(isLoginView && email.toLowerCase() === 'admin@afritranslate.ai');
-    }, [email, isLoginView]);
+interface AuthProps {
+  onLogin: (email: string, pass: string) => Promise<boolean>;
+  onSignUp: (name: string, email: string, pass: string) => Promise<SignUpResult>;
+  onGoogleLogin: () => Promise<void>;
+  onResetPassword?: (email: string) => Promise<boolean>;
+  onEnterDemo?: () => void;
+  onBackToSite?: () => void;
+  initialMode?: 'signin' | 'signup';
+  error: string | null;
+  setError: (error: string | null) => void;
+}
 
+export const Auth: React.FC<AuthProps> = ({
+  onLogin,
+  onSignUp,
+  onGoogleLogin,
+  onResetPassword,
+  onEnterDemo,
+  onBackToSite,
+  initialMode = 'signin',
+  error,
+  setError,
+}) => {
+  const reduceMotion = useReducedMotion();
+  const [authView, setAuthView] = useState<AuthPanelMode>(initialMode);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [testimonialIdx, setTestimonialIdx] = useState(0);
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setError(null);
-        setIsLoading(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isAdminLogin, setIsAdminLogin] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const { theme, toggleTheme } = useTheme();
 
-        let success = false;
-        if (isLoginView) {
-            if (!email || !password) {
-                setError("Email and password are required.");
-                setIsLoading(false);
-                return;
-            }
-            success = await onLogin(email, password);
-        } else {
-            if (!name || !email || !password) {
-                setError("All fields are required for sign up.");
-                setIsLoading(false);
-                return;
-            }
-            // Logic handled in App.tsx handleSignUp to include metadata
-            success = await onSignUp(name, email, password);
-        }
-        
-        if (!success) {
-            setIsLoading(false);
-        }
-    };
+  useEffect(() => {
+    setAuthView(initialMode);
+    setStatusMessage(null);
+  }, [initialMode]);
 
-    const handleGoogleAuth = async () => {
-        setError(null);
-        setIsLoading(true);
-        try {
-            await onGoogleLogin();
-        } catch (err: any) {
-            // Log for debugging but show friendly message
-            console.error("Google Auth Error:", err);
-            setError(err.message || "Unable to initiate Google Login. Please check configuration.");
-            setIsLoading(false);
-        }
-    };
-
-    const toggleView = () => {
-        setIsLoginView(!isLoginView);
-        setError(null);
-        setName('');
-        setEmail('');
-        setPassword('');
-        formRef.current?.reset();
-    };
-    
-    const { lang, text } = GREETINGS[greetingIndex];
-
-    const formContent = (isLogin: boolean) => {
-        const showAdminUI = isLogin && isAdminLogin;
-
-        return (
-            <div className="w-1/2 flex-shrink-0 p-5 sm:p-6 flex flex-col justify-center h-full">
-                <div className="text-center w-full">
-                    <div className="flex justify-center mb-2 text-accent">
-                        <LogoIcon className="w-12 h-12" />
-                    </div>
-                    <h1 className="text-xl sm:text-2xl font-bold text-white mb-1">{showAdminUI ? 'Admin Portal' : 'AfriTranslate AI'}</h1>
-                     { showAdminUI ? (
-                        <p className="text-text-primary h-10 flex flex-col items-center justify-center">
-                            <span className="text-sm font-semibold text-amber-500 animate-fade-in">Administrator Access</span>
-                        </p>
-                    ) : (
-                        <p className="text-text-secondary h-10 flex flex-col items-center justify-center">
-                            <span className="text-lg font-semibold text-accent animate-fade-in leading-tight">{text}</span>
-                            <span className="text-[9px] text-text-secondary animate-fade-in uppercase tracking-widest mt-0.5">{lang} Greeting</span>
-                        </p>
-                    )}
-                </div>
-
-                <form ref={formRef} onSubmit={handleSubmit} className="space-y-2.5 mt-4">
-                    {!isLogin && (
-                        <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"><UserIcon className="w-3.5 h-3.5" /></span>
-                            <input
-                                type="text"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                className="w-full pl-9 p-2.5 bg-bg-main border border-border-default rounded-xl shadow-sm focus:ring-2 focus:ring-accent focus:border-accent transition text-text-primary placeholder-text-secondary/50 text-xs"
-                                placeholder="Full Name"
-                                required={!isLogin}
-                            />
-                        </div>
-                    )}
-                    <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"><EmailIcon className="w-3.5 h-3.5" /></span>
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            className="w-full pl-9 p-2.5 bg-bg-main border border-border-default rounded-xl shadow-sm focus:ring-2 focus:ring-accent focus:border-accent transition text-text-primary placeholder-text-secondary/50 text-xs"
-                            placeholder="Email Address"
-                            required
-                        />
-                    </div>
-                    <div className="relative">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"><PasswordIcon className="w-3.5 h-3.5" /></span>
-                        <input
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            className="w-full pl-9 p-2.5 bg-bg-main border border-border-default rounded-xl shadow-sm focus:ring-2 focus:ring-accent focus:border-accent transition text-text-primary placeholder-text-secondary/50 text-xs"
-                            placeholder="Password"
-                            required
-                        />
-                    </div>
-
-                    {error && <p className="text-red-400 text-center text-[10px] font-medium animate-fade-in leading-tight">{error}</p>}
-
-                    <button
-                        type="submit"
-                        disabled={isLoading}
-                        className={`w-full py-2.5 text-white font-bold rounded-xl transition-all active:scale-95 flex items-center justify-center text-sm
-                          ${showAdminUI 
-                            ? 'bg-amber-600 hover:bg-amber-700 shadow-lg shadow-amber-900/20' 
-                            : 'bg-accent hover:bg-accent/90 shadow-lg shadow-accent/10'
-                          }`
-                        }
-                    >
-                        {isLoading ? <Spinner /> : (isLogin ? (showAdminUI ? 'Access Portal' : 'Log In') : 'Start 7-Day Premium Trial')}
-                    </button>
-                </form>
-
-                 <div className="my-4 flex items-center">
-                    <div className="flex-grow border-t border-border-default"></div>
-                    <span className="flex-shrink mx-3 text-[9px] text-text-secondary font-bold uppercase">OR</span>
-                    <div className="flex-grow border-t border-border-default"></div>
-                </div>
-
-                <div>
-                    <button
-                        onClick={handleGoogleAuth}
-                        disabled={isLoading}
-                        className="w-full py-2 bg-bg-main border border-border-default font-semibold rounded-xl transition-all flex items-center justify-center gap-2 hover:bg-border-default/50 disabled:opacity-50 text-text-primary text-[11px]"
-                    >
-                        <GoogleIcon className="w-3.5 h-3.5" />
-                        Continue with Google
-                    </button>
-                </div>
-
-                <p className="text-center text-[11px] text-text-secondary mt-5">
-                    {isLogin ? "New to AfriTranslate?" : "Have an account?"}
-                    <button onClick={toggleView} className="font-bold text-accent hover:underline ml-1">
-                        {isLogin ? "Join now" : "Sign in"}
-                    </button>
-                </p>
-            </div>
-        );
-    }
-
-    return (
-        <div className="min-h-screen flex items-center justify-center bg-bg-main text-text-primary p-4 overflow-y-auto">
-            <div 
-                className={`
-                    w-full max-w-[360px] bg-bg-surface rounded-2xl shadow-2xl border border-border-default 
-                    animate-fade-in overflow-hidden relative transition-all duration-300 my-auto
-                    ${isAdminLogin ? 'ring-2 ring-amber-500 ring-offset-4 ring-offset-bg-main' : ''}
-                `}
-            >
-                <div 
-                    className="flex w-[200%] transition-transform duration-500 ease-in-out"
-                    style={{ transform: isLoginView ? 'translateX(0%)' : 'translateX(-50%)' }}
-                >
-                   {formContent(true)}
-                   {formContent(false)}
-                </div>
-            </div>
-        </div>
+  useEffect(() => {
+    setIsAdminLogin(
+      authView === 'signin' &&
+        (email.toLowerCase().trim() === 'admin@olho.ai' ||
+          email.toLowerCase().trim() === 'admin@afritranslate.ai')
     );
+  }, [email, authView]);
+
+  const switchView = (nextView: AuthPanelMode) => {
+    setAuthView(nextView);
+    setError(null);
+    setStatusMessage(null);
+    setShowPassword(false);
+    if (nextView !== 'forgot') {
+      setPassword('');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setStatusMessage(null);
+    setIsLoading(true);
+
+    try {
+      if (authView === 'forgot') {
+        if (!email.trim()) {
+          setError('Please enter your email address.');
+          setIsLoading(false);
+          return;
+        }
+        if (onResetPassword) {
+          const ok = await onResetPassword(email.trim());
+          if (ok) {
+            setStatusMessage('Check your email for the password reset link.');
+          }
+        }
+        setIsLoading(false);
+        return;
+      }
+
+      if (authView === 'signin') {
+        if (!email.trim() || !password) {
+          setError('Email and password are required.');
+          setIsLoading(false);
+          return;
+        }
+        const success = await onLogin(email.trim(), password);
+        if (!success) {
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      if (!name.trim() || !email.trim() || !password) {
+        setError('Full name, email address, and password are required.');
+        setIsLoading(false);
+        return;
+      }
+
+      const result = await onSignUp(name.trim(), email.trim(), password);
+      if (!result.success) {
+        setIsLoading(false);
+      } else if (result.needsConfirmation) {
+        setIsLoading(false);
+        setStatusMessage(
+          'Check your email for the confirmation link to activate your account.'
+        );
+        setPassword('');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Authentication failed. Please try again.');
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setError(null);
+    setStatusMessage(null);
+    setIsLoading(true);
+    try {
+      await onGoogleLogin();
+    } catch (err: any) {
+      console.error('Google Auth Error:', err);
+      setError(err?.message || 'Unable to initiate Google authentication.');
+      setIsLoading(false);
+    }
+  };
+
+  const activeTestimonial = TESTIMONIALS[testimonialIdx];
+  const showAdminUI = authView === 'signin' && isAdminLogin;
+
+  // Swap positions dynamically:
+  // Sign Up -> Testimonials Left (lg:order-1), Authentication Right (lg:order-2)
+  // Sign In / Forgot -> Authentication Left (lg:order-1), Testimonials Right (lg:order-2)
+  const isSignInLayout = authView === 'signin' || authView === 'forgot';
+
+  const titleText =
+    authView === 'forgot'
+      ? 'Reset your password'
+      : authView === 'signin'
+      ? showAdminUI
+        ? 'Administrator Sign In'
+        : 'Sign in to your account'
+      : 'Create your account';
+
+  const subtitleText =
+    authView === 'forgot'
+      ? 'Enter your email address and we will send recovery instructions.'
+      : authView === 'signin'
+      ? 'Sign in with your Supabase workspace credentials.'
+      : 'Sign up to start using Olho AI across 54 African markets.';
+
+  return (
+    <div className="min-h-screen w-full bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8] flex flex-col justify-between p-5 sm:p-8 lg:p-10 transition-colors duration-300">
+      {/* Top Minimal Header — no borderlines, no backgrounds */}
+      <div className="max-w-6xl w-full mx-auto flex items-center justify-between gap-4">
+        {onBackToSite ? (
+          <button
+            type="button"
+            onClick={onBackToSite}
+            className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A66B] rounded-md"
+            aria-label="Return to Olho AI"
+          >
+            <OlhoLogo size="md" />
+          </button>
+        ) : (
+          <OlhoLogo size="md" />
+        )}
+
+        <div className="flex items-center gap-5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-[#DDBB82]" />
+            ) : (
+              <Moon className="w-4 h-4 text-[#2563EB]" />
+            )}
+            <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
+          {onBackToSite && (
+            <button
+              type="button"
+              onClick={onBackToSite}
+              className="text-xs font-semibold text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
+            >
+              Back to site
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Borderless & Background-Free Split Panel — Testimonials & Authentication swap positions dynamically */}
+      <div className="max-w-6xl w-full mx-auto my-auto py-8 animate-fade-in">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
+          {/* TESTIMONIALS SECTION */}
+          <motion.section
+            key="testimonials-panel"
+            layout={!reduceMotion}
+            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            aria-label="Customer testimonials"
+            className={`lg:col-span-6 order-2 ${
+              isSignInLayout ? 'lg:order-2' : 'lg:order-1'
+            } py-4 sm:py-6 flex flex-col justify-between`}
+          >
+            <div className="space-y-6">
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#C9A66B]">
+                  Trusted Across 54 Markets
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTestimonialIdx(
+                        (prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length
+                      )
+                    }
+                    aria-label="Previous testimonial"
+                    className="p-1.5 text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTestimonialIdx((prev) => (prev + 1) % TESTIMONIALS.length)
+                    }
+                    aria-label="Next testimonial"
+                    className="p-1.5 text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <blockquote className="space-y-5 pt-2">
+                <p className="text-xl sm:text-2xl font-medium text-[#0B1424] dark:text-[#F2EFE8] leading-relaxed">
+                  &ldquo;{activeTestimonial.quote}&rdquo;
+                </p>
+
+                <footer className="space-y-1.5 pt-2">
+                  <div className="text-sm font-bold text-[#0B1424] dark:text-[#DDBB82]">
+                    {activeTestimonial.author}
+                  </div>
+                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0] flex flex-wrap items-center gap-1.5">
+                    <span>{activeTestimonial.role}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-[#0B1424] dark:text-[#F2EFE8]">
+                      {activeTestimonial.organization}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeTestimonial.region}</span>
+                  </div>
+                </footer>
+              </blockquote>
+            </div>
+
+            {/* Bottom Outcome & Reach Metrics — whitespace separated, zero borderlines */}
+            <div className="mt-10 pt-6 space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <p className="text-[11px] font-medium text-[#64748B] dark:text-[#777C7C]">
+                    Measured Impact
+                  </p>
+                  <p className="text-sm font-bold tabular-nums text-[#0891B2] dark:text-[#DDBB82] mt-0.5">
+                    {activeTestimonial.outcome}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2" role="tablist" aria-label="Select testimonial">
+                  {TESTIMONIALS.map((item, idx) => (
+                    <button
+                      key={item.author}
+                      type="button"
+                      role="tab"
+                      aria-selected={idx === testimonialIdx}
+                      aria-label={`Testimonial by ${item.author}`}
+                      onClick={() => setTestimonialIdx(idx)}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === testimonialIdx
+                          ? 'w-6 bg-[#2563EB] dark:bg-[#DDBB82]'
+                          : 'w-2 bg-slate-300 dark:bg-[#C9A66B]/30 hover:bg-slate-400 dark:hover:bg-[#C9A66B]/60'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-4 text-left">
+                <div>
+                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                    54
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                    African Countries
+                  </p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                    2,000+
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                    Dialects & Nuances
+                  </p>
+                </div>
+                <div>
+                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                    5 Hubs
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                    Regional Coverage
+                  </p>
+                </div>
+              </div>
+            </div>
+          </motion.section>
+
+          {/* AUTHENTICATION SECTION (BORDERLESS, BACKGROUND-FREE SUPABASE SIGN IN & SIGN UP PANEL) */}
+          <motion.section
+            key="authentication-panel"
+            layout={!reduceMotion}
+            transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            aria-label="Authentication"
+            className={`lg:col-span-6 order-1 ${
+              isSignInLayout ? 'lg:order-1' : 'lg:order-2'
+            } flex items-center justify-center`}
+          >
+            <div className="w-full max-w-md py-4 sm:py-6 flex flex-col justify-center">
+              {/* Panel Header */}
+              <div className="text-center space-y-2 mb-6">
+                <div className="flex justify-center mb-2">
+                  <OlhoMark className="w-9 h-9" />
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-brand font-bold text-[#0B1424] dark:text-[#F2EFE8] tracking-tight">
+                  {titleText}
+                </h1>
+                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A7B0C0]">
+                  {subtitleText}
+                </p>
+              </div>
+
+              {/* Unified Sign In / Sign Up Tab Switcher — borderless */}
+              {authView !== 'forgot' && (
+                <div
+                  className="grid grid-cols-2 gap-2 mb-6"
+                  role="tablist"
+                  aria-label="Authentication mode"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authView === 'signin'}
+                    onClick={() => switchView('signin')}
+                    className={`py-2.5 text-xs font-semibold rounded-lg transition-all ${
+                      authView === 'signin'
+                        ? 'bg-[#2563EB] dark:bg-[#C9A66B] text-white dark:text-[#171B1C]'
+                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8]'
+                    }`}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={authView === 'signup'}
+                    onClick={() => switchView('signup')}
+                    className={`py-2.5 text-xs font-semibold rounded-lg transition-all ${
+                      authView === 'signup'
+                        ? 'bg-[#2563EB] dark:bg-[#C9A66B] text-white dark:text-[#171B1C]'
+                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8]'
+                    }`}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+              )}
+
+              {/* Google OAuth Button — borderless */}
+              {authView !== 'forgot' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleGoogleAuth}
+                    disabled={isLoading}
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 text-[#0B1424] dark:text-[#F2EFE8] text-xs sm:text-sm"
+                  >
+                    <GoogleIcon className="w-4 h-4" />
+                    <span>
+                      {authView === 'signin' ? 'Sign in with Google' : 'Sign up with Google'}
+                    </span>
+                  </button>
+
+                  <div className="my-5 text-center text-[11px] uppercase tracking-widest text-[#64748B] dark:text-[#777C7C]">
+                    or
+                  </div>
+                </>
+              )}
+
+              {/* Auth Form — borderless inputs */}
+              <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+                {authView === 'signup' && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="auth-name"
+                      className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                    >
+                      Full name
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                        <UserIcon className="w-4 h-4" />
+                      </span>
+                      <input
+                        id="auth-name"
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        autoComplete="name"
+                        className="w-full pl-10 pr-4 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        placeholder="Your full name"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                  >
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                      <EmailIcon className="w-4 h-4" />
+                    </span>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="email"
+                      className="w-full pl-10 pr-4 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                      placeholder="Your email address"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {authView !== 'forgot' && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                      >
+                        {authView === 'signup' ? 'Create a Password' : 'Your Password'}
+                      </label>
+                      {authView === 'signin' && (
+                        <button
+                          type="button"
+                          onClick={() => switchView('forgot')}
+                          className="text-[11px] font-medium text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                        >
+                          Forgot your password?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                        <PasswordIcon className="w-4 h-4" />
+                      </span>
+                      <input
+                        id="auth-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        autoComplete={
+                          authView === 'signin' ? 'current-password' : 'new-password'
+                        }
+                        className="w-full pl-10 pr-10 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        placeholder="Your password"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 text-red-600 dark:text-red-400 text-xs font-medium py-2 px-1 animate-fade-in"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                {statusMessage && (
+                  <div
+                    role="status"
+                    className="flex items-start gap-2 text-emerald-700 dark:text-[#DDBB82] text-xs font-medium py-2 px-1 animate-fade-in"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{statusMessage}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-3.5 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-sm text-white dark:text-[#171B1C] bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-gradient-to-r dark:from-[#C9A66B] dark:to-[#DDBB82] dark:hover:brightness-105 disabled:opacity-60"
+                >
+                  {isLoading ? (
+                    <Spinner />
+                  ) : authView === 'forgot' ? (
+                    'Send reset password instructions'
+                  ) : authView === 'signin' ? (
+                    showAdminUI ? (
+                      'Access Admin Portal'
+                    ) : (
+                      'Sign in'
+                    )
+                  ) : (
+                    'Sign up'
+                  )}
+                </button>
+              </form>
+
+              {/* Bottom Supabase Mode Links + Demo Workspace Link — zero borderlines */}
+              <div className="mt-6 pt-2 text-center space-y-3 text-xs text-[#475569] dark:text-[#A7B0C0]">
+                {authView === 'signin' && (
+                  <p>
+                    Don&apos;t have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => switchView('signup')}
+                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                    >
+                      Sign up
+                    </button>
+                  </p>
+                )}
+                {authView === 'signup' && (
+                  <p>
+                    Already have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => switchView('signin')}
+                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                    >
+                      Sign in
+                    </button>
+                  </p>
+                )}
+                {authView === 'forgot' && (
+                  <p>
+                    Already have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => switchView('signin')}
+                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                    >
+                      Sign in
+                    </button>
+                  </p>
+                )}
+
+                {onEnterDemo && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={onEnterDemo}
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0891B2] dark:text-[#DDBB82] hover:underline transition-colors"
+                    >
+                      <span>Access Platform Demo</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.section>
+        </div>
+      </div>
+
+      {/* Bottom Caption */}
+      <div className="text-center text-xs text-[#64748B] dark:text-[#777C7C]">
+        Understand Africa. Connect with people. Scale without boundaries.
+      </div>
+    </div>
+  );
 };

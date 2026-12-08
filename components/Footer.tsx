@@ -8,15 +8,24 @@ interface FooterProps {
 
 const Footer: React.FC<FooterProps> = ({ onShowTerms, onShowPrivacy, onShowLanding }) => {
   return (
-    <footer className="flex-shrink-0 p-2 border-t border-border-default text-[11px] text-text-secondary bg-bg-main/50 backdrop-blur-sm">
-        <div className="flex items-center justify-center gap-x-4 gap-y-1 flex-wrap">
-            <span>&copy; {new Date().getFullYear()} <button onClick={onShowLanding} className="hover:text-text-primary transition-colors">AfriTranslate AI</button></span>
-            <div className="flex items-center gap-x-2">
-                 <button onClick={onShowTerms} className="hover:text-text-primary transition-colors">Terms</button>
-                <span className="text-border-default">|</span>
-                <button onClick={onShowPrivacy} className="hover:text-text-primary transition-colors">Privacy</button>
-            </div>
+    <footer className="flex-shrink-0 p-4 text-xs text-[#475569] dark:text-[#A7B0C0]">
+      <div className="flex items-center justify-center gap-x-4 gap-y-1 flex-wrap">
+        <span>
+          &copy; 2026{' '}
+          <button onClick={onShowLanding} className="hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors">
+            Olho AI
+          </button>
+        </span>
+        <div className="flex items-center gap-x-2">
+          <button onClick={onShowTerms} className="hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors">
+            Terms
+          </button>
+          <span aria-hidden="true">·</span>
+          <button onClick={onShowPrivacy} className="hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors">
+            Privacy
+          </button>
         </div>
+      </div>
     </footer>
   );
 };

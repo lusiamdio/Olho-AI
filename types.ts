@@ -5,8 +5,28 @@ export type TranslationMode = 'chat' | 'script' | 'book' | 'meetings' | 'email' 
 
 export type TranscriptionStyle = 'normal' | 'interview';
 
-// FIX: Added 'home' to the View type to represent the landing page's main view.
-export type View = 'home' | 'chat' | 'library' | 'pricing' | 'payment' | 'terms' | 'privacy' | 'contact' | 'paymentSuccess' | 'live' | 'image' | 'about' | 'demo' | 'useCases' | 'testimonials' | 'motion' | 'profile' | 'onboarding';
+export type View =
+  | 'home'
+  | 'chat'
+  | 'library'
+  | 'pricing'
+  | 'payment'
+  | 'terms'
+  | 'privacy'
+  | 'contact'
+  | 'paymentSuccess'
+  | 'live'
+  | 'liveTranslate'
+  | 'docAnalyzer'
+  | 'decisionScorer'
+  | 'smartSearch'
+  | 'research'
+  | 'about'
+  | 'demo'
+  | 'useCases'
+  | 'testimonials'
+  | 'profile'
+  | 'onboarding';
 
 export type MeetingMode = 'live' | 'upload' | 'schedule';
 

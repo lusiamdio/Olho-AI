@@ -1,5 +1,5 @@
-
 import React, { useState, useCallback } from 'react';
+import { jsPDF } from 'jspdf';
 import { transcribeAudio } from '../services/geminiService';
 import { CheckIcon, MicrophoneIcon, WordIcon, PdfIcon } from './Icons';
 import type { TranscriptionStyle } from '../types';
@@ -21,7 +21,6 @@ const AudioTranscriber: React.FC = () => {
 
     const handleFileChange = (file: File | null) => {
         if (file) {
-            // Basic validation for audio types
             if (!file.type.startsWith('audio/') && !file.type.includes('video/mp4') && !file.type.includes('video/webm')) {
                 setError("Invalid file type. Please upload a valid audio file (e.g., MP3, WAV, M4A).");
                 setAudioFile(null);
@@ -71,17 +70,17 @@ const AudioTranscriber: React.FC = () => {
     };
 
     const handleExportWord = () => {
-        const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' "+
-            "xmlns:w='urn:schemas-microsoft-com:office:word' "+
-            "xmlns='http://www.w3.org/TR/REC-html40'>"+
+        const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' " +
+            "xmlns:w='urn:schemas-microsoft-com:office:word' " +
+            "xmlns='http://www.w3.org/TR/REC-html40'>" +
             "<head><meta charset='utf-8'><title>Transcription</title></head><body>";
         const footer = "</body></html>";
         const content = header + transcript.replace(/\n/g, '<br />') + footer;
-        
+
         const blob = new Blob(['\ufeff', content], {
             type: 'application/msword'
         });
-        
+
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -94,125 +93,138 @@ const AudioTranscriber: React.FC = () => {
     };
 
     const handleExportPDF = () => {
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-            printWindow.document.write('<html><head><title>Transcription</title>');
-            printWindow.document.write(`
-                <style>
-                    body { font-family: sans-serif; line-height: 1.6; padding: 2rem; white-space: pre-wrap; word-wrap: break-word; }
-                </style>
-            `);
-            printWindow.document.write('</head><body>');
-            printWindow.document.write(transcript);
-            printWindow.document.write('</body></html>');
-            printWindow.document.close();
-            printWindow.focus();
-            printWindow.print();
-        }
+        const doc = new jsPDF();
+        const pageWidth = doc.internal.pageSize.getWidth();
+        const pageHeight = doc.internal.pageSize.getHeight();
+        const margin = 20;
+        const contentWidth = pageWidth - margin * 2;
+        const fileName = audioFile?.name.replace(/\.[^/.]+$/, "") || 'transcription';
+
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(14);
+        doc.text("Olho AI Audio Transcription", margin, margin);
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(10);
+        const lines = doc.splitTextToSize(transcript, contentWidth);
+        let y = margin + 12;
+
+        lines.forEach((line: string) => {
+            if (y > pageHeight - margin) {
+                doc.addPage();
+                y = margin;
+            }
+            doc.text(line, margin, y);
+            y += 6;
+        });
+
+        doc.save(`${fileName}.pdf`);
     };
-    
+
     const handleReset = () => {
         setAudioFile(null);
         setTranscript('');
         setError(null);
         setIsLoading(false);
-    }
+    };
 
     if (!audioFile) {
         return (
             <div className="flex flex-col items-center justify-center h-full text-center animate-fade-in p-4">
-                <div className="w-16 h-16 bg-accent/10 rounded-2xl flex items-center justify-center mb-4 border border-accent/20">
-                    <MicrophoneIcon className="w-8 h-8 text-accent" />
+                <div className="w-14 h-14 bg-[#2563EB]/10 dark:bg-[#397BFF]/15 rounded-2xl flex items-center justify-center mb-5 text-[#2563EB] dark:text-[#4DE4E8]">
+                    <MicrophoneIcon className="w-7 h-7" />
                 </div>
-                <h1 className="text-4xl font-bold text-text-primary">Audio Transcriber</h1>
-                <p className="text-lg text-text-secondary mt-2 max-w-2xl">Upload an audio file to get a highly accurate text transcription powered by AI.</p>
-                <div 
-                    onDrop={onDrop} 
+                <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">Audio Transcriber</h1>
+                <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2 max-w-2xl">
+                    Upload an audio recording for accurate multilingual speech-to-text transcription.
+                </p>
+                <div
+                    onDrop={onDrop}
                     onDragOver={onDragOver}
-                    className="mt-8 w-full max-w-2xl h-64 border-2 border-dashed border-border-default rounded-lg flex flex-col items-center justify-center bg-bg-surface/50 hover:border-accent hover:bg-bg-surface transition-colors"
+                    className="mt-8 w-full max-w-2xl h-64 rounded-2xl flex flex-col items-center justify-center bg-slate-900/[0.03] dark:bg-white/[0.03] hover:bg-slate-900/[0.05] dark:hover:bg-white/[0.05] transition-colors"
                 >
-                    <p className="text-text-primary">Drag & drop your audio file here</p>
-                    <p className="text-text-secondary my-2">or</p>
-                     <label className="bg-accent text-white font-semibold px-4 py-2 rounded-md cursor-pointer hover:bg-accent/90 transition-colors">
+                    <p className="text-[#0B1424] dark:text-[#F5F7FA] font-medium text-sm">Drag & drop your audio file here</p>
+                    <p className="text-[#475569] dark:text-[#A7B0C0] my-2 text-xs">or</p>
+                    <label className="bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold px-5 py-2.5 rounded-xl cursor-pointer hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors text-xs shadow-lg">
                         Click to upload
                         <input type="file" className="hidden" onChange={handleFileSelect} accept="audio/*" />
                     </label>
-                    <p className="text-xs text-text-secondary mt-4">Supports .mp3, .wav, .webm, .m4a, and more.</p>
+                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-4">Supports .mp3, .wav, .webm, .m4a, and more.</p>
                 </div>
-                {error && <p className="text-red-400 text-center mt-4 text-sm bg-red-500/10 p-2 rounded-md animate-fade-in">{error}</p>}
+                {error && <p className="text-red-500 dark:text-red-400 text-center mt-4 text-xs bg-red-500/10 px-3 py-2 rounded-xl animate-fade-in">{error}</p>}
             </div>
         );
     }
 
     return (
-        <div className="flex flex-col h-full animate-fade-in p-4">
-            <div className="flex-shrink-0 pb-4 mb-4 border-b border-border-default">
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="flex flex-col h-full animate-fade-in p-4 sm:p-6 max-w-5xl mx-auto w-full">
+            <div className="flex-shrink-0 pb-4 mb-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                        <div className="p-2 bg-accent/10 rounded-lg border border-accent/20">
-                            <MicrophoneIcon className="w-6 h-6 text-accent" />
+                        <div className="p-2.5 bg-[#2563EB]/10 dark:bg-[#397BFF]/15 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
+                            <MicrophoneIcon className="w-6 h-6" />
                         </div>
                         <div>
-                            <h1 className="text-2xl font-bold text-white">Audio Transcriber</h1>
-                            <p className="text-sm text-text-secondary truncate max-w-xs sm:max-w-md flex items-center gap-2">
-                               {audioFile.name}
+                            <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Audio Transcriber</h1>
+                            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] truncate max-w-xs sm:max-w-md font-mono-tabular">
+                                {audioFile.name}
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                         {!transcript && (
-                             <button onClick={handleTranscribe} disabled={isLoading} className="px-4 py-2 bg-accent text-white font-semibold rounded-md hover:bg-accent/90 disabled:bg-border-default disabled:cursor-not-allowed transition-colors">
+                            <button onClick={handleTranscribe} disabled={isLoading} className="px-5 py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold text-xs rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
                                 {isLoading ? 'Transcribing...' : 'Transcribe Audio'}
                             </button>
                         )}
                         {transcript && (
                             <>
-                                <button onClick={handleCopy} className="flex items-center gap-2 px-4 py-2 bg-bg-surface text-white font-semibold rounded-md hover:bg-border-default transition-colors">
-                                    {isCopied ? <CheckIcon className="w-4 h-4 text-green-400" /> : <CopyIcon />} {isCopied ? 'Copied!' : 'Copy'}
+                                <button onClick={handleCopy} className="flex items-center gap-2 px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] transition-colors">
+                                    {isCopied ? <CheckIcon className="w-4 h-4 text-emerald-500" /> : <CopyIcon />} {isCopied ? 'Copied!' : 'Copy'}
                                 </button>
-                                <button onClick={handleExportWord} className="flex items-center gap-2 px-4 py-2 bg-bg-surface text-white font-semibold rounded-md hover:bg-border-default transition-colors">
-                                    <WordIcon className="w-5 h-5" /> Export Word
+                                <button onClick={handleExportWord} className="flex items-center gap-2 px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] transition-colors">
+                                    <WordIcon className="w-4 h-4" /> Export Word
                                 </button>
-                                <button onClick={handleExportPDF} className="flex items-center gap-2 px-4 py-2 bg-bg-surface text-white font-semibold rounded-md hover:bg-border-default transition-colors">
-                                    <PdfIcon className="w-5 h-5" /> Export PDF
+                                <button onClick={handleExportPDF} className="flex items-center gap-2 px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.08] transition-colors">
+                                    <PdfIcon className="w-4 h-4" /> Export PDF
                                 </button>
                             </>
                         )}
-                        <button onClick={handleReset} className="px-4 py-2 bg-bg-surface text-white font-semibold rounded-md hover:bg-border-default transition-colors">Start Over</button>
+                        <button onClick={handleReset} className="px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] font-semibold text-xs rounded-xl hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors">Start Over</button>
                     </div>
                 </div>
 
                 {!transcript && !isLoading && (
-                    <div className="mt-4 max-w-sm">
-                        <label className="block text-sm font-medium text-text-secondary mb-2">Transcription Style</label>
-                        <div className="flex bg-bg-main border border-border-default rounded-lg p-1">
-                            <button onClick={() => setTranscriptionStyle('normal')} className={`w-1/2 py-1.5 rounded-md text-sm font-semibold transition-colors ${transcriptionStyle === 'normal' ? 'bg-accent text-white' : 'text-text-secondary hover:bg-border-default'}`}>
+                    <div className="mt-5 max-w-sm">
+                        <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider mb-2">Transcription Style</label>
+                        <div className="flex bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl p-1 gap-1">
+                            <button onClick={() => setTranscriptionStyle('normal')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'normal' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}>
                                 Normal Style
                             </button>
-                            <button onClick={() => setTranscriptionStyle('interview')} className={`w-1/2 py-1.5 rounded-md text-sm font-semibold transition-colors ${transcriptionStyle === 'interview' ? 'bg-accent text-white' : 'text-text-secondary hover:bg-border-default'}`}>
+                            <button onClick={() => setTranscriptionStyle('interview')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'interview' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}>
                                 Interview Style
                             </button>
                         </div>
                     </div>
                 )}
 
-                {error && <p className="text-red-400 text-center mt-4 text-sm bg-red-500/10 p-2 rounded-md animate-fade-in">{error}</p>}
+                {error && <p className="text-red-500 dark:text-red-400 text-center mt-4 text-xs bg-red-500/10 px-3 py-2 rounded-xl animate-fade-in">{error}</p>}
             </div>
-            
-            <div className="flex-1 overflow-y-auto">
-                 {isLoading && (
+
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+                {isLoading && (
                     <div className="flex items-center justify-center h-full">
                         <div className="flex flex-col items-center">
-                            <div className="w-16 h-16 border-4 border-accent border-t-transparent rounded-full animate-spin mb-4"></div>
-                            <p className="text-text-primary">Analyzing audio, please wait...</p>
+                            <div className="w-12 h-12 border-2 border-[#2563EB] dark:border-[#397BFF] border-t-transparent rounded-full animate-spin mb-4"></div>
+                            <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">Analyzing audio, please wait...</p>
                         </div>
                     </div>
-                 )}
-                 {transcript && (
-                     <div className="bg-bg-surface p-4 rounded-lg border border-border-default">
-                         <p className="text-text-primary whitespace-pre-wrap">{transcript}</p>
-                     </div>
-                 )}
+                )}
+                {transcript && (
+                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl">
+                        <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] whitespace-pre-wrap leading-relaxed">{transcript}</p>
+                    </div>
+                )}
             </div>
         </div>
     );

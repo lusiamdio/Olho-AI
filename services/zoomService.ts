@@ -56,5 +56,5 @@ export async function authenticateZoom(): Promise<boolean> {
  */
 export async function connectBotToMeeting(meetingId: string): Promise<string> {
     await new Promise(resolve => setTimeout(resolve, 2000));
-    return `AfriTranslate Bot connected to meeting ${meetingId}`;
+    return `Olho AI Bot connected to meeting ${meetingId}`;
 }
