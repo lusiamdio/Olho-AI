@@ -28,7 +28,7 @@ export type View =
   | 'profile'
   | 'onboarding';
 
-export type MeetingMode = 'live' | 'upload' | 'schedule';
+export type MeetingMode = 'agent' | 'live' | 'upload' | 'schedule';
 
 export interface GeolocationCoordinates {
   latitude: number;
@@ -191,6 +191,81 @@ export interface MeetingAnalysisResult {
     culturalInsights: string; // Cultural Context/Etiquette observed
     sentiment: 'Positive' | 'Neutral' | 'Negative' | 'Tensile';
     sentimentScore: number; // 0 to 100
+}
+
+export type MeetingAgentProvider = 'gladia' | 'deepgram' | 'assemblyai' | 'speechmatics' | 'soniox' | 'elevenlabs';
+export type MeetingStreamingMode = 'transcription' | 'audio' | 'none';
+
+export interface MeetingUtterance {
+    speaker: string;
+    text: string;
+    start?: number;
+    end?: number;
+    confidence?: number;
+    language?: string;
+}
+
+export interface MeetingSpeakerState {
+    name: string;
+    id: number | null;
+    timestamp: number;
+    isSpeaking: boolean;
+}
+
+export interface MeetingChatMessage {
+    message_id: string;
+    sender_name: string;
+    text: string;
+    sent_at: string;
+}
+
+export interface MeetingBotRecord {
+    bot_id: string;
+    bot_name: string;
+    meeting_url: string;
+    platform: 'zoom' | 'meet' | 'teams' | 'unknown';
+    status: string;
+    status_history: { code: string; created_at: string; error_message?: string }[];
+    transcription_provider: string;
+    streaming_mode: MeetingStreamingMode;
+    stream_session_active: boolean;
+    interim_text: string;
+    live_utterances: MeetingUtterance[];
+    transcript_text: string;
+    speakers: MeetingSpeakerState[];
+    participants: any[];
+    chat_messages: MeetingChatMessage[];
+    artifacts: {
+        transcription?: string;
+        raw_transcription?: string;
+        mp4?: string;
+        audio?: string;
+        diarization?: string;
+        chat_messages?: string;
+    };
+    duration_seconds?: number;
+    error_message?: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface MeetingWebhookLog {
+    id: string;
+    event: string;
+    bot_id?: string;
+    status_code?: string;
+    summary: string;
+    received_at: string;
+    source: 'webhook' | 'callback' | 'stream';
+}
+
+export interface MeetingAgentConfig {
+    configured: boolean;
+    webhookEndpoint: string;
+    callbackEndpoint: string;
+    streamWsEndpoint: string;
+    hasWebhookSecret: boolean;
+    activeBotsCount: number;
 }
 
 // --- Script Translator AI Toolkit Types --- //
