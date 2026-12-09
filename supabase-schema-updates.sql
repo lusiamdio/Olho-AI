@@ -9,6 +9,8 @@ create table if not exists public.profiles (
   email text,
   role text default 'user',
   plan text default 'Free',
+  token_balance integer default 1000,
+  purchased_tokens integer default 0,
   bio text,
   profession text,
   interests text,
@@ -17,6 +19,9 @@ create table if not exists public.profiles (
   team_members text[],
   trial_start_date timestamp with time zone
 );
+
+alter table public.profiles add column if not exists token_balance integer default 1000;
+alter table public.profiles add column if not exists purchased_tokens integer default 0;
 
 alter table public.profiles enable row level security;
 

@@ -52,7 +52,7 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
                 value={sourceText}
                 onChange={(e) => setSourceText(e.target.value)}
                 rows={3}
-                className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition resize-none"
+                className="w-full p-3.5 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition resize-none"
               />
             </div>
             <div>
@@ -62,7 +62,7 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
               <select
                 value={targetLang}
                 onChange={(e) => setTargetLang(e.target.value)}
-                className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition"
+                className="w-full p-3.5 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition"
               >
                 <option value="sw" className="bg-white dark:bg-[#080B12]">Swahili</option>
                 <option value="yo" className="bg-white dark:bg-[#080B12]">Yoruba</option>

@@ -10,6 +10,7 @@ import {
   decodeBase64ToBytes,
   pcm24kToAudioBuffer,
 } from '../utils/liveAudio';
+import { getWsAuthQueryParams, notifyWalletChanged, emitInsufficientTokens } from '../services/tokenClient';
 
 const TARGET_BCP47_LANGUAGES = [
   { code: 'sw', name: 'Swahili' },
@@ -172,8 +173,9 @@ const LiveTranslator: React.FC = () => {
       const params = new URLSearchParams({ targetLanguageCode });
       if (voice) params.set('voice', voice);
       if (glossaryHint.trim()) params.set('glossary', glossaryHint.trim());
+      const authQs = await getWsAuthQueryParams();
 
-      const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/live-translate?${params.toString()}`);
+      const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/live-translate?${params.toString()}${authQs ? `&${authQs}` : ''}`);
       wsRef.current = ws;
 
       ws.onmessage = async (event) => {
@@ -249,7 +251,12 @@ const LiveTranslator: React.FC = () => {
           };
           source.start(nextStartTimeRef.current);
           nextStartTimeRef.current += buf.duration;
+        } else if (msg.type === 'wallet') {
+          notifyWalletChanged();
         } else if (msg.type === 'error') {
+          if (msg.code === 'INSUFFICIENT_TOKENS') {
+            emitInsufficientTokens({ message: msg.message || 'Insufficient tokens for live translation.' });
+          }
           setError(msg.message || 'Live translation failed.');
           stopSession();
         }
@@ -326,7 +333,7 @@ const LiveTranslator: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full animate-fade-in p-4 sm:p-6 max-w-6xl mx-auto w-full overflow-hidden">
-      <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-white/10">
+      <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5">
         <div>
           <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
             Live Speech Translation
@@ -367,10 +374,10 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsMuted((m) => !m)}
-              className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
+              className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
                 isMuted
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                  : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 text-[#0B1424] dark:text-[#F5F7FA]'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-[#0B1424] dark:text-[#F5F7FA]'
               }`}
             >
               {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -401,14 +408,14 @@ const LiveTranslator: React.FC = () => {
       </div>
 
       {/* Controls Strip */}
-      <div className="flex-shrink-0 grid grid-cols-1 md:grid-cols-12 gap-3 py-4 border-b border-slate-200 dark:border-white/10">
+      <div className="flex-shrink-0 grid grid-cols-1 md:grid-cols-12 gap-3 py-4">
         <div className="md:col-span-3">
           <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">Target Spoken Language</label>
           <select
             value={targetLanguageCode}
             disabled={isLive}
             onChange={(e) => setTargetLanguageCode(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
           >
             {TARGET_BCP47_LANGUAGES.map((l) => (
               <option key={l.code} value={l.code} className="bg-white dark:bg-[#0B1424]">
@@ -424,7 +431,7 @@ const LiveTranslator: React.FC = () => {
             value={voice}
             disabled={isLive}
             onChange={(e) => setVoice(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
           >
             <option value="" className="bg-white dark:bg-[#0B1424]">Mirror Speaker Voice (Automatic)</option>
             {LIVE_VOICES.map((v) => (
@@ -445,14 +452,14 @@ const LiveTranslator: React.FC = () => {
             disabled={isLive}
             onChange={(e) => setGlossaryHint(e.target.value)}
             placeholder="e.g. M-Pesa, AfCFTA, Bill of Lading, Escrow Settlement"
-            className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
           />
         </div>
       </div>
 
       {/* Session Toolbar when turns exist */}
       {turns.length > 0 && (
-        <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-3 py-3 border-b border-slate-200 dark:border-white/10">
+        <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -460,7 +467,7 @@ const LiveTranslator: React.FC = () => {
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Filter captured session transcripts..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
             />
           </div>
 
@@ -477,7 +484,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={handleCopyAll}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
             >
               {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedAll ? 'Copied' : 'Copy Log'}</span>
@@ -485,7 +492,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleExportSession('txt')}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>.txt</span>
@@ -493,7 +500,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleExportSession('json')}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>.json</span>
@@ -514,7 +521,7 @@ const LiveTranslator: React.FC = () => {
       )}
 
       {error && (
-        <div className="mt-4 p-3 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-medium">
+        <div className="mt-4 p-3 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium">
           {error}
         </div>
       )}
@@ -522,7 +529,7 @@ const LiveTranslator: React.FC = () => {
       {/* Dual Transcript Area + Ops Summary */}
       <div className="flex-1 min-h-0 py-5 overflow-y-auto custom-scrollbar space-y-4">
         {opsSummary && (
-          <div className="p-5 rounded-2xl border border-[#2563EB]/25 dark:border-[#397BFF]/30 bg-white dark:bg-[#0B1424]/60 space-y-4">
+          <div className="p-5 rounded-2xl space-y-4">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">Session Operational Summary &amp; Action Plan</span>
               <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">Sentiment: {opsSummary.sentiment}</span>
@@ -530,9 +537,9 @@ const LiveTranslator: React.FC = () => {
             <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{opsSummary.summary}</p>
 
             {opsSummary.actionItems?.length > 0 && (
-              <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+              <div className="overflow-x-auto rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03] text-[#475569] dark:text-[#A7B0C0]">
+                  <thead className="text-[#475569] dark:text-[#A7B0C0]">
                     <tr>
                       <th className="p-2.5 font-semibold">Action Item</th>
                       <th className="p-2.5 font-semibold">Owner</th>
@@ -540,7 +547,7 @@ const LiveTranslator: React.FC = () => {
                       <th className="p-2.5 font-semibold">Priority</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                  <tbody className="">
                     {opsSummary.actionItems.map((item, i) => (
                       <tr key={i}>
                         <td className="p-2.5 text-[#0B1424] dark:text-[#F5F7FA]">{item.task}</td>
@@ -558,7 +565,7 @@ const LiveTranslator: React.FC = () => {
 
         {turns.length === 0 && !activeSource && !activeTranslated ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
+            <div className="w-12 h-12 rounded-xl text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
               <TranslateIcon className="w-6 h-6" />
             </div>
             <h2 className="text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
@@ -571,7 +578,7 @@ const LiveTranslator: React.FC = () => {
         ) : (
           <div className="space-y-3">
             {filteredTurns.map((turn, i) => (
-              <div key={i} className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50">
+              <div key={i} className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl">
                 <div>
                   <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-1">
                     <span>Detected Input</span>
@@ -579,7 +586,7 @@ const LiveTranslator: React.FC = () => {
                   </div>
                   <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{turn.source}</p>
                 </div>
-                <div className="md:border-l md:border-slate-200 md:dark:border-white/10 md:pl-4">
+                <div className="md:pl-4">
                   <div className="text-[11px] text-[#2563EB] dark:text-[#4DE4E8] font-medium mb-1">
                     {targetLangName} Interpretation
                   </div>
@@ -589,12 +596,12 @@ const LiveTranslator: React.FC = () => {
             ))}
 
             {(activeSource || activeTranslated) && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl border border-[#2563EB]/30 dark:border-[#397BFF]/30 bg-[#2563EB]/[0.03] dark:bg-[#397BFF]/[0.06]">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl">
                 <div>
                   <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-1">Live Input Stream</div>
                   <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">{activeSource || '...'}</p>
                 </div>
-                <div className="md:border-l md:border-slate-200 md:dark:border-white/10 md:pl-4">
+                <div className="md:pl-4">
                   <div className="text-[11px] text-[#2563EB] dark:text-[#4DE4E8] mb-1">Live Translation</div>
                   <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">{activeTranslated || '...'}</p>
                 </div>
@@ -605,7 +612,7 @@ const LiveTranslator: React.FC = () => {
       </div>
 
       {/* Bottom Audio Meter */}
-      <div className="flex-shrink-0 pt-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+      <div className="flex-shrink-0 pt-3 flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
         <span className="font-mono-tabular">16kHz PCM input · 24kHz translated audio · {turns.length} turns captured</span>
         <canvas ref={canvasRef} width={160} height={18} className="opacity-85" />
       </div>

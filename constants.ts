@@ -919,81 +919,61 @@ export const MOTION_CONTEXTS = [
 ];
 
 export const AFRITRANSLATE_MODELS: AfriTranslateModel[] = [
-  { 
-    name: 'Free', 
+  {
+    name: 'Free Forever',
+    price: '$0 / month',
     features: [
-        '100 translations/month',
-        'Access to all languages',
-        'Ads/branding watermark'
-    ]
+      '1,000 tokens renewed every month automatically',
+      'Meeting Insights & Meeting Agent 100% free forever (0 tokens)',
+      'Translations & AI tools start at 3+ tokens based on request size',
+      'Access to all 2,000+ languages, Localization Studio & Intelligence tools',
+    ],
   },
-  { 
-    name: 'Basic', 
-    price: '$2.99/month',
-    features: [
-        '1,000 translations/month',
-        'Access to all African languages',
-        'Text-only translation',
-        'Standard support'
-    ]
-  },
-  { 
-    name: 'Premium', 
-    price: '$7.99/month',
+  {
+    name: 'Pay-As-You-Go Tokens',
+    price: '$0.89 / 100 tokens',
     isFeatured: true,
     features: [
-        'Unlimited translations',
-        'All supported languages + dialects',
-        'Voice translation',
-        'Offline mode',
-        'Priority support'
-    ]
+      'Instant verified top-ups via Stripe Card or PayPal',
+      'Purchased tokens never expire & stack with monthly free allowance',
+      'Monthly free 1,000 tokens always consumed first',
+      'Transparent token usage ledger synced to your account',
+    ],
   },
-  { 
-    name: 'Training', 
-    price: '$12.99/month',
+  {
+    name: 'Entreprise',
+    price: 'Custom',
     features: [
-        'Up to 10 users',
-        '10,000 translations/ month',
-        'WhatsApp/Telegram integration',
-        'Team dashboard'
-    ]
-  },
-  { 
-    name: 'Entreprise', 
-    features: [
-        'Unlimited translations',
-        'API & platform integration',
-        'Custom language/ dialect support',
-        'Data privacy & analytics',
-        'White-label options',
-        'Dedicated account manager'
-    ]
+      'Volume token commitments & consolidated invoicing',
+      'Custom African language/dialect fine-tuning & glossaries',
+      'Dedicated SLA, webhook infrastructure & team workspaces',
+      'Dedicated account manager',
+    ],
   },
 ];
 
 export const ADD_ONS: AddOn[] = [
-    {
-        name: 'Voice Pack',
-        description: 'Translate spoken conversations in real-time.',
-        price: '$4.99/mo',
-        icon: VoiceIcon,
-        features: ['Real-time voice-to-voice', 'Supports 10+ languages', 'Conversation mode']
-    },
-    {
-        name: 'Offline Language Packs',
-        description: 'Download languages for use without internet.',
-        price: '$9.99 one-time',
-        icon: OfflineIcon,
-        features: ['Unlimited offline access', 'Perfect for travel', 'Download any language']
-    },
-    {
-        name: 'Industry Packs',
-        description: 'Terminology for legal, medical, and tech fields.',
-        price: '$7.99/mo',
-        icon: IndustryIcon,
-        features: ['Legal, medical & tech terminology', 'Higher accuracy for jargon', 'Formal tone presets']
-    },
+  {
+    name: '100 Tokens',
+    description: 'Essential top-up pack for translations and AI intelligence requests.',
+    price: '$0.89',
+    icon: VoiceIcon,
+    features: ['100 non-expiring tokens', '$0.89 one-time via Stripe or PayPal', 'Instant account credit'],
+  },
+  {
+    name: '500 Tokens',
+    description: 'Standard pack for Localization Studio rollouts, documents, and scripts.',
+    price: '$4.45',
+    icon: OfflineIcon,
+    features: ['500 non-expiring tokens', '$0.89 per 100 tokens rate', 'Priority checkout sync'],
+  },
+  {
+    name: '1,000 Tokens',
+    description: 'High-volume pack for multi-market teams and batch operations.',
+    price: '$8.90',
+    icon: IndustryIcon,
+    features: ['1,000 non-expiring tokens', '$0.89 per 100 tokens rate', 'Full audit ledger history'],
+  },
 ];
 
 export const LIVE_VOICES = [

@@ -31,18 +31,15 @@ Key Features:
 - Multi-Market Rollout & Strategy Brief: Generate localized assets, channel cadence, cultural risk checks, and back-translation verification simultaneously.`
     },
     {
-        title: "4. Intelligence Suite",
+        title: "4. Intelligence Suite & Contracts",
         body: `Live Translation: Real-time speech-to-speech interpretation with glossary hints and transcript export.
 Document Analyzer: Compliance audits, action plan extraction, structured tables, and grounded Q&A.
-Decision Scorer: Calibrated binary gates, multi-class routing, rubric scoring, and batch triage queues.
-Search & Match: Cross-modal semantic similarity search across text, images, and audio.
-Web Research: Live grounded market, regulatory, and competitive research briefs.`
+Web Research: Live grounded market, regulatory, and competitive research briefs.
+Contracts (54 African Jurisdictions): Generate, edit, localize, send, receive, digitally sign, share tracked links, and analyze counterparty engagement across all 54 African countries.`
     },
     {
         title: "5. Professional Tools",
-        body: `Script Translator: Designed for screenwriters and media studios.
-Literary Translator: Long-form adaptation with idiom annotations.
-Email Localization: Hierarchy and business etiquette alignment.
+        body: `Email Localization: Hierarchy and business etiquette alignment.
 Meeting Insights: Analyze meeting transcripts, extract action items, and detect regional terminology.
 Audio Transcriber: Convert speech to text while handling accents and multilingual code-switching.`
     },

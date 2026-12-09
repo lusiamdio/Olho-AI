@@ -1,21 +1,39 @@
-import React from 'react';
-import { AFRITRANSLATE_MODELS, ADD_ONS } from '../constants';
-import { CheckIcon, CloseIcon } from './Icons';
+import React, { useState } from 'react';
+import { ADD_ONS } from '../constants';
+import { BoltIcon, CheckIcon, CloseIcon } from './Icons';
+import type { TokenWallet } from '../types';
 
 interface UpgradeModalProps {
   isOpen: boolean;
   onClose: () => void;
-  highlightedPlan?: string | null;
-  onChoosePlan: (planName: string) => void;
+  wallet: TokenWallet | null;
+  insufficientMessage?: string | null;
+  onChoosePacks: (packs: number) => void;
   onContactSales: () => void;
 }
 
-const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, highlightedPlan, onChoosePlan, onContactSales }) => {
+const PACK_PRESETS = [
+  { packs: 1, tokens: 100, price: '$0.89', label: 'Starter Pack' },
+  { packs: 5, tokens: 500, price: '$4.45', label: 'Creator Pack', featured: true },
+  { packs: 10, tokens: 1000, price: '$8.90', label: 'Studio Pack' },
+  { packs: 25, tokens: 2500, price: '$22.25', label: 'Team Pack' },
+];
+
+const UpgradeModal: React.FC<UpgradeModalProps> = ({
+  isOpen,
+  onClose,
+  wallet,
+  insufficientMessage,
+  onChoosePacks,
+  onContactSales,
+}) => {
+  const [customPacks, setCustomPacks] = useState(5);
+
   if (!isOpen) return null;
 
-  const premiumModels = AFRITRANSLATE_MODELS.filter(m => m.name === 'Basic' || m.name === 'Premium' || m.name === 'Training');
-  const enterpriseModel = AFRITRANSLATE_MODELS.find(m => m.name === 'Entreprise');
-  const hasHighlight = !!highlightedPlan;
+  const available = wallet?.availableTokens ?? 1000;
+  const freeRem = wallet?.monthlyFreeRemaining ?? 1000;
+  const purchased = wallet?.purchasedTokens ?? 0;
 
   return (
     <div
@@ -26,94 +44,154 @@ const UpgradeModal: React.FC<UpgradeModalProps> = ({ isOpen, onClose, highlighte
       aria-labelledby="upgrade-modal-title"
     >
       <div
-        className="bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-y-auto m-4"
-        onClick={e => e.stopPropagation()}
+        className="bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-y-auto m-4"
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6 md:p-8 relative">
-          <button onClick={onClose} className="absolute top-4 right-4 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors" aria-label="Close modal">
+          <button
+            onClick={onClose}
+            className="absolute top-4 right-4 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors"
+            aria-label="Close modal"
+          >
             <CloseIcon className="w-6 h-6" />
           </button>
 
-          <div className="text-center mb-8">
-            <h2 id="upgrade-modal-title" className="font-brand text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Upgrade Your Olho AI Plan</h2>
-            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2">Unlock enterprise cultural intelligence and translation capabilities across 54 African countries.</p>
+          <div className="text-center mb-6">
+            <h2
+              id="upgrade-modal-title"
+              className="font-brand text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]"
+            >
+              Add Olho AI Tokens
+            </h2>
+            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2 max-w-xl mx-auto">
+              Every account includes <strong className="text-[#0B1424] dark:text-[#F5F7FA]">1,000 free tokens/month</strong> and{' '}
+              <strong className="text-emerald-600 dark:text-emerald-400">Meeting Insights free forever</strong>. Top up anytime at{' '}
+              <strong className="font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">$0.89 per 100 tokens</strong>.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
-            {premiumModels.map((model) => {
-              const isHighlighted = highlightedPlan === model.name;
-              return (
-                <div
-                  key={model.name}
-                  className={`bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl flex flex-col transition-all duration-300 transform ${
-                    isHighlighted ? 'scale-[1.03] ring-2 ring-[#2563EB] dark:ring-[#397BFF] shadow-lg' : ''
-                  } ${hasHighlight && !isHighlighted ? 'scale-95 opacity-70' : ''} ${
-                    !hasHighlight ? 'hover:-translate-y-1' : ''
-                  }`}
+          {insufficientMessage && (
+            <div className="mb-6 p-4 rounded-xl text-amber-800 dark:text-amber-300 text-xs leading-relaxed">
+              {insufficientMessage}
+            </div>
+          )}
+
+          {/* Wallet Strip */}
+          <div className="mb-6 p-4 rounded-xl flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
+                <BoltIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A7B0C0]">
+                  Current Balance
+                </p>
+                <p className="text-lg font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+                  {available.toLocaleString()} tokens
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-6 text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider">Monthly Free Left</span>
+                <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  {freeRem.toLocaleString()} / 1,000
+                </span>
+              </div>
+              <div>
+                <span className="block text-[10px] uppercase tracking-wider">Purchased Balance</span>
+                <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  {purchased.toLocaleString()} tokens
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Preset Packs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            {PACK_PRESETS.map((pack) => (
+              <div
+                key={pack.packs}
+                className={`p-5 rounded-2xl flex flex-col transition-all ${
+                  pack.featured
+                    ? ''
+                    : ''
+                }`}
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A7B0C0]">
+                  {pack.label}
+                </span>
+                <p className="text-xl font-bold font-brand text-[#0B1424] dark:text-[#F5F7FA] mt-1">
+                  {pack.tokens.toLocaleString()} Tokens
+                </p>
+                <p className="text-2xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8] my-3">
+                  {pack.price}
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-4 flex-grow">
+                  <li className="flex items-start gap-2">
+                    <CheckIcon className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8] flex-shrink-0 mt-0.5" />
+                    <span>Never expires</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckIcon className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8] flex-shrink-0 mt-0.5" />
+                    <span>$0.89 / 100 tokens</span>
+                  </li>
+                </ul>
+                <button
+                  onClick={() => onChoosePacks(pack.packs)}
+                  className="w-full py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors"
                 >
-                  <h3 className="font-brand text-xl font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{model.name}</h3>
-                  <p className="text-3xl font-bold font-mono-tabular my-4 text-[#2563EB] dark:text-[#4DE4E8]">{model.price || 'Custom Pricing'}</p>
-                  <ul className="space-y-2.5 text-[#0B1424]/85 dark:text-[#F5F7FA]/85 text-xs mb-6 flex-grow">
-                    {model.features?.map(feature => (
-                      <li key={feature} className="flex items-start gap-2.5">
-                        <CheckIcon className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8] flex-shrink-0 mt-0.5" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => model.price ? onChoosePlan(model.name) : onContactSales()}
-                    className="w-full mt-auto py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors"
-                  >
-                    {model.price ? 'Choose Plan' : 'Request Enterprise'}
-                  </button>
-                </div>
-              );
-            })}
-
-            {enterpriseModel && (() => {
-              const isHighlighted = highlightedPlan === enterpriseModel.name;
-              return (
-                <div className={`p-6 rounded-2xl flex flex-col shadow-lg transition-all duration-300 transform bg-[#2563EB] dark:bg-[#397BFF] ${
-                  isHighlighted ? 'ring-2 ring-white scale-[1.03]' : ''
-                } ${hasHighlight && !isHighlighted ? 'scale-95 opacity-70' : ''} ${
-                  !hasHighlight ? 'hover:-translate-y-1' : ''
-                }`}>
-                  <h3 className="font-brand text-xl font-semibold text-white">Enterprise</h3>
-                  <p className="text-sm font-medium my-4 text-white/90">Custom solutions for your organization.</p>
-                  <ul className="space-y-2.5 text-white/90 text-xs mb-6 flex-grow">
-                    {enterpriseModel.features?.map(feature => (
-                      <li key={feature} className="flex items-start gap-2.5">
-                        <CheckIcon className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={onContactSales}
-                    className="w-full mt-auto py-2.5 bg-white text-[#2563EB] text-xs font-semibold rounded-xl hover:bg-white/90 transition-colors"
-                  >
-                    Request Enterprise
-                  </button>
-                </div>
-              );
-            })()}
+                  Buy {pack.tokens.toLocaleString()} Tokens
+                </button>
+              </div>
+            ))}
           </div>
 
-          <div>
-            <h3 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] text-center mb-6">Power-up with Add-ons</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {ADD_ONS.map(addon => (
-                <div key={addon.name} className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-4 rounded-2xl flex items-center gap-4">
-                  <div className="bg-[#2563EB]/10 dark:bg-[#397BFF]/15 p-3 rounded-xl flex-shrink-0 text-[#2563EB] dark:text-[#4DE4E8]">
-                    <addon.icon className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-sm text-[#0B1424] dark:text-[#F5F7FA]">{addon.name} <span className="text-xs font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">{addon.price}</span></h4>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">{addon.description}</p>
-                  </div>
-                </div>
-              ))}
+          {/* Custom Quantity + Enterprise */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-5 rounded-2xl flex flex-col justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#0B1424] dark:text-[#F5F7FA]">Custom Token Amount</h3>
+                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                  Choose any multiple of 100 tokens at $0.89 each.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={customPacks}
+                  onChange={(e) => setCustomPacks(Math.min(500, Math.max(1, Number(e.target.value) || 1)))}
+                  className="w-24 px-3 py-2 rounded-xl text-xs font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB]"
+                />
+                <span className="text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular flex-1">
+                  × 100 = <strong className="text-[#0B1424] dark:text-[#F5F7FA]">{(customPacks * 100).toLocaleString()} tokens</strong>
+                </span>
+                <button
+                  onClick={() => onChoosePacks(customPacks)}
+                  className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+                >
+                  Buy ${(customPacks * 0.89).toFixed(2)}
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl flex flex-col justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                  Enterprise Volume & Dedicated SLAs
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                  Annual token pools, custom glossaries, and consolidated invoicing ({ADD_ONS.length} pack presets available).
+                </p>
+              </div>
+              <button
+                onClick={onContactSales}
+                className="w-full py-2 text-[#0B1424] dark:text-[#F5F7FA] text-xs font-semibold rounded-xl transition-colors"
+              >
+                Request Enterprise Quote
+              </button>
             </div>
           </div>
         </div>

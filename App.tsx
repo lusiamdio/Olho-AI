@@ -1,9 +1,16 @@
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from './supabaseClient';
+import {
+    setDemoModeActive,
+    fetchWallet,
+    verifyStripeSession,
+    onWalletChanged,
+    onInsufficientTokens,
+} from './services/tokenClient';
 
 // --- MAIN APPLICATION IMPORTS --- //
-import type { User, View, TranslationMode, Conversation, LibraryItem, UserRole } from './types';
+import type { User, View, TranslationMode, Conversation, LibraryItem, UserRole, TokenWallet, TokenTransaction } from './types';
 
 // Import all components needed for the app
 import { Auth } from './components/Auth';
@@ -17,8 +24,6 @@ import PaymentSuccess from './components/PaymentSuccess';
 import TermsOfService from './components/TermsOfService';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import ContactForm from './components/ContactForm';
-import ScriptTranslator from './components/ScriptTranslator';
-import BookTranslator from './components/BookTranslator';
 import MeetingSummarizer from './components/MeetingSummarizer';
 import UpgradeModal from './components/UpgradeModal';
 import Studio from './components/Studio';
@@ -26,8 +31,6 @@ import AdminPortal from './components/AdminPortal';
 import LiveConversation from './components/LiveConversation';
 import LiveTranslator from './components/LiveTranslator';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
-import DecisionScorer from './components/DecisionScorer';
-import SmartSearchMatch from './components/SmartSearchMatch';
 import WebResearch from './components/WebResearch';
 import AudioTranscriber from './components/AudioTranscriber';
 import DemoSection from './components/DemoSection';
@@ -38,19 +41,27 @@ import ConfirmationModal from './components/ConfirmationModal';
 import ProfileDashboard from './components/ProfileDashboard';
 import OnboardingAgent from './components/OnboardingAgent';
 import EmailTranslator from './components/EmailTranslator';
+import IntegrationsHub from './components/IntegrationsHub';
+import ContractsWorkspace from './components/ContractsWorkspace';
+import ContractSigningPortal from './components/ContractSigningPortal';
+import { LANGUAGES } from './constants';
 
 const DEMO_USER: User = {
     id: 'demo-explorer',
     name: 'Demo Explorer',
     email: 'demo@olho.ai',
     role: 'user',
-    plan: 'Premium',
+    plan: 'Free',
+    token_balance: 1000,
+    purchased_tokens: 0,
     onboarding_completed: true,
 };
 
 // --- TRANSLATOR APP --- //
 const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; wasSignup?: boolean; isDemo?: boolean; onExitDemo?: () => void }> = ({ onShowLanding, initialView = 'chat', wasSignup = false, isDemo = false, onExitDemo }) => {
     const [currentUser, setCurrentUser] = useState<User | null>(isDemo ? DEMO_USER : null);
+    const [wallet, setWallet] = useState<TokenWallet | null>(null);
+    const [transactions, setTransactions] = useState<TokenTransaction[]>([]);
     const [allUsers, setAllUsers] = useState<User[]>([]);
     
     const [conversations, setConversations] = useState<(Omit<Conversation, 'messages'>)[]>([]);
@@ -60,13 +71,18 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     const [currentView, setCurrentView] = useState<View>(initialView);
     const [currentMode, setCurrentMode] = useState<TranslationMode>('studio');
     const [studioResetKey, setStudioResetKey] = useState(0);
-    const [decisionPrefill, setDecisionPrefill] = useState('');
+    const [studioPrefill, setStudioPrefill] = useState<{
+        text?: string;
+        sourceLang?: string;
+        targetLang?: string;
+        tone?: string;
+    } | null>(null);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
 
     const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
-    const [highlightedPlan, setHighlightedPlan] = useState<string | null>(null);
-    const [selectedPlanForPayment, setSelectedPlanForPayment] = useState<string | null>(null);
+    const [insufficientMessage, setInsufficientMessage] = useState<string | null>(null);
+    const [selectedPacks, setSelectedPacks] = useState<number>(5);
+    const [lastCreditedTokens, setLastCreditedTokens] = useState<number>(0);
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deletingConversationId, setDeletingConversationId] = useState<number | null>(null);
 
@@ -87,9 +103,31 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         };
     }, []);
 
+    const refreshWallet = useCallback(async () => {
+        try {
+            const data = await fetchWallet(100);
+            setWallet(data.wallet);
+            setTransactions(data.transactions || []);
+            setCurrentUser((prev) =>
+                prev
+                    ? {
+                          ...prev,
+                          plan: (data.wallet.plan as User['plan']) || prev.plan,
+                          token_balance: data.wallet.availableTokens,
+                          purchased_tokens: data.wallet.purchasedTokens,
+                      }
+                    : prev
+            );
+        } catch {
+            // ignore transient wallet sync failures
+        }
+    }, []);
+
     useEffect(() => {
+        setDemoModeActive(Boolean(isDemo));
         if (isDemo) {
             setCurrentUser(DEMO_USER);
+            refreshWallet();
             return;
         }
         const fetchUserData = async () => {
@@ -103,10 +141,61 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                         setCurrentView('onboarding');
                     }
                 }
+                refreshWallet();
             }
         };
         fetchUserData();
-    }, [wasSignup, isDemo]);
+    }, [wasSignup, isDemo, refreshWallet]);
+
+    // Subscribe to real-time wallet updates & 402 insufficient token events
+    useEffect(() => {
+        const unsubWallet = onWalletChanged(() => {
+            void refreshWallet();
+        });
+        const unsubInsufficient = onInsufficientTokens((info) => {
+            setInsufficientMessage(info.message);
+            if (info.wallet) setWallet(info.wallet);
+            setIsUpgradeModalOpen(true);
+        });
+        return () => {
+            unsubWallet();
+            unsubInsufficient();
+        };
+    }, [refreshWallet]);
+
+    // Handle Stripe Hosted Checkout return (?payment=stripe&session_id=cs_...)
+    useEffect(() => {
+        if (isDemo || !currentUser || currentUser.id === 'demo-explorer') return;
+        const params = new URLSearchParams(window.location.search);
+        const paymentProvider = params.get('payment');
+        const stripeSessionId = params.get('session_id');
+        if (paymentProvider === 'stripe' && stripeSessionId) {
+            window.history.replaceState({}, '', window.location.pathname);
+            verifyStripeSession(stripeSessionId)
+                .then((res) => {
+                    setLastCreditedTokens(res.tokensAdded);
+                    setWallet(res.wallet);
+                    setCurrentUser((prev) =>
+                        prev
+                            ? {
+                                  ...prev,
+                                  plan: (res.wallet.plan as User['plan']) || prev.plan,
+                                  token_balance: res.wallet.availableTokens,
+                                  purchased_tokens: res.wallet.purchasedTokens,
+                              }
+                            : prev
+                    );
+                    setCurrentView('paymentSuccess');
+                    void refreshWallet();
+                })
+                .catch((err) => {
+                    setInsufficientMessage(err?.message || 'Unable to verify Stripe payment.');
+                    setIsUpgradeModalOpen(true);
+                });
+        } else if (paymentProvider === 'cancelled') {
+            window.history.replaceState({}, '', window.location.pathname);
+        }
+    }, [isDemo, currentUser, refreshWallet]);
 
     const fetchLibraryItems = async () => {
         const { data } = await supabase.from('library_items').select('*').order('id', { ascending: false });
@@ -161,6 +250,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
 
     const handleNewChat = () => {
         setActiveConversation(null);
+        setStudioPrefill(null);
         setStudioResetKey((k) => k + 1);
         setCurrentView('chat');
         setCurrentMode('studio');
@@ -216,29 +306,126 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         setAllUsers(data as User[] || []);
     };
 
+    const resolveLangCode = (input: string | undefined, fallback: string) => {
+        if (!input) return fallback;
+        const normalized = input.trim().toLowerCase();
+        const match =
+            LANGUAGES.find((l) => l.code.toLowerCase() === normalized) ||
+            LANGUAGES.find((l) => l.name.toLowerCase() === normalized) ||
+            LANGUAGES.find((l) => l.name.toLowerCase().includes(normalized));
+        return match ? match.code : fallback;
+    };
+
     const renderContent = () => {
         if (currentView === 'onboarding' && currentUser) return <OnboardingAgent user={currentUser} onComplete={(u) => { setCurrentUser(u); setCurrentView('chat'); setCurrentMode('studio'); }} />;
-        if (currentView === 'profile' && currentUser) return <ProfileDashboard user={currentUser} onUpdateUser={setCurrentUser} />;
-        if (currentView === 'library') return <Library libraryItems={libraryItems} onSelectExample={() => {}} />;
-        if (currentView === 'pricing') return <Pricing onChoosePlan={(plan) => {setSelectedPlanForPayment(plan); setCurrentView('payment');}} onContactSales={() => setCurrentView('contact')} currentUserPlan={currentUser?.plan || 'Free'} />;
-        if (currentView === 'payment') return <Payment selectedItemName={selectedPlanForPayment} onBack={() => setCurrentView('pricing')} onPaymentSuccess={(plan) => { setSelectedPlanForPayment(plan); setCurrentView('paymentSuccess'); }} />;
-        if (currentView === 'paymentSuccess') return <PaymentSuccess planName={selectedPlanForPayment} onGoToDashboard={handleNewChat} />;
+        if (currentView === 'profile' && currentUser) {
+            return (
+                <ProfileDashboard
+                    user={currentUser}
+                    wallet={wallet}
+                    onUpdateUser={setCurrentUser}
+                    onOpenStudioWithPrefs={(prefs) => {
+                        setStudioPrefill({
+                            sourceLang: prefs.sourceLang,
+                            targetLang: prefs.targetLang,
+                            tone: prefs.tone,
+                        });
+                        setStudioResetKey((k) => k + 1);
+                        setCurrentView('chat');
+                        setCurrentMode('studio');
+                    }}
+                    onOpenBilling={() => handleSetView('pricing')}
+                />
+            );
+        }
+        if (currentView === 'library') {
+            return (
+                <Library
+                    libraryItems={libraryItems}
+                    onSelectExample={(item) => {
+                        setStudioPrefill({
+                            text: item.text,
+                            sourceLang: resolveLangCode(item.source, 'en'),
+                            targetLang: resolveLangCode(item.target, 'sw'),
+                            tone: item.tone || 'Business',
+                        });
+                        setStudioResetKey((k) => k + 1);
+                        setCurrentView('chat');
+                        setCurrentMode('studio');
+                        setIsSidebarOpen(false);
+                    }}
+                />
+            );
+        }
+        if (currentView === 'integrations') {
+            return (
+                <IntegrationsHub
+                    isDemo={isDemo}
+                    onRequireAuth={() => onExitDemo?.()}
+                    onOpenMeetings={() => handleSetMode('meetings')}
+                />
+            );
+        }
+        if (currentView === 'pricing') {
+            return (
+                <Pricing
+                    wallet={wallet}
+                    transactions={transactions}
+                    onChoosePacks={(packs) => {
+                        setSelectedPacks(packs);
+                        setCurrentView('payment');
+                    }}
+                    onContactSales={() => setCurrentView('contact')}
+                    currentUserPlan={currentUser?.plan || 'Free'}
+                />
+            );
+        }
+        if (currentView === 'payment') {
+            return (
+                <Payment
+                    selectedPacks={selectedPacks}
+                    wallet={wallet}
+                    isDemo={isDemo}
+                    onBack={() => setCurrentView('pricing')}
+                    onPaymentVerified={(tokensAdded, updatedWallet) => {
+                        setLastCreditedTokens(tokensAdded);
+                        setWallet(updatedWallet);
+                        setCurrentUser((prev) =>
+                            prev
+                                ? {
+                                      ...prev,
+                                      plan: (updatedWallet.plan as User['plan']) || prev.plan,
+                                      token_balance: updatedWallet.availableTokens,
+                                      purchased_tokens: updatedWallet.purchasedTokens,
+                                  }
+                                : prev
+                        );
+                        setCurrentView('paymentSuccess');
+                        void refreshWallet();
+                    }}
+                    onRequireAuth={() => {
+                        onExitDemo?.();
+                    }}
+                    onContactSales={() => setCurrentView('contact')}
+                />
+            );
+        }
+        if (currentView === 'paymentSuccess') {
+            return <PaymentSuccess tokensAdded={lastCreditedTokens} wallet={wallet} onGoToDashboard={handleNewChat} />;
+        }
         if (currentView === 'terms') return <TermsOfService />;
         if (currentView === 'privacy') return <PrivacyPolicy />;
         if (currentView === 'contact') return <ContactForm />;
         if (currentView === 'live') return <LiveConversation />;
         if (currentView === 'liveTranslate') return <LiveTranslator />;
         if (currentView === 'docAnalyzer') return <DocumentAnalyzer />;
-        if (currentView === 'decisionScorer') return <DecisionScorer initialInput={decisionPrefill} />;
-        if (currentView === 'smartSearch') return <SmartSearchMatch />;
+        if (currentView === 'contracts') return <ContractsWorkspace />;
         if (currentView === 'research') return <WebResearch />;
         if (currentView === 'about') return <AboutPage />;
         if (currentView === 'useCases') return <UseCasesPage />;
         if (currentView === 'testimonials') return <TestimonialsPage />;
         
         switch(currentMode) {
-            case 'script': return <ScriptTranslator />;
-            case 'book': return <BookTranslator />;
             case 'meetings': return <MeetingSummarizer currentUser={currentUser} />;
             case 'email': return <EmailTranslator />;
             case 'transcriber': return <AudioTranscriber />;
@@ -248,10 +435,10 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                     <Studio
                         key={studioResetKey}
                         isOffline={isOffline}
-                        onSendToDecisionScorer={(text) => {
-                            setDecisionPrefill(text);
-                            setCurrentView('decisionScorer');
-                        }}
+                        initialText={studioPrefill?.text}
+                        initialSourceLang={studioPrefill?.sourceLang}
+                        initialTargetLang={studioPrefill?.targetLang}
+                        initialTone={studioPrefill?.tone}
                     />
                 );
         }
@@ -275,7 +462,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     // Identify views that manage their own full-height layout and internal scrolling (App-like behavior)
     // vs views that act like traditional web pages (Page-like behavior)
     const fullHeightViews: (View | TranslationMode)[] = [
-        'live', 'liveTranslate', 'docAnalyzer', 'decisionScorer', 'smartSearch', 'research', 'chat', 'script', 'book', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
+        'live', 'liveTranslate', 'docAnalyzer', 'contracts', 'research', 'chat', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
     ];
     const isFullHeightView = fullHeightViews.includes(currentView) || fullHeightViews.includes(currentMode);
 
@@ -291,13 +478,14 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
               onDeleteConversation={(id) => { setDeletingConversationId(id); setIsDeleteModalOpen(true); }}
               onShowLibrary={() => handleSetView('library')}
               onShowPricing={() => handleSetView('pricing')}
-              onChooseAddon={(name) => { setHighlightedPlan(name); setIsUpgradeModalOpen(true); }}
+              onChooseAddon={() => { setInsufficientMessage(null); setIsUpgradeModalOpen(true); }}
               onSetMode={handleSetMode}
               onSetView={handleSetView}
               currentUser={currentUser}
+              wallet={wallet}
               isOpen={isSidebarOpen}
               setIsOpen={setIsSidebarOpen}
-              onUpgrade={() => { setHighlightedPlan(null); setIsUpgradeModalOpen(true); }}
+              onUpgrade={() => { setInsufficientMessage(null); setIsUpgradeModalOpen(true); }}
               isOffline={isOffline}
               offlinePacks={offlinePacks}
               onToggleOfflinePack={() => {}}
@@ -308,14 +496,15 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                   targetLangName={activeConversation?.target_lang}
                   isChatActive={false}
                   currentUser={currentUser}
-                  onUpgradeClick={() => { setHighlightedPlan(null); setIsUpgradeModalOpen(true); }}
+                  wallet={wallet}
+                  onUpgradeClick={() => { setInsufficientMessage(null); setIsUpgradeModalOpen(true); }}
                   onProfileClick={() => handleSetView('profile')}
                   tone={activeConversation?.tone}
                   onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
                   isOffline={isOffline}
                   onLogout={handleLogout}
               />
-              <main className="flex-1 overflow-hidden bg-[#F6F8FC] dark:bg-[#080B12] relative min-h-0 flex flex-col transition-colors duration-300">
+              <main className="flex-1 overflow-hidden relative min-h-0 flex flex-col transition-colors duration-300">
                   <div className={`flex-1 min-h-0 ${isFullHeightView ? 'overflow-hidden' : 'overflow-y-auto custom-scrollbar'}`}>
                     <div className={!isFullHeightView ? "p-4 sm:p-6 lg:p-8 min-h-full" : "h-full"}>
                         {renderContent()}
@@ -326,7 +515,23 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                   )}
               </main>
           </div>
-          <UpgradeModal isOpen={isUpgradeModalOpen} onClose={() => setIsUpgradeModalOpen(false)} highlightedPlan={highlightedPlan} onChoosePlan={(plan) => { setSelectedPlanForPayment(plan); setIsUpgradeModalOpen(false); setCurrentView('payment'); }} onContactSales={() => { setIsUpgradeModalOpen(false); setCurrentView('contact');}} />
+          <UpgradeModal
+              isOpen={isUpgradeModalOpen}
+              onClose={() => { setIsUpgradeModalOpen(false); setInsufficientMessage(null); }}
+              wallet={wallet}
+              insufficientMessage={insufficientMessage}
+              onChoosePacks={(packs) => {
+                  setSelectedPacks(packs);
+                  setIsUpgradeModalOpen(false);
+                  setInsufficientMessage(null);
+                  setCurrentView('payment');
+              }}
+              onContactSales={() => {
+                  setIsUpgradeModalOpen(false);
+                  setInsufficientMessage(null);
+                  setCurrentView('contact');
+              }}
+          />
           
           {/* Delete Confirmation Modal */}
           <ConfirmationModal 
@@ -343,6 +548,10 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
 import OlhoLandingPage from './components/olho/OlhoLandingPage';
 
 const App: React.FC = () => {
+    const [contractToken, setContractToken] = useState<string | null>(() => {
+        if (typeof window === 'undefined') return null;
+        return new URLSearchParams(window.location.search).get('contract_token');
+    });
     const [appState, setAppState] = useState<{ show: boolean; initialView?: View; wasSignup?: boolean; authMode?: 'signin' | 'signup' }>({ show: false });
     const [isDemoMode, setIsDemoMode] = useState(false);
     const [session, setSession] = useState<any>(null);
@@ -362,6 +571,18 @@ const App: React.FC = () => {
 
         return () => subscription.unsubscribe();
     }, []);
+
+    if (contractToken) {
+        return (
+            <ContractSigningPortal
+                token={contractToken}
+                onExit={() => {
+                    setContractToken(null);
+                    window.history.replaceState({}, '', window.location.pathname);
+                }}
+            />
+        );
+    }
 
     const handleLogin = async (email: string, pass: string) => {
         wasJustSignedUpRef.current = false;

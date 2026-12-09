@@ -1,6 +1,7 @@
 import type {
   MeetingAgentConfig,
   MeetingAgentProvider,
+  MeetingAnalyticsResponse,
   MeetingBotRecord,
   MeetingStreamingMode,
   MeetingUtterance,
@@ -21,6 +22,10 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function getMeetingAgentConfig(): Promise<MeetingAgentConfig> {
   return apiJson<MeetingAgentConfig>('/api/meeting-agent/config');
+}
+
+export async function getMeetingAnalytics(): Promise<MeetingAnalyticsResponse> {
+  return apiJson<MeetingAnalyticsResponse>('/api/meeting-agent/analytics');
 }
 
 export async function listMeetingBots(): Promise<{

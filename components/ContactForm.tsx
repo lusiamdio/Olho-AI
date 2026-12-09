@@ -80,7 +80,7 @@ const ContactForm: React.FC = () => {
     if (success) {
         return (
             <ScrollReveal className="max-w-2xl mx-auto py-8 text-center">
-                 <div className="w-16 h-16 bg-[#0891B2]/10 dark:bg-[#4DE4E8]/15 rounded-full flex items-center justify-center mb-6 mx-auto">
+                 <div className="w-16 h-16 rounded-full flex items-center justify-center mb-6 mx-auto">
                     <CheckIcon />
                 </div>
                 <h2 className="text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-4">Enquiry Received</h2>
@@ -110,7 +110,7 @@ const ContactForm: React.FC = () => {
                             name="name" 
                             value={name} 
                             onChange={e => setName(e.target.value)} 
-                            className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
+                            className="w-full p-3.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
                             placeholder="e.g. Amara Koffi"
                             required
                         />
@@ -123,7 +123,7 @@ const ContactForm: React.FC = () => {
                             name="company"
                             value={company} 
                             onChange={e => setCompany(e.target.value)} 
-                            className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
+                            className="w-full p-3.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
                             placeholder="e.g. Meridian Financial Group"
                         />
                     </div>
@@ -136,7 +136,7 @@ const ContactForm: React.FC = () => {
                         name="email"
                         value={email} 
                         onChange={e => setEmail(e.target.value)} 
-                        className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
+                        className="w-full p-3.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm" 
                         placeholder="you@company.com"
                         required
                     />
@@ -149,13 +149,13 @@ const ContactForm: React.FC = () => {
                         value={message} 
                         onChange={e => setMessage(e.target.value)} 
                         rows={5} 
-                        className="w-full p-3.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm resize-y" 
+                        className="w-full p-3.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/50 dark:placeholder-[#A7B0C0]/50 text-sm resize-y" 
                         placeholder="Share your target regions, languages, or enterprise integration needs."
                         required
                     />
                 </div>
                 {error && (
-                    <p className="text-red-500 dark:text-red-400 text-center text-sm bg-red-500/10 p-2 rounded-md">{error}</p>
+                    <p className="text-red-500 dark:text-red-400 text-center text-sm p-2 rounded-md">{error}</p>
                 )}
                 <div>
                     <button 

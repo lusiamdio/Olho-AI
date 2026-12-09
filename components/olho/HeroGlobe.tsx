@@ -701,8 +701,8 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     return (
       <div className={`w-full h-full flex items-center justify-center ${className}`}>
         <div className="relative w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-br from-[#397BFF]/15 via-transparent to-[#4DE4E8]/15 flex items-center justify-center">
-          <div className="w-3/4 h-3/4 rounded-full bg-[#397BFF]/10 flex items-center justify-center">
-            <div className="w-1/2 h-1/2 rounded-full bg-[#4DE4E8]/15" />
+          <div className="w-3/4 h-3/4 rounded-full flex items-center justify-center">
+            <div className="w-1/2 h-1/2 rounded-full" />
           </div>
         </div>
       </div>

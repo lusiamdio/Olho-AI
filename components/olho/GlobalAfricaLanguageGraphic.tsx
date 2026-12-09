@@ -133,7 +133,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
     CORRIDORS.find((c) => c.id === activeId) || CORRIDORS[0];
 
   return (
-    <div className="w-full rounded-[20px] border border-slate-200/90 dark:border-[#C9A66B]/25 bg-white/85 dark:bg-[#171B1C]/95 shadow-[0_24px_70px_-24px_rgba(15,23,42,0.12)] dark:shadow-[0_28px_80px_-20px_rgba(0,0,0,0.8)] overflow-hidden">
+    <div className="w-full rounded-[20px] dark:shadow-[0_28px_80px_-20px_rgba(0,0,0,0.8)] overflow-hidden">
       {/* Graphic Canvas */}
       <div className="relative px-3 sm:px-5 pt-5 pb-3">
         <svg
@@ -347,7 +347,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
       </div>
 
       {/* Interactive Language Corridor Strip & Cultural Context Readout */}
-      <div className="px-5 py-4 border-t border-slate-200/80 dark:border-[#C9A66B]/15 bg-slate-50/70 dark:bg-[#202526]/75 space-y-3">
+      <div className="px-5 py-4 space-y-3">
         <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Language corridors connecting world to Africa">
           {CORRIDORS.map((c) => {
             const active = c.id === activeId;
@@ -361,7 +361,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-[#2563EB] dark:bg-[#C9A66B] text-white dark:text-[#171B1C]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] hover:bg-slate-200/60 dark:hover:bg-white/5'
+                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 {c.originCity} → {c.targetHub}

@@ -84,9 +84,9 @@ const OnboardingAgent: React.FC<OnboardingAgentProps> = ({ user, onComplete }) =
 
     return (
         <div className="fixed inset-0 z-50 bg-[#F6F8FC] dark:bg-[#080B12] flex flex-col md:flex-row items-stretch overflow-hidden animate-fade-in">
-            <div className="hidden md:flex w-1/3 bg-[#EEF2F9]/80 dark:bg-[#0B1424]/70 p-12 flex-col justify-center items-center text-center relative overflow-hidden">
+            <div className="hidden md:flex w-1/3 p-12 flex-col justify-center items-center text-center relative overflow-hidden">
                 <div className="relative z-10 space-y-8">
-                    <div className="w-20 h-20 bg-[#2563EB]/10 dark:bg-[#397BFF]/15 rounded-3xl flex items-center justify-center mx-auto">
+                    <div className="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto">
                         <OlhoMark className="w-11 h-11" />
                     </div>
                     <div className="space-y-3">
@@ -100,7 +100,7 @@ const OnboardingAgent: React.FC<OnboardingAgentProps> = ({ user, onComplete }) =
                     </div>
                     <div className="pt-6 flex justify-center gap-3">
                         {[0, 1, 2].map(i => (
-                            <div key={i} className={`h-1.5 w-8 rounded-full transition-all duration-500 ${step >= i ? 'bg-[#2563EB] dark:bg-[#4DE4E8]' : 'bg-slate-900/15 dark:bg-white/15'}`}></div>
+                            <div key={i} className={`h-1.5 w-8 rounded-full transition-all duration-500 ${step >= i ? 'bg-[#2563EB] dark:bg-[#4DE4E8]' : ''}`}></div>
                         ))}
                     </div>
                 </div>
@@ -117,14 +117,14 @@ const OnboardingAgent: React.FC<OnboardingAgentProps> = ({ user, onComplete }) =
                 <main className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 custom-scrollbar pb-32 max-w-3xl w-full mx-auto">
                     {messages.map((m, i) => (
                         <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-slide-in-up`}>
-                            <div className={`p-4 rounded-2xl max-w-lg text-sm leading-relaxed ${m.role === 'user' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-medium rounded-tr-none' : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#0B1424] dark:text-[#F5F7FA] rounded-tl-none'}`}>
+                            <div className={`p-4 rounded-2xl max-w-lg text-sm leading-relaxed ${m.role === 'user' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-medium rounded-tr-none' : 'text-[#0B1424] dark:text-[#F5F7FA] rounded-tl-none'}`}>
                                 {m.text}
                             </div>
                         </div>
                     ))}
                     {isTyping && (
                         <div className="flex justify-start animate-fade-in">
-                            <div className="bg-slate-900/[0.04] dark:bg-white/[0.04] p-4 rounded-2xl rounded-tl-none flex gap-1.5">
+                            <div className="p-4 rounded-2xl rounded-tl-none flex gap-1.5">
                                 <div className="w-1.5 h-1.5 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce"></div>
                                 <div className="w-1.5 h-1.5 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce [animation-delay:0.2s]"></div>
                                 <div className="w-1.5 h-1.5 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce [animation-delay:0.4s]"></div>
@@ -139,7 +139,7 @@ const OnboardingAgent: React.FC<OnboardingAgentProps> = ({ user, onComplete }) =
                         <div className="max-w-3xl mx-auto">
                             <button
                                 onClick={() => onComplete({ ...user, profession: data.profession, interests: data.interests, goals: data.goals, onboarding_completed: true })}
-                                className="w-full py-4 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold text-base rounded-2xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all shadow-2xl"
+                                className="w-full py-4 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold text-base rounded-2xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all"
                             >
                                 Enter Olho Studio
                             </button>
@@ -152,7 +152,7 @@ const OnboardingAgent: React.FC<OnboardingAgentProps> = ({ user, onComplete }) =
                                 onChange={e => setInputValue(e.target.value)}
                                 onKeyDown={e => e.key === 'Enter' && handleSend()}
                                 placeholder="Share your thoughts here..."
-                                className="w-full p-4 pr-14 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-2xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none text-sm text-[#0B1424] dark:text-[#F5F7FA] transition-all placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+                                className="w-full p-4 pr-14 rounded-2xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none text-sm text-[#0B1424] dark:text-[#F5F7FA] transition-all placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
                             />
                             <button
                                 onClick={handleSend}

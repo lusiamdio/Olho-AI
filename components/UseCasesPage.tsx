@@ -22,7 +22,7 @@ const UseCaseSection: React.FC<{
     } gap-12 items-center py-14`}
   >
     <div className="flex-1 space-y-4">
-      <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8]">
+      <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
         {icon}
       </div>
       <div>

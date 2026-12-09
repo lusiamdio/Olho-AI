@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Download, History, ArrowRight } from 'lucide-react';
 import { GlobeIcon, SearchIcon } from './Icons';
+import { authorizedFetch } from '../services/tokenClient';
 
 interface GroundedSource {
   uri: string;
@@ -93,7 +94,7 @@ const WebResearch: React.FC = () => {
         .map((u) => u.trim())
         .filter((u) => /^https?:\/\//i.test(u));
 
-      const res = await fetch('/api/research/query', {
+      const res = await authorizedFetch('/api/research/query', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -168,7 +169,7 @@ const WebResearch: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full animate-fade-in p-4 sm:p-6 max-w-6xl mx-auto w-full overflow-y-auto custom-scrollbar space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-white/10">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5">
         <div>
           <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
             Operational Web Research
@@ -178,7 +179,7 @@ const WebResearch: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] flex-wrap">
+        <div className="flex items-center gap-1 p-1 rounded-xl flex-wrap">
           {SAMPLE_PROMPTS.map((sample) => (
             <button
               key={sample.label}
@@ -198,7 +199,7 @@ const WebResearch: React.FC = () => {
 
       <form
         onSubmit={handleRunResearch}
-        className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4"
+        className="p-5 rounded-2xl space-y-4"
       >
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-8">
@@ -208,7 +209,7 @@ const WebResearch: React.FC = () => {
               onChange={(e) => setQuery(e.target.value)}
               rows={3}
               placeholder="Ask a market entry, licensing, linguistic demographics, or regulatory compliance question..."
-              className="w-full p-3 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-sm text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+              className="w-full p-3 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
             />
           </div>
           <div className="md:col-span-4 flex flex-col justify-between gap-3">
@@ -218,7 +219,7 @@ const WebResearch: React.FC = () => {
                 <select
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="w-full px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
                 >
                   {['Pan-African', 'West Africa', 'East Africa', 'Southern Africa', 'North Africa', 'Central Africa', 'Global'].map((r) => (
                     <option key={r} value={r} className="bg-white dark:bg-[#0B1424]">
@@ -232,7 +233,7 @@ const WebResearch: React.FC = () => {
                 <select
                   value={playbook}
                   onChange={(e) => setPlaybook(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="w-full px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
                 >
                   {PLAYBOOKS.map((p) => (
                     <option key={p.id} value={p.id} className="bg-white dark:bg-[#0B1424]">
@@ -262,15 +263,15 @@ const WebResearch: React.FC = () => {
             value={urlsText}
             onChange={(e) => setUrlsText(e.target.value)}
             placeholder="https://au.int/... or central bank / industry report URL"
-            className="w-full px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+            className="w-full px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
           />
         </div>
 
-        {error && <p className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 p-3 rounded-xl">{error}</p>}
+        {error && <p className="text-xs text-red-600 dark:text-red-400 p-3 rounded-xl">{error}</p>}
       </form>
 
       {isLoading && (
-        <div className="p-12 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/40 flex flex-col items-center justify-center gap-3">
+        <div className="p-12 rounded-2xl flex flex-col items-center justify-center gap-3">
           <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-[#475569] dark:text-[#A7B0C0]">Querying live web sources and structuring operational action plan...</span>
         </div>
@@ -285,7 +286,7 @@ const WebResearch: React.FC = () => {
               value={followUpQuery}
               onChange={(e) => setFollowUpQuery(e.target.value)}
               placeholder="Ask a follow-up drilldown question carrying forward this brief's findings..."
-              className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+              className="flex-1 px-4 py-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
             />
             <button
               type="submit"
@@ -298,15 +299,15 @@ const WebResearch: React.FC = () => {
           </form>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 p-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
-              <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0] pb-3 border-b border-slate-200 dark:border-white/10">
+            <div className="lg:col-span-8 p-6 rounded-2xl space-y-4">
+              <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0] pb-3">
                 <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                   Research Synthesis · {region}
                 </span>
                 <button
                   type="button"
                   onClick={handleExportBrief}
-                  className="px-3 py-1 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-1 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" /> Export Brief (.md)
                 </button>
@@ -318,7 +319,7 @@ const WebResearch: React.FC = () => {
             </div>
 
             <div className="lg:col-span-4 space-y-5">
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-3">
+              <div className="p-5 rounded-2xl space-y-3">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                   <GlobeIcon className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
                   <span>Verified Sources ({result.sources.length})</span>
@@ -345,7 +346,7 @@ const WebResearch: React.FC = () => {
               </div>
 
               {result.searchQueries?.length > 0 && (
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-2.5">
+                <div className="p-5 rounded-2xl space-y-2.5">
                   <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Search Queries Executed</h3>
                   <ul className="space-y-1.5 text-xs text-[#475569] dark:text-[#A7B0C0]">
                     {result.searchQueries.map((sq, i) => (
@@ -363,7 +364,7 @@ const WebResearch: React.FC = () => {
 
       {/* Saved Session Research History */}
       {history.length > 0 && (
-        <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-3">
+        <div className="p-5 rounded-2xl space-y-3">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5">
               <History className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8]" />
@@ -388,7 +389,7 @@ const WebResearch: React.FC = () => {
                   setPlaybook(item.playbook);
                   setResult(item.result);
                 }}
-                className="text-left p-3 rounded-xl border border-slate-200 dark:border-white/10 hover:border-[#2563EB] transition-colors space-y-1"
+                className="text-left p-3 rounded-xl transition-colors space-y-1"
               >
                 <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#A7B0C0]">
                   <span>{item.region}</span>

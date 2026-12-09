@@ -1,401 +1,1044 @@
-import React, { useState } from 'react';
-import type { User } from '../types';
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  User as UserLucide,
+  Briefcase,
+  SlidersHorizontal,
+  BookMarked,
+  Users,
+  ShieldCheck,
+  Download,
+  Plus,
+  Trash2,
+  Check,
+  Copy,
+  Lock,
+  ArrowUpRight,
+} from 'lucide-react';
+import type { User, TokenWallet, UserPreferences, UserGlossaryTerm } from '../types';
 import { supabase } from '../supabaseClient';
-import { CheckIcon, UserIcon, BusinessIcon, LockIcon, UsersIcon, TrashIcon } from './Icons';
-
-const CopyIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="w-3.5 h-3.5">
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75" />
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9.75 3.75H18.5a1.125 1.125 0 011.125 1.125v9.75M9.75 3.75v13.5H3.375" />
-    </svg>
-);
+import { LANGUAGES, LANGUAGE_REGIONS, TONES } from '../constants';
+import {
+  fetchProfilePreferences,
+  saveProfilePreferences,
+  addProfileGlossaryTerm,
+  deleteProfileGlossaryTerm,
+  exportProfileAccountData,
+} from '../services/tokenClient';
 
 interface ProfileDashboardProps {
-    user: User;
-    onUpdateUser: (updatedUser: User) => void;
+  user: User;
+  wallet: TokenWallet | null;
+  onUpdateUser: (updatedUser: User) => void;
+  onOpenStudioWithPrefs?: (prefs: { sourceLang: string; targetLang: string; tone: string }) => void;
+  onOpenBilling?: () => void;
 }
 
-const ProfileDashboard: React.FC<ProfileDashboardProps> = ({ user, onUpdateUser }) => {
-    const [name, setName] = useState(user.name);
-    const [profession, setProfession] = useState(user.profession || '');
-    const [bio, setBio] = useState(user.bio || '');
-    const [interests, setInterests] = useState(user.interests || '');
-    const [goals, setGoals] = useState(user.goals || '');
-    const [isSaving, setIsSaving] = useState(false);
-    const [saveStatus, setSaveStatus] = useState<'idle' | 'success' | 'error'>('idle');
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
+type ProfileTab = 'identity' | 'preferences' | 'glossary' | 'team-security';
 
-    const [isUpdatingSecurity, setIsUpdatingSecurity] = useState(false);
-    const [newPassword, setNewPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
-    const [securityLoading, setSecurityLoading] = useState(false);
-    const [securityError, setSecurityError] = useState<string | null>(null);
-    const [securitySuccess, setSecuritySuccess] = useState(false);
+const POPULAR_LANGUAGE_CODES = ['en', 'sw', 'yo', 'ha', 'zu', 'am', 'ig', 'fr', 'pt', 'ar', 'xh', 'sn', 'rw', 'ln', 'wo', 'ak'];
 
-    const [teamEmails, setTeamEmails] = useState<string[]>(user.team_members || []);
-    const [inviteEmail, setInviteEmail] = useState('');
-    const [teamError, setTeamError] = useState<string | null>(null);
-    const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
-    const [isLinkCopied, setIsLinkCopied] = useState(false);
+function downloadBlob(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
-    const handleSave = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSaving(true);
-        setSaveStatus('idle');
-        setErrorMessage(null);
+const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
+  user,
+  wallet,
+  onUpdateUser,
+  onOpenStudioWithPrefs,
+  onOpenBilling,
+}) => {
+  const [activeTab, setActiveTab] = useState<ProfileTab>('identity');
 
-        try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({
-                    name,
-                    profession,
-                    bio,
-                    interests,
-                    goals
-                })
-                .eq('id', user.id);
+  // Identity state
+  const [name, setName] = useState(user.name);
+  const [profession, setProfession] = useState(user.profession || '');
+  const [bio, setBio] = useState(user.bio || '');
+  const [interests, setInterests] = useState(user.interests || '');
+  const [goals, setGoals] = useState(user.goals || '');
+  const [isSavingIdentity, setIsSavingIdentity] = useState(false);
+  const [identityStatus, setIdentityStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-            if (error) {
-                setSaveStatus('error');
-                setErrorMessage(error.message);
-            } else {
-                onUpdateUser({ ...user, name, profession, bio, interests, goals });
-                setSaveStatus('success');
-                setTimeout(() => setSaveStatus('idle'), 3000);
-            }
-        } catch (err: any) {
-            setSaveStatus('error');
-            setErrorMessage(err.message);
-        } finally {
-            setIsSaving(false);
+  // Localization Preferences state
+  const [prefs, setPrefs] = useState<UserPreferences | null>(null);
+  const [prefsLoading, setPrefsLoading] = useState(true);
+  const [isSavingPrefs, setIsSavingPrefs] = useState(false);
+  const [prefsNotice, setPrefsNotice] = useState<string | null>(null);
+
+  // Terminology Glossary state
+  const [glossary, setGlossary] = useState<UserGlossaryTerm[]>([]);
+  const [glossarySearch, setGlossarySearch] = useState('');
+  const [newSourceTerm, setNewSourceTerm] = useState('');
+  const [newTargetTerm, setNewTargetTerm] = useState('');
+  const [newLockVerbatim, setNewLockVerbatim] = useState(false);
+  const [newTermNotes, setNewTermNotes] = useState('');
+  const [glossaryError, setGlossaryError] = useState<string | null>(null);
+  const [isAddingTerm, setIsAddingTerm] = useState(false);
+
+  // Team & Security state
+  const [teamEmails, setTeamEmails] = useState<string[]>(user.team_members || []);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [teamStatus, setTeamStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isLinkCopied, setIsLinkCopied] = useState(false);
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [securityLoading, setSecurityLoading] = useState(false);
+  const [securityStatus, setSecurityStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Export state
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+
+  const isDemo = user.id === 'demo-explorer';
+
+  useEffect(() => {
+    setName(user.name);
+    setProfession(user.profession || '');
+    setBio(user.bio || '');
+    setInterests(user.interests || '');
+    setGoals(user.goals || '');
+    setTeamEmails(user.team_members || []);
+  }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPrefsLoading(true);
+    fetchProfilePreferences()
+      .then((res) => {
+        if (!cancelled) {
+          setPrefs(res.preferences);
+          setGlossary(res.glossary || []);
         }
+      })
+      .catch(() => {
+        // fallback defaults if transient
+      })
+      .finally(() => {
+        if (!cancelled) setPrefsLoading(false);
+      });
+    return () => {
+      cancelled = true;
     };
+  }, [user.id]);
 
-    const handleSecurityUpdate = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setSecurityError(null);
-        setSecuritySuccess(false);
+  const prioritizedLanguages = useMemo(() => {
+    const popular = LANGUAGES.filter((l) => POPULAR_LANGUAGE_CODES.includes(l.code));
+    const rest = LANGUAGES.filter((l) => !POPULAR_LANGUAGE_CODES.includes(l.code));
+    return [...popular, ...rest];
+  }, []);
 
-        if (newPassword !== confirmPassword) {
-            setSecurityError("Passwords do not match.");
-            return;
-        }
+  const regionOptions = useMemo(() => {
+    const code = prefs?.defaultTargetLang || 'sw';
+    return LANGUAGE_REGIONS[code] || ['General'];
+  }, [prefs?.defaultTargetLang]);
 
-        if (newPassword.length < 6) {
-            setSecurityError("Password must be at least 6 characters.");
-            return;
-        }
-
-        setSecurityLoading(true);
-
-        try {
-            const { error } = await supabase.auth.updateUser({ password: newPassword });
-            if (error) {
-                setSecurityError(error.message);
-            } else {
-                setSecuritySuccess(true);
-                setNewPassword('');
-                setConfirmPassword('');
-                setTimeout(() => {
-                    setIsUpdatingSecurity(false);
-                    setSecuritySuccess(false);
-                }, 3000);
-            }
-        } catch (err: any) {
-            setSecurityError(err.message || "An unexpected error occurred.");
-        } finally {
-            setSecurityLoading(false);
-        }
-    };
-
-    const handleAddTeamMember = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setTeamError(null);
-        setInviteSuccess(null);
-
-        if (teamEmails.length >= 10) {
-            setTeamError("Maximum team size of 10 reached.");
-            return;
-        }
-        if (!inviteEmail.trim() || !inviteEmail.includes('@')) {
-            setTeamError("Invalid email address.");
-            return;
-        }
-        if (teamEmails.includes(inviteEmail.trim())) {
-            setTeamError("User already in team.");
-            return;
-        }
-
-        const newTeam = [...teamEmails, inviteEmail.trim()];
-
-        try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({ team_members: newTeam })
-                .eq('id', user.id);
-
-            if (error) throw error;
-
-            setTeamEmails(newTeam);
-            onUpdateUser({ ...user, team_members: newTeam });
-            setInviteSuccess(`Invitation sent to ${inviteEmail.trim()}`);
-            setInviteEmail('');
-            setTimeout(() => setInviteSuccess(null), 3000);
-        } catch (err: any) {
-            setTeamError(err.message || "Failed to add member.");
-        }
-    };
-
-    const handleRemoveTeamMember = async (email: string) => {
-        const newTeam = teamEmails.filter(e => e !== email);
-        try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({ team_members: newTeam })
-                .eq('id', user.id);
-
-            if (error) throw error;
-
-            setTeamEmails(newTeam);
-            onUpdateUser({ ...user, team_members: newTeam });
-        } catch (err: any) {
-            console.error("Failed to remove member:", err);
-        }
-    };
-
-    const handleCopyLink = () => {
-        const link = `https://olho.ai/join/team/${user.id}`;
-        navigator.clipboard.writeText(link);
-        setIsLinkCopied(true);
-        setTimeout(() => setIsLinkCopied(false), 2000);
-    };
-
-    return (
-        <div className="max-w-4xl mx-auto animate-fade-in py-4 px-4">
-            <div className="flex flex-col md:flex-row gap-5">
-                <div className="w-full md:w-[240px] space-y-4">
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-5 rounded-2xl text-center">
-                        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-[#2563EB] to-[#0891B2] dark:from-[#397BFF] dark:to-[#4DE4E8] flex items-center justify-center font-bold text-white text-xl shadow-lg mx-auto mb-3">
-                            {user.name?.charAt(0).toUpperCase() || 'U'}
-                        </div>
-                        <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] leading-tight">{user.name || 'User'}</h2>
-                        <p className="text-[#475569] dark:text-[#A7B0C0] text-xs mb-2 truncate">{user.email}</p>
-                        <span className="inline-block text-[11px] font-semibold text-[#2563EB] dark:text-[#4DE4E8] uppercase tracking-wider">
-                            {user.plan} Plan
-                        </span>
-                    </div>
-
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-5 rounded-2xl space-y-3">
-                        <h3 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider">Statistics</h3>
-                        <div className="flex justify-between items-center text-xs">
-                            <span className="text-[#475569] dark:text-[#A7B0C0]">Translations</span>
-                            <span className="text-[#0B1424] dark:text-[#F5F7FA] font-semibold font-mono-tabular">1,248</span>
-                        </div>
-                        <div className="flex justify-between items-center text-xs">
-                            <span className="text-[#475569] dark:text-[#A7B0C0]">Active Assets</span>
-                            <span className="text-[#0B1424] dark:text-[#F5F7FA] font-semibold font-mono-tabular">14</span>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex-1 space-y-4">
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl">
-                        <div className="flex items-center justify-between mb-5">
-                            <h2 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Profile Settings</h2>
-                            <div className="flex items-center gap-3">
-                                {saveStatus === 'success' && <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold animate-fade-in">Saved</span>}
-                                <button
-                                    onClick={handleSave}
-                                    disabled={isSaving}
-                                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all flex items-center gap-1.5 disabled:opacity-50"
-                                >
-                                    {isSaving ? <div className="w-3.5 h-3.5 border-2 border-[#F5F7FA] border-t-transparent rounded-full animate-spin"></div> : <CheckIcon className="w-3.5 h-3.5" />}
-                                    Save
-                                </button>
-                            </div>
-                        </div>
-
-                        {errorMessage && <div className="mb-4 p-2.5 bg-red-500/10 rounded-xl text-red-500 dark:text-red-400 text-xs">{errorMessage}</div>}
-
-                        <form className="space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Display Name</label>
-                                    <div className="relative">
-                                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
-                                        <input type="text" value={name} onChange={e => setName(e.target.value)} className="w-full pl-9 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none" />
-                                    </div>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Profession</label>
-                                    <div className="relative">
-                                        <BusinessIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
-                                        <input type="text" value={profession} onChange={e => setProfession(e.target.value)} placeholder="e.g. Scriptwriter" className="w-full pl-9 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Professional Bio</label>
-                                <textarea value={bio} onChange={e => setBio(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div className="space-y-1.5">
-                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Areas of Interest</label>
-                                    <textarea value={interests} onChange={e => setInterests(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Platform Goals</label>
-                                    <textarea value={goals} onChange={e => setGoals(e.target.value)} rows={2} className="w-full p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none" />
-                                </div>
-                            </div>
-                        </form>
-                    </div>
-
-                    {user.plan === 'Training' && (
-                        <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-4">
-                                <div>
-                                    <h2 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-2">
-                                        <UsersIcon className="w-5 h-5 text-[#2563EB] dark:text-[#4DE4E8]" />
-                                        Team Management
-                                    </h2>
-                                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5 font-mono-tabular">Manage your training team ({teamEmails.length}/10 users)</p>
-                                </div>
-
-                                <form onSubmit={handleAddTeamMember} className="flex gap-2 w-full sm:w-auto">
-                                    <input
-                                        type="email"
-                                        value={inviteEmail}
-                                        onChange={e => setInviteEmail(e.target.value)}
-                                        placeholder="Add member email"
-                                        className="flex-1 sm:w-48 p-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
-                                        disabled={teamEmails.length >= 10}
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={teamEmails.length >= 10 || !inviteEmail.trim()}
-                                        className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-                                    >
-                                        Invite
-                                    </button>
-                                </form>
-                            </div>
-
-                            <div className="mb-4 p-3.5 bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-xl">
-                                <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider mb-1.5 block">Share Invite Link</label>
-                                <div className="flex gap-2">
-                                    <input
-                                        type="text"
-                                        readOnly
-                                        value={`https://olho.ai/join/team/${user.id}`}
-                                        className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#475569] dark:text-[#A7B0C0] select-all focus:outline-none font-mono"
-                                    />
-                                    <button
-                                        onClick={handleCopyLink}
-                                        className="p-2 px-3 bg-slate-900/[0.05] dark:bg-white/[0.05] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg transition-colors"
-                                        title="Copy Link"
-                                    >
-                                        {isLinkCopied ? <CheckIcon className="w-4 h-4 text-emerald-500" /> : <CopyIcon />}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {teamError && <div className="mb-3 p-2 bg-red-500/10 rounded-xl text-red-500 dark:text-red-400 text-xs text-center">{teamError}</div>}
-                            {inviteSuccess && <div className="mb-3 p-2 bg-emerald-500/10 rounded-xl text-emerald-600 dark:text-emerald-400 text-xs text-center">{inviteSuccess}</div>}
-
-                            <div className="space-y-2">
-                                {teamEmails.length > 0 ? (
-                                    teamEmails.map((email, index) => (
-                                        <div key={index} className="flex items-center justify-between p-2.5 bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-xl transition-colors">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-7 h-7 rounded-full bg-[#2563EB]/15 dark:bg-[#397BFF]/20 flex items-center justify-center text-xs font-bold text-[#2563EB] dark:text-[#4DE4E8]">
-                                                    {email.charAt(0).toUpperCase()}
-                                                </div>
-                                                <span className="text-xs text-[#0B1424] dark:text-[#F5F7FA]">{email}</span>
-                                            </div>
-                                            <div className="flex items-center gap-3">
-                                                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">Active</span>
-                                                <button
-                                                    onClick={() => handleRemoveTeamMember(email)}
-                                                    className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 rounded-lg transition-colors"
-                                                    title="Remove User"
-                                                >
-                                                    <TrashIcon className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <div className="text-center py-6 text-[#475569] dark:text-[#A7B0C0] text-xs bg-slate-900/[0.02] dark:bg-white/[0.02] rounded-xl flex flex-col items-center gap-2">
-                                        <UsersIcon className="w-6 h-6 opacity-30" />
-                                        <p>No team members added yet.</p>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-3">
-                            <div>
-                                <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-2">
-                                    <LockIcon className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" /> Security
-                                </p>
-                                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">Password management</p>
-                            </div>
-                            <button
-                                onClick={() => setIsUpdatingSecurity(!isUpdatingSecurity)}
-                                className="px-3.5 py-1.5 bg-slate-900/[0.05] dark:bg-white/[0.05] text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] rounded-xl hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.1] transition-all"
-                            >
-                                {isUpdatingSecurity ? 'Cancel' : 'Update'}
-                            </button>
-                        </div>
-
-                        {isUpdatingSecurity && (
-                            <form onSubmit={handleSecurityUpdate} className="space-y-3 pt-3 animate-fade-in">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">New Password</label>
-                                        <input
-                                            type="password"
-                                            value={newPassword}
-                                            onChange={e => setNewPassword(e.target.value)}
-                                            placeholder="Min 6 characters"
-                                            className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
-                                            required
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Confirm Password</label>
-                                        <input
-                                            type="password"
-                                            value={confirmPassword}
-                                            onChange={e => setConfirmPassword(e.target.value)}
-                                            placeholder="Repeat password"
-                                            className="w-full p-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
-                                            required
-                                        />
-                                    </div>
-                                </div>
-                                {securityError && <p className="text-red-500 text-xs font-medium">{securityError}</p>}
-                                {securitySuccess && <p className="text-emerald-600 dark:text-emerald-400 text-xs font-medium">Password updated successfully.</p>}
-                                <button
-                                    type="submit"
-                                    disabled={securityLoading}
-                                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all flex items-center justify-center gap-2 disabled:opacity-50 w-full sm:w-auto"
-                                >
-                                    {securityLoading ? <div className="w-3.5 h-3.5 border-2 border-[#F5F7FA] border-t-transparent rounded-full animate-spin"></div> : 'Update Password'}
-                                </button>
-                            </form>
-                        )}
-                    </div>
-                </div>
-            </div>
-        </div>
+  const filteredGlossary = useMemo(() => {
+    const q = glossarySearch.trim().toLowerCase();
+    if (!q) return glossary;
+    return glossary.filter(
+      (g) =>
+        g.source.toLowerCase().includes(q) ||
+        g.target.toLowerCase().includes(q) ||
+        g.notes.toLowerCase().includes(q)
     );
+  }, [glossary, glossarySearch]);
+
+  // Billing cycle UTC countdown
+  const daysUntilReset = useMemo(() => {
+    const now = new Date();
+    const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    return Math.max(1, Math.ceil((nextMonth.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+  }, []);
+
+  const availableTokens = wallet?.availableTokens ?? user.token_balance ?? 1000;
+  const freeRemaining = wallet?.monthlyFreeRemaining ?? 1000;
+  const freeAllowance = wallet?.monthlyFreeAllowance ?? 1000;
+  const purchasedTokens = wallet?.purchasedTokens ?? user.purchased_tokens ?? 0;
+  const totalConsumed = wallet?.totalTokensConsumed ?? 0;
+  const totalRequests = wallet?.totalRequests ?? 0;
+
+  const handleSaveIdentity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingIdentity(true);
+    setIdentityStatus(null);
+    try {
+      if (!isDemo) {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ name, profession, bio, interests, goals })
+          .eq('id', user.id);
+        if (error) throw error;
+      }
+      onUpdateUser({ ...user, name, profession, bio, interests, goals });
+      setIdentityStatus({ type: 'success', text: 'Profile details updated.' });
+      setTimeout(() => setIdentityStatus(null), 3000);
+    } catch (err: any) {
+      setIdentityStatus({ type: 'error', text: err?.message || 'Failed to update profile.' });
+    } finally {
+      setIsSavingIdentity(false);
+    }
+  };
+
+  const handleSavePrefs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prefs) return;
+    setIsSavingPrefs(true);
+    setPrefsNotice(null);
+    try {
+      const saved = await saveProfilePreferences(prefs);
+      setPrefs(saved);
+      setPrefsNotice('Localization defaults saved to your workspace.');
+      setTimeout(() => setPrefsNotice(null), 3000);
+    } catch (err: any) {
+      setPrefsNotice(err?.message || 'Unable to save preferences.');
+    } finally {
+      setIsSavingPrefs(false);
+    }
+  };
+
+  const handleAddTerm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGlossaryError(null);
+    if (!newSourceTerm.trim() || (!newLockVerbatim && !newTargetTerm.trim())) {
+      setGlossaryError('Enter a source term and localized target (or lock verbatim).');
+      return;
+    }
+    setIsAddingTerm(true);
+    try {
+      const created = await addProfileGlossaryTerm({
+        source: newSourceTerm.trim(),
+        target: newTargetTerm.trim(),
+        lockVerbatim: newLockVerbatim,
+        notes: newTermNotes.trim(),
+      });
+      setGlossary((prev) => [created, ...prev]);
+      setNewSourceTerm('');
+      setNewTargetTerm('');
+      setNewLockVerbatim(false);
+      setNewTermNotes('');
+    } catch (err: any) {
+      setGlossaryError(err?.message || 'Failed to add glossary term.');
+    } finally {
+      setIsAddingTerm(false);
+    }
+  };
+
+  const handleDeleteTerm = async (id: string) => {
+    try {
+      await deleteProfileGlossaryTerm(id);
+      setGlossary((prev) => prev.filter((t) => t.id !== id));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportGlossary = () => {
+    downloadBlob(
+      `olho-glossary-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify(glossary, null, 2),
+      'application/json'
+    );
+  };
+
+  const handleExportFullBundle = async () => {
+    setIsExporting(true);
+    setExportMessage(null);
+    try {
+      const bundle = await exportProfileAccountData();
+      downloadBlob(
+        `olho-account-export-${new Date().toISOString().slice(0, 10)}.json`,
+        JSON.stringify(bundle, null, 2),
+        'application/json'
+      );
+      setExportMessage('Downloaded full account & token activity JSON.');
+      setTimeout(() => setExportMessage(null), 3500);
+    } catch (err: any) {
+      setExportMessage(err?.message || 'Export failed.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleAddTeamMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTeamStatus(null);
+    const trimmed = inviteEmail.trim().toLowerCase();
+    if (teamEmails.length >= 10) {
+      setTeamStatus({ type: 'error', text: 'Maximum workspace collaborator limit (10) reached.' });
+      return;
+    }
+    if (!trimmed || !trimmed.includes('@')) {
+      setTeamStatus({ type: 'error', text: 'Enter a valid email address.' });
+      return;
+    }
+    if (teamEmails.includes(trimmed)) {
+      setTeamStatus({ type: 'error', text: 'This collaborator is already listed.' });
+      return;
+    }
+    const nextTeam = [...teamEmails, trimmed];
+    try {
+      if (!isDemo) {
+        const { error } = await supabase.from('profiles').update({ team_members: nextTeam }).eq('id', user.id);
+        if (error) throw error;
+      }
+      setTeamEmails(nextTeam);
+      onUpdateUser({ ...user, team_members: nextTeam });
+      setInviteEmail('');
+      setTeamStatus({ type: 'success', text: `Collaborator ${trimmed} added.` });
+      setTimeout(() => setTeamStatus(null), 3000);
+    } catch (err: any) {
+      setTeamStatus({ type: 'error', text: err?.message || 'Unable to add collaborator.' });
+    }
+  };
+
+  const handleRemoveTeamMember = async (email: string) => {
+    const nextTeam = teamEmails.filter((e) => e !== email);
+    try {
+      if (!isDemo) {
+        const { error } = await supabase.from('profiles').update({ team_members: nextTeam }).eq('id', user.id);
+        if (error) throw error;
+      }
+      setTeamEmails(nextTeam);
+      onUpdateUser({ ...user, team_members: nextTeam });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCopyInviteLink = () => {
+    navigator.clipboard.writeText(`${window.location.origin}/?invite=${encodeURIComponent(user.id)}`);
+    setIsLinkCopied(true);
+    setTimeout(() => setIsLinkCopied(false), 2000);
+  };
+
+  const handleSecurityUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSecurityStatus(null);
+    if (isDemo) {
+      setSecurityStatus({ type: 'error', text: 'Sign in with a full account to change password credentials.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setSecurityStatus({ type: 'error', text: 'Passwords do not match.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setSecurityStatus({ type: 'error', text: 'Password must be at least 6 characters.' });
+      return;
+    }
+    setSecurityLoading(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setNewPassword('');
+      setConfirmPassword('');
+      setSecurityStatus({ type: 'success', text: 'Password updated successfully.' });
+    } catch (err: any) {
+      setSecurityStatus({ type: 'error', text: err?.message || 'Unable to update password.' });
+    } finally {
+      setSecurityLoading(false);
+    }
+  };
+
+  const tabs: { id: ProfileTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'identity', label: 'Identity & Telemetry', icon: <UserLucide className="w-3.5 h-3.5" /> },
+    { id: 'preferences', label: 'Localization Defaults', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+    { id: 'glossary', label: `Terminology Lock (${glossary.length})`, icon: <BookMarked className="w-3.5 h-3.5" /> },
+    { id: 'team-security', label: 'Team, Export & Security', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+  ];
+
+  return (
+    <div className="max-w-5xl mx-auto animate-fade-in py-4 px-4 space-y-6">
+      {/* Top Account Strip */}
+      <div className="rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#0891B2] dark:from-[#397BFF] dark:to-[#4DE4E8] flex items-center justify-center font-brand font-bold text-white text-lg shrink-0">
+            {user.name?.charAt(0).toUpperCase() || 'U'}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] truncate">
+                {user.name || 'Workspace User'}
+              </h1>
+              <span className="text-xs text-[#475569] dark:text-[#A7B0C0]" aria-hidden="true">·</span>
+              <span className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] whitespace-nowrap">
+                {user.plan === 'Free' ? 'Free Forever Plan' : `${user.plan} Plan`}
+              </span>
+            </div>
+            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] truncate mt-0.5">
+              {user.email}
+              {profession ? ` · ${profession}` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-6 pt-4 md:pt-0 md:pl-6 shrink-0">
+          <div>
+            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Available</p>
+            <p className="text-base font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">
+              {availableTokens.toLocaleString()}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Free Reset</p>
+            <p className="text-base font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+              {daysUntilReset}d
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Requests</p>
+            <p className="text-base font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+              {totalRequests.toLocaleString()}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Segmented Workspace Sub-Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === t.id
+                  ? 'text-[#2563EB] dark:text-[#4DE4E8]'
+                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+              }`}
+            >
+              {t.icon}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {onOpenBilling && (
+          <button
+            type="button"
+            onClick={onOpenBilling}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] rounded-xl transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Manage Tokens &amp; Billing</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: IDENTITY & USAGE TELEMETRY */}
+      {activeTab === 'identity' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          <form
+            onSubmit={handleSaveIdentity}
+            className="lg:col-span-2 rounded-xl p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between gap-4 pb-4">
+              <div>
+                <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                  Operator Identity
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                  Context shared across Localization Studio briefs and meeting intelligence.
+                </p>
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingIdentity}
+                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{isSavingIdentity ? 'Saving...' : 'Save Changes'}</span>
+              </button>
+            </div>
+
+            {identityStatus && (
+              <div
+                className={`p-3 rounded-lg text-xs ${
+                  identityStatus.type === 'success'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-red-600 dark:text-red-400'
+                }`}
+              >
+                {identityStatus.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Display Name</label>
+                <div className="relative">
+                  <UserLucide className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Role / Profession</label>
+                <div className="relative">
+                  <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="text"
+                    value={profession}
+                    onChange={(e) => setProfession(e.target.value)}
+                    placeholder="e.g. Regional Expansion Lead"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Professional Bio</label>
+              <textarea
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                rows={3}
+                placeholder="Describe your markets, organization, or editorial focus..."
+                className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Focus Markets &amp; Topics</label>
+                <textarea
+                  value={interests}
+                  onChange={(e) => setInterests(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. East Africa Fintech, Lusophone Trade"
+                  className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Operational Goals</label>
+                <textarea
+                  value={goals}
+                  onChange={(e) => setGoals(e.target.value)}
+                  rows={2}
+                  placeholder="e.g. Multiregional campaign compliance & speed"
+                  className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+                />
+              </div>
+            </div>
+          </form>
+
+          {/* Right Column: Account Quota Snapshot */}
+          <div className="rounded-xl p-6 space-y-5">
+            <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] pb-4">
+              Allowance &amp; Consumption
+            </h2>
+            <div className="space-y-3 text-xs">
+              <div className="flex justify-between items-center">
+                <span className="text-[#475569] dark:text-[#A7B0C0]">Monthly Free Remaining</span>
+                <span className="font-mono-tabular font-semibold">
+                  {freeRemaining.toLocaleString()} / {freeAllowance.toLocaleString()}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
+                <div
+                  className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] transition-all"
+                  style={{ width: `${Math.min(100, Math.round((freeRemaining / Math.max(1, freeAllowance)) * 100))}%` }}
+                />
+              </div>
+              <div className="flex justify-between items-center pt-2">
+                <span className="text-[#475569] dark:text-[#A7B0C0]">Purchased Tokens</span>
+                <span className="font-mono-tabular font-semibold">{purchasedTokens.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-[#475569] dark:text-[#A7B0C0]">Lifetime Tokens Used</span>
+                <span className="font-mono-tabular font-semibold">{totalConsumed.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-[#475569] dark:text-[#A7B0C0]">Meeting Insights Cost</span>
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">0 tokens (Free)</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-[#475569] dark:text-[#A7B0C0]">Next UTC Cycle Refresh</span>
+                <span className="font-mono-tabular font-semibold">In {daysUntilReset} days</span>
+              </div>
+            </div>
+
+            <div className="pt-4 space-y-2">
+              <button
+                type="button"
+                onClick={handleExportFullBundle}
+                disabled={isExporting}
+                className="w-full py-2 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-2"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{isExporting ? 'Preparing Export...' : 'Export Account Snapshot (JSON)'}</span>
+              </button>
+              {exportMessage && <p className="text-[11px] text-emerald-600 dark:text-emerald-400 text-center">{exportMessage}</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: LOCALIZATION DEFAULTS */}
+      {activeTab === 'preferences' && (
+        <form
+          onSubmit={handleSavePrefs}
+          className="rounded-xl p-6 space-y-6"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
+            <div>
+              <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                Default Localization &amp; Studio Engine Settings
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                Configure your baseline language pair, regional dialect, register, and quality-assurance switches.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {onOpenStudioWithPrefs && prefs && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenStudioWithPrefs({
+                      sourceLang: prefs.defaultSourceLang,
+                      targetLang: prefs.defaultTargetLang,
+                      tone: prefs.defaultTone,
+                    })
+                  }
+                  className="px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  Open Studio with Defaults
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={isSavingPrefs || prefsLoading || !prefs}
+                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {isSavingPrefs ? 'Saving...' : 'Save Preferences'}
+              </button>
+            </div>
+          </div>
+
+          {prefsNotice && (
+            <div className="p-3 rounded-lg text-xs text-emerald-700 dark:text-emerald-400">
+              {prefsNotice}
+            </div>
+          )}
+
+          {prefsLoading || !prefs ? (
+            <div className="py-10 text-center text-xs text-[#475569] dark:text-[#A7B0C0]">Loading preferences...</div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Source</label>
+                  <select
+                    value={prefs.defaultSourceLang}
+                    onChange={(e) => setPrefs({ ...prefs, defaultSourceLang: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  >
+                    {prioritizedLanguages.map((lang) => (
+                      <option key={`src-${lang.code}`} value={lang.code}>
+                        {lang.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Target</label>
+                  <select
+                    value={prefs.defaultTargetLang}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, defaultTargetLang: e.target.value, defaultRegion: 'General' })
+                    }
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  >
+                    {prioritizedLanguages.map((lang) => (
+                      <option key={`tgt-${lang.code}`} value={lang.code}>
+                        {lang.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Regional Variant</label>
+                  <select
+                    value={prefs.defaultRegion}
+                    onChange={(e) => setPrefs({ ...prefs, defaultRegion: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  >
+                    {regionOptions.map((reg) => (
+                      <option key={reg} value={reg}>
+                        {reg}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Register / Tone</label>
+                  <select
+                    value={prefs.defaultTone}
+                    onChange={(e) => setPrefs({ ...prefs, defaultTone: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                  >
+                    {TONES.map((t) => (
+                      <option key={t.name} value={t.name}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                <label className="flex items-start gap-3 p-3.5 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={prefs.autoBackTranslation}
+                    onChange={(e) => setPrefs({ ...prefs, autoBackTranslation: e.target.checked })}
+                    className="mt-0.5 accent-[#2563EB]"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold">Auto Back-Translation Verification</p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                      Include literal back-translation audit notes on commercial and legal rollouts.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-3.5 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={prefs.preservePlaceholders}
+                    onChange={(e) => setPrefs({ ...prefs, preservePlaceholders: e.target.checked })}
+                    className="mt-0.5 accent-[#2563EB]"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold">Preserve Code &amp; Variable Placeholders</p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                      Keep interpolation tokens like {'{{name}}'}, {'{count}'}, and %s untouched in UI localization.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex items-start gap-3 p-3.5 rounded-lg cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={prefs.includePhonetics}
+                    onChange={(e) => setPrefs({ ...prefs, includePhonetics: e.target.checked })}
+                    className="mt-0.5 accent-[#2563EB]"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold">Phonetic &amp; Pronunciation Guide</p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                      Generate tonal pronunciation cues alongside translated idioms and voice scripts.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="p-3.5 rounded-lg flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs font-semibold">Low-Token Warning Threshold</p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                      Highlight balance warnings below this threshold.
+                    </p>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={prefs.lowBalanceAlert}
+                    onChange={(e) =>
+                      setPrefs({ ...prefs, lowBalanceAlert: Math.min(1000, Math.max(0, Number(e.target.value) || 0)) })
+                    }
+                    className="w-24 px-2.5 py-1.5 rounded-lg text-xs font-mono-tabular text-right"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </form>
+      )}
+
+      {/* TAB 3: TERMINOLOGY GLOSSARY LOCK */}
+      {activeTab === 'glossary' && (
+        <div className="rounded-xl p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
+            <div>
+              <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                Workspace Terminology Lock &amp; Brand Glossary
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                Standardize brand marks, regulatory clauses, and technical terms across teams.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={glossarySearch}
+                onChange={(e) => setGlossarySearch(e.target.value)}
+                placeholder="Filter terms..."
+                className="px-3 py-1.5 rounded-lg text-xs outline-none w-44"
+              />
+              <button
+                type="button"
+                onClick={handleExportGlossary}
+                disabled={glossary.length === 0}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export JSON</span>
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddTerm} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-3 space-y-1">
+              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Source Term</label>
+              <input
+                type="text"
+                value={newSourceTerm}
+                onChange={(e) => setNewSourceTerm(e.target.value)}
+                placeholder="e.g. Escrow Wallet"
+                className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+              />
+            </div>
+            <div className="md:col-span-3 space-y-1">
+              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Localized Equivalent</label>
+              <input
+                type="text"
+                value={newLockVerbatim ? newSourceTerm : newTargetTerm}
+                disabled={newLockVerbatim}
+                onChange={(e) => setNewTargetTerm(e.target.value)}
+                placeholder={newLockVerbatim ? 'Locked verbatim' : 'e.g. Mkoba wa Dhamana'}
+                className="w-full px-3 py-2 rounded-lg text-xs outline-none disabled:opacity-50"
+              />
+            </div>
+            <div className="md:col-span-3 space-y-1">
+              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Context Note</label>
+              <input
+                type="text"
+                value={newTermNotes}
+                onChange={(e) => setNewTermNotes(e.target.value)}
+                placeholder="Optional legal or UX note"
+                className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+              />
+            </div>
+            <div className="md:col-span-3 flex items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={newLockVerbatim}
+                  onChange={(e) => setNewLockVerbatim(e.target.checked)}
+                  className="accent-[#2563EB]"
+                />
+                <span>Do-Not-Translate</span>
+              </label>
+              <button
+                type="submit"
+                disabled={isAddingTerm}
+                className="ml-auto px-3.5 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Rule</span>
+              </button>
+            </div>
+          </form>
+
+          {glossaryError && <p className="text-xs text-red-500">{glossaryError}</p>}
+
+          {filteredGlossary.length === 0 ? (
+            <div className="py-10 text-center rounded-xl">
+              <p className="text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA]">No glossary terms added yet</p>
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+                Add product names, brand phrases, or regulated terms above to enforce consistent localization.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl">
+              <table className="w-full text-left text-xs">
+                <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                  <tr>
+                    <th className="py-2.5 px-4 font-semibold">Source Term</th>
+                    <th className="py-2.5 px-4 font-semibold">Target Rule</th>
+                    <th className="py-2.5 px-4 font-semibold">Mode</th>
+                    <th className="py-2.5 px-4 font-semibold">Notes</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="">
+                  {filteredGlossary.map((term) => (
+                    <tr key={term.id} className="">
+                      <td className="py-2.5 px-4 font-semibold">{term.source}</td>
+                      <td className="py-2.5 px-4 font-mono-tabular">{term.target}</td>
+                      <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">
+                        {term.lockVerbatim ? 'Locked Verbatim' : 'Mapped Translation'}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">{term.notes || '—'}</td>
+                      <td className="py-2.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTerm(term.id)}
+                          className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors"
+                          title="Remove term"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: TEAM, EXPORT & SECURITY */}
+      {activeTab === 'team-security' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {/* Team Access */}
+          <div className="rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between pb-4">
+              <div>
+                <h2 className="font-brand text-base font-bold flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <span>Workspace Collaborators</span>
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5 font-mono-tabular">
+                  {teamEmails.length} / 10 active seats
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                {isLinkCopied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{isLinkCopied ? 'Copied' : 'Copy Invite Link'}</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleAddTeamMember} className="flex gap-2">
+              <input
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="collaborator@company.com"
+                disabled={teamEmails.length >= 10}
+                className="flex-1 px-3 py-2 rounded-lg text-xs outline-none"
+              />
+              <button
+                type="submit"
+                disabled={teamEmails.length >= 10 || !inviteEmail.trim()}
+                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                Add Seat
+              </button>
+            </form>
+
+            {teamStatus && (
+              <p className={`text-xs ${teamStatus.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                {teamStatus.text}
+              </p>
+            )}
+
+            {teamEmails.length === 0 ? (
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-4 text-center rounded-lg">
+                No team collaborators added yet.
+              </p>
+            ) : (
+              <div className="rounded-lg">
+                {teamEmails.map((email) => (
+                  <div key={email} className="flex items-center justify-between px-3 py-2.5 text-xs">
+                    <span className="truncate font-medium">{email}</span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-[#475569] dark:text-[#A7B0C0]">Collaborator</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTeamMember(email)}
+                        className="text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"
+                        title="Remove collaborator"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Security & Password */}
+          <div className="rounded-xl p-6 space-y-4">
+            <div className="pb-4">
+              <h2 className="font-brand text-base font-bold flex items-center gap-2">
+                <Lock className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                <span>Credentials &amp; Account Portability</span>
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                Signed in as {user.email} · {isDemo ? 'Demo Explorer Session' : 'Verified Account'}
+              </p>
+            </div>
+
+            <form onSubmit={handleSecurityUpdate} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">New Password</label>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min 6 characters"
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Confirm Password</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repeat password"
+                    className="w-full px-3 py-2 rounded-lg text-xs outline-none"
+                    required
+                  />
+                </div>
+              </div>
+              {securityStatus && (
+                <p
+                  className={`text-xs ${
+                    securityStatus.type === 'success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'
+                  }`}
+                >
+                  {securityStatus.text}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={securityLoading}
+                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50"
+              >
+                {securityLoading ? 'Updating...' : 'Update Password'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 export default ProfileDashboard;

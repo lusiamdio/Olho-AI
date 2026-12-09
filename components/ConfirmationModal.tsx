@@ -20,7 +20,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
       aria-labelledby="confirmation-modal-title"
     >
       <div
-        className="bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-md m-4 p-6"
+        className="bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-2xl w-full max-w-md m-4 p-6"
         onClick={e => e.stopPropagation()}
       >
         <h2 id="confirmation-modal-title" className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">{title}</h2>
@@ -28,7 +28,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({ isOpen, onClose, 
         <div className="flex justify-end gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-slate-900/[0.06] dark:bg-white/[0.06] text-[#0B1424] dark:text-[#F5F7FA] text-xs font-semibold rounded-xl hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.1] transition-colors"
+            className="px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] text-xs font-semibold rounded-xl transition-colors"
           >
             Cancel
           </button>

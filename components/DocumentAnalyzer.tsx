@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Download, AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { DocIcon, AttachmentIcon, CheckIcon, SendIcon } from './Icons';
+import { authorizedFetch } from '../services/tokenClient';
 
 interface ExtractedField {
   label: string;
@@ -113,7 +114,7 @@ const DocumentAnalyzer: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/docs/analyze', {
+      const res = await authorizedFetch('/api/docs/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -194,7 +195,7 @@ const DocumentAnalyzer: React.FC = () => {
 
   return (
     <div className="flex flex-col h-full animate-fade-in p-4 sm:p-6 max-w-6xl mx-auto w-full overflow-y-auto custom-scrollbar space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200 dark:border-white/10">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5">
         <div>
           <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
             Document &amp; Compliance Intelligence
@@ -204,7 +205,7 @@ const DocumentAnalyzer: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] flex-wrap">
+        <div className="flex items-center gap-1 p-1 rounded-xl flex-wrap">
           {(
             [
               { id: 'summary', label: 'Summarize' },
@@ -239,10 +240,10 @@ const DocumentAnalyzer: React.FC = () => {
             e.preventDefault();
             handleFilePick(e.dataTransfer.files?.[0]);
           }}
-          className="lg:col-span-7 p-5 rounded-2xl border border-dashed border-slate-300 dark:border-white/20 bg-white dark:bg-[#0B1424]/50 hover:border-[#2563EB] dark:hover:border-[#397BFF] cursor-pointer transition-colors flex items-center justify-between gap-4"
+          className="lg:col-span-7 p-5 rounded-2xl cursor-pointer transition-colors flex items-center justify-between gap-4"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-xl text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center shrink-0">
               <DocIcon className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -256,7 +257,7 @@ const DocumentAnalyzer: React.FC = () => {
               </p>
             </div>
           </div>
-          <span className="px-3 py-1.5 rounded-lg bg-slate-900/[0.05] dark:bg-white/[0.07] text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap shrink-0">
+          <span className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <AttachmentIcon className="w-3.5 h-3.5" /> Browse
           </span>
           <input
@@ -268,13 +269,13 @@ const DocumentAnalyzer: React.FC = () => {
           />
         </div>
 
-        <div className="lg:col-span-5 p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 flex flex-col justify-between gap-3">
+        <div className="lg:col-span-5 p-5 rounded-2xl flex flex-col justify-between gap-3">
           <div className="flex items-center gap-3">
             <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">Output Language</label>
             <select
               value={targetLang}
               onChange={(e) => setTargetLang(e.target.value)}
-              className="flex-1 px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="flex-1 px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
             >
               {['English', 'French', 'Swahili', 'Portuguese', 'Arabic', 'Yoruba', 'Hausa', 'Zulu', 'Amharic'].map((lang) => (
                 <option key={lang} value={lang} className="bg-white dark:bg-[#0B1424]">
@@ -297,7 +298,7 @@ const DocumentAnalyzer: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleExportMarkdown}
-                  className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1 whitespace-nowrap"
+                  className="px-3 py-2.5 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
                   title="Export full report as Markdown"
                 >
                   <Download className="w-3.5 h-3.5" /> .md
@@ -306,7 +307,7 @@ const DocumentAnalyzer: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleExportCsv}
-                    className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1 whitespace-nowrap"
+                    className="px-3 py-2.5 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
                     title="Export extracted fields as CSV"
                   >
                     <Download className="w-3.5 h-3.5" /> .csv
@@ -332,7 +333,7 @@ const DocumentAnalyzer: React.FC = () => {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder="Ask a grounded question about liability clauses, payment milestones, penalties, or regulatory jurisdiction..."
-          className="flex-1 px-4 py-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+          className="flex-1 px-4 py-3 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
         />
         <button
           type="submit"
@@ -343,10 +344,10 @@ const DocumentAnalyzer: React.FC = () => {
         </button>
       </form>
 
-      {error && <div className="p-3.5 rounded-xl bg-red-500/10 text-red-600 dark:text-red-400 text-xs font-medium">{error}</div>}
+      {error && <div className="p-3.5 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium">{error}</div>}
 
       {isLoading && (
-        <div className="p-12 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/40 flex flex-col items-center justify-center gap-3">
+        <div className="p-12 rounded-2xl flex flex-col items-center justify-center gap-3">
           <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-[#475569] dark:text-[#A7B0C0]">Reading file contents and auditing operational structure...</span>
         </div>
@@ -358,7 +359,7 @@ const DocumentAnalyzer: React.FC = () => {
           {qaHistory.length > 0 && (
             <div className="space-y-3">
               {qaHistory.map((qa, i) => (
-                <div key={i} className="p-5 rounded-2xl border border-[#2563EB]/25 dark:border-[#397BFF]/30 bg-[#2563EB]/[0.04] dark:bg-[#397BFF]/[0.07] space-y-2">
+                <div key={i} className="p-5 rounded-2xl space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">Q: {qa.question}</span>
                     <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">{qa.timestamp}</span>
@@ -371,21 +372,21 @@ const DocumentAnalyzer: React.FC = () => {
 
           {/* Compliance & Risk Flags */}
           {result.riskFlags && result.riskFlags.length > 0 && (
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-3">
+            <div className="p-5 rounded-2xl space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
                 <span>Compliance &amp; Clause Risk Matrix ({result.riskFlags.length})</span>
               </div>
-              <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+              <div className="overflow-x-auto rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03] text-[#475569] dark:text-[#A7B0C0]">
+                  <thead className="text-[#475569] dark:text-[#A7B0C0]">
                     <tr>
                       <th className="p-2.5 font-semibold">Severity</th>
                       <th className="p-2.5 font-semibold">Clause / Exposure</th>
                       <th className="p-2.5 font-semibold">Operational Recommendation</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                  <tbody className="">
                     {result.riskFlags.map((flag, idx) => (
                       <tr key={idx}>
                         <td
@@ -411,14 +412,14 @@ const DocumentAnalyzer: React.FC = () => {
 
           {/* Execution Action Plan */}
           {result.actionPlan && result.actionPlan.length > 0 && (
-            <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-3">
+            <div className="p-5 rounded-2xl space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                 <ListChecks className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
                 <span>Operational Action Plan ({result.actionPlan.length})</span>
               </div>
-              <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+              <div className="overflow-x-auto rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03] text-[#475569] dark:text-[#A7B0C0]">
+                  <thead className="text-[#475569] dark:text-[#A7B0C0]">
                     <tr>
                       <th className="p-2.5 font-semibold">Action</th>
                       <th className="p-2.5 font-semibold">Owner</th>
@@ -426,7 +427,7 @@ const DocumentAnalyzer: React.FC = () => {
                       <th className="p-2.5 font-semibold">Priority</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                  <tbody className="">
                     {result.actionPlan.map((step, idx) => (
                       <tr key={idx}>
                         <td className="p-2.5 text-[#0B1424] dark:text-[#F5F7FA]">{step.action}</td>
@@ -442,7 +443,7 @@ const DocumentAnalyzer: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-7 p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
+            <div className="lg:col-span-7 p-5 rounded-2xl space-y-4">
               <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
                 <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
@@ -453,7 +454,7 @@ const DocumentAnalyzer: React.FC = () => {
               <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed whitespace-pre-wrap">{result.summary}</p>
 
               {result.keyPoints?.length > 0 && (
-                <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-2">
+                <div className="pt-4 space-y-2">
                   <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Key Takeaways</h3>
                   <ul className="space-y-2">
                     {result.keyPoints.map((pt, idx) => (
@@ -467,7 +468,7 @@ const DocumentAnalyzer: React.FC = () => {
               )}
 
               {result.culturalNotes && (
-                <div className="pt-4 border-t border-slate-200 dark:border-white/10 space-y-1.5">
+                <div className="pt-4 space-y-1.5">
                   <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Regional &amp; Cultural Context</h3>
                   <p className="text-xs text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{result.culturalNotes}</p>
                 </div>
@@ -475,10 +476,10 @@ const DocumentAnalyzer: React.FC = () => {
             </div>
 
             <div className="lg:col-span-5 space-y-5">
-              <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-3">
+              <div className="p-5 rounded-2xl space-y-3">
                 <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Extracted Structured Fields</h3>
                 {result.extractedFields?.length > 0 ? (
-                  <div className="divide-y divide-slate-200 dark:divide-white/10">
+                  <div className="">
                     {result.extractedFields.map((field, idx) => (
                       <div key={idx} className="py-2.5 flex items-baseline justify-between gap-4 text-xs">
                         <span className="text-[#475569] dark:text-[#A7B0C0] shrink-0">{field.label}</span>
@@ -494,7 +495,7 @@ const DocumentAnalyzer: React.FC = () => {
               </div>
 
               {result.suggestedQuestions && result.suggestedQuestions.length > 0 && (
-                <div className="p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-2.5">
+                <div className="p-5 rounded-2xl space-y-2.5">
                   <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Operational Drilldown Prompts</h3>
                   <div className="space-y-1.5">
                     {result.suggestedQuestions.map((q, idx) => (
@@ -506,7 +507,7 @@ const DocumentAnalyzer: React.FC = () => {
                           setMode('qa');
                           runAnalysis('qa', q);
                         }}
-                        className="w-full text-left px-3 py-2 rounded-lg bg-slate-900/[0.03] dark:bg-white/[0.04] hover:bg-[#2563EB]/10 dark:hover:bg-[#397BFF]/15 text-xs text-[#0B1424] dark:text-[#F5F7FA] transition-colors"
+                        className="w-full text-left px-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] transition-colors"
                       >
                         {q}
                       </button>

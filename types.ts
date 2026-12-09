@@ -1,7 +1,7 @@
 
 import type React from 'react';
 
-export type TranslationMode = 'chat' | 'script' | 'book' | 'meetings' | 'email' | 'transcriber' | 'studio';
+export type TranslationMode = 'chat' | 'meetings' | 'email' | 'transcriber' | 'studio';
 
 export type TranscriptionStyle = 'normal' | 'interview';
 
@@ -10,6 +10,8 @@ export type View =
   | 'chat'
   | 'library'
   | 'pricing'
+  | 'integrations'
+  | 'contracts'
   | 'payment'
   | 'terms'
   | 'privacy'
@@ -18,8 +20,6 @@ export type View =
   | 'live'
   | 'liveTranslate'
   | 'docAnalyzer'
-  | 'decisionScorer'
-  | 'smartSearch'
   | 'research'
   | 'about'
   | 'demo'
@@ -28,7 +28,7 @@ export type View =
   | 'profile'
   | 'onboarding';
 
-export type MeetingMode = 'agent' | 'live' | 'upload' | 'schedule';
+export type MeetingMode = 'agent' | 'analytics' | 'live' | 'upload' | 'schedule';
 
 export interface GeolocationCoordinates {
   latitude: number;
@@ -134,22 +134,159 @@ export interface AddOn {
   features?: string[];
 }
 
-export type LibraryItemType = 'Proverb' | 'Idiom' | 'Word' | 'Phrase' | 'Sentence' | 'Paragraph';
+export type LibraryItemType = 'Proverb' | 'Idiom' | 'Word' | 'Phrase' | 'Sentence' | 'Paragraph' | 'Business' | 'Legal';
 
 export interface LibraryItem {
-  id: number;
+  id: number | string;
   type: LibraryItemType;
   text: string;
   source: string;
   target: string;
   tone: string;
   meaning: string;
-  audioUrl?: string; // URL for the recorded voice input
+  audioUrl?: string;
+  region?: string;
+  domain?: string;
+  etymology?: string;
+  exampleTranslation?: string;
+  isCustom?: boolean;
 }
 
-export type UserPlan = 'Free' | 'Basic' | 'Premium' | 'Training' | 'Entreprise';
+export interface UserPreferences {
+  userId: string;
+  defaultSourceLang: string;
+  defaultTargetLang: string;
+  defaultRegion: string;
+  defaultTone: string;
+  autoBackTranslation: boolean;
+  preservePlaceholders: boolean;
+  includePhonetics: boolean;
+  lowBalanceAlert: number;
+  updatedAt: string;
+}
+
+export interface UserGlossaryTerm {
+  id: string;
+  userId: string;
+  source: string;
+  target: string;
+  lockVerbatim: boolean;
+  notes: string;
+  createdAt: string;
+}
+
+export interface CustomLibraryEntry {
+  id: string;
+  userId: string;
+  type: LibraryItemType | string;
+  text: string;
+  source: string;
+  target: string;
+  tone: string;
+  meaning: string;
+  domain: string;
+  createdAt: string;
+}
+
+export interface IntegrationApiKey {
+  id: string;
+  userId: string;
+  name: string;
+  keyPrefix: string;
+  scopes: string[];
+  requestCount: number;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface IntegrationWebhook {
+  id: string;
+  userId: string;
+  name: string;
+  url: string;
+  events: string[];
+  signingSecretMasked: string;
+  enabled: boolean;
+  lastStatus: number | null;
+  lastTriggeredAt: string | null;
+  createdAt: string;
+}
+
+export interface IntegrationConnector {
+  id: string;
+  userId: string;
+  provider: string;
+  enabled: boolean;
+  workspaceLabel: string;
+  webhookUrlMasked: string;
+  hasWebhookUrl: boolean;
+  defaultTargetLang: string;
+  syncMode: string;
+  lastTestedAt: string | null;
+  lastStatus: string | null;
+  updatedAt: string;
+}
+
+export interface IntegrationDeliveryLog {
+  id: string;
+  userId: string;
+  targetType: 'webhook' | 'connector';
+  targetName: string;
+  event: string;
+  statusCode: number | null;
+  latencyMs: number | null;
+  ok: boolean;
+  responseSummary: string;
+  createdAt: string;
+}
+
+export type UserPlan = 'Free' | 'Pro Tokens' | 'Basic' | 'Premium' | 'Training' | 'Entreprise';
 
 export type UserRole = 'user' | 'admin';
+
+export interface TokenWallet {
+  userId: string;
+  email: string | null;
+  plan: string;
+  monthlyFreeAllowance: number;
+  monthlyFreeRemaining: number;
+  monthlyPeriod: string;
+  purchasedTokens: number;
+  availableTokens: number;
+  totalTokensConsumed: number;
+  totalRequests: number;
+  updatedAt: string;
+}
+
+export interface TokenTransaction {
+  id: string;
+  userId: string;
+  kind: 'monthly_grant' | 'usage' | 'topup';
+  tokensDelta: number;
+  amountUsdCents: number;
+  provider: string;
+  externalRef: string | null;
+  description: string;
+  createdAt: string;
+}
+
+export interface BillingConfig {
+  stripeConfigured: boolean;
+  paypalConfigured: boolean;
+  paypalClientId: string | null;
+  paypalEnv: 'live' | 'sandbox';
+  eftConfigured: boolean;
+  eftDetails: {
+    bankName: string;
+    accountName: string;
+    accountNumber: string;
+    branchCode: string;
+  } | null;
+  currency: 'USD';
+  tokensPerPack: number;
+  packPriceUsdCents: number;
+  freeMonthlyTokens: number;
+}
 
 export interface User {
   id: string; // Supabase auth user id (UUID)
@@ -157,6 +294,8 @@ export interface User {
   email: string;
   role: UserRole;
   plan: UserPlan;
+  token_balance?: number;
+  purchased_tokens?: number;
   bio?: string;
   profession?: string;
   interests?: string;
@@ -244,6 +383,8 @@ export interface MeetingBotRecord {
         chat_messages?: string;
     };
     duration_seconds?: number;
+    transcription_language?: string;
+    languages?: string[];
     error_message?: string;
     created_at: string;
     updated_at: string;
@@ -268,94 +409,182 @@ export interface MeetingAgentConfig {
     activeBotsCount: number;
 }
 
-// --- Script Translator AI Toolkit Types --- //
-export type AiAnalysisTool = 'synopsis' | 'characters' | 'cultural' | 'audience' | 'scene_breakdown' | 'casting_sheet' | 'dubbing_script' | 'storyboard';
-
-export interface Synopsis {
-  logline: string;
-  synopsis: string;
+export interface MeetingLanguageSummaryStat {
+    languageCode: string;
+    languageName: string;
+    meetingsCount: number;
+    processedSeconds: number;
+    processedMinutes: number;
+    sharePercent: number;
+    utterancesCount: number;
+    speakersCount: number;
 }
 
-export interface CharacterProfile {
-  name: string;
-  description: string;
-  motivation: string;
-  emotionalArc: string;
+export interface MeetingSpeakerLanguageStat {
+    speaker: string;
+    languageCode: string;
+    languageName: string;
+    talkSeconds: number;
+    talkMinutes: number;
+    utterancesCount: number;
+    wordCount: number;
+    sharePercent: number;
 }
 
-export interface CulturalAdaptation {
-  original: string;
-  adapted: string;
-  reason: string;
+export interface MeetingSessionSpeakerStat {
+    speaker: string;
+    languageCode: string;
+    languageName: string;
+    talkSeconds: number;
+    utterancesCount: number;
+    wordCount: number;
 }
 
-export interface CulturalReport {
-  summary: string;
-  adaptations: CulturalAdaptation[];
+export interface MeetingProcessedSessionStat {
+    id: string;
+    title: string;
+    source: 'agent' | 'live' | 'upload';
+    platform: string;
+    status: string;
+    primaryLanguageCode: string;
+    primaryLanguageName: string;
+    languages: string[];
+    processedSeconds: number;
+    processedMinutes: number;
+    speakersCount: number;
+    utterancesCount: number;
+    createdAt: string;
+    meetingUrl?: string;
+    transcriptText?: string;
+    speakerBreakdown: MeetingSessionSpeakerStat[];
 }
 
-export interface AudienceReception {
-  targetDemographic: string;
-  keyStrengths: string[];
-  potentialChallenges: string[];
-  genreAppeal: string;
+export interface MeetingAnalyticsResponse {
+    totalMinutes: number;
+    totalSeconds: number;
+    totalMeetings: number;
+    totalLanguages: number;
+    totalSpeakers: number;
+    byLanguage: MeetingLanguageSummaryStat[];
+    bySpeakerAcrossLanguages: MeetingSpeakerLanguageStat[];
+    sessions: MeetingProcessedSessionStat[];
+    note?: string | null;
 }
 
-export interface SceneBreakdown {
-  sceneNumber: number;
-  slugline: string;
-  location: string;
-  time: string;
-  characters: string[];
-  estimatedDuration: string;
+// --- Contracts (54 African Jurisdictions) Types --- //
+export interface AfricanJurisdiction {
+    code: string;
+    name: string;
+    region: 'North Africa' | 'West Africa' | 'East Africa' | 'Central Africa' | 'Southern Africa';
+    legalSystem: string;
+    governingLawDefault: string;
+    currency: string;
+    primaryLanguages: string[];
+    arbitrationBody: string;
+    executionNote: string;
 }
 
-export interface CastingSide {
-  role: string;
-  ageRange: string;
-  gender: string;
-  ethnicity: string;
-  bio: string;
-  requirements: string[];
+export type ContractStatus = 'draft' | 'sent' | 'viewed' | 'signed' | 'declined';
+export type ContractDirection = 'outbound' | 'inbound';
+
+export interface ContractClause {
+    id: string;
+    heading: string;
+    body: string;
 }
 
-export interface DubbingLine {
-  original: string;
-  translated: string;
-  timecode: string;
-  lipSyncNote: string;
+export interface ContractInteractionEvent {
+    id: string;
+    contractId: string;
+    eventType:
+        | 'created'
+        | 'edited'
+        | 'localized'
+        | 'link_generated'
+        | 'sent'
+        | 'received'
+        | 'link_clicked'
+        | 'viewed'
+        | 'scroll_milestone'
+        | 'signed'
+        | 'declined';
+    actorLabel: string;
+    actorEmail: string | null;
+    metadata: Record<string, any>;
+    ipAddress: string | null;
+    createdAt: string;
 }
 
-export interface StoryboardPanel {
-  sceneNumber: number;
-  description: string;
-  cameraAngle: string;
-  visualPrompt: string;
+export interface ContractRecord {
+    id: string;
+    userId: string;
+    ownerEmail: string | null;
+    title: string;
+    contractType: string;
+    jurisdictionCode: string;
+    jurisdictionName: string;
+    governingLaw: string;
+    language: string;
+    localizedLanguage: string | null;
+    currency: string;
+    contractValue: string;
+    counterpartyName: string;
+    counterpartyEmail: string;
+    status: ContractStatus;
+    direction: ContractDirection;
+    summary: string;
+    clauses: ContractClause[];
+    bodyMarkdown: string;
+    localizedTitle: string | null;
+    localizedBody: string | null;
+    shareToken: string | null;
+    shareUrl: string | null;
+    shareEnabled: boolean;
+    sentAt: string | null;
+    firstViewedAt: string | null;
+    lastViewedAt: string | null;
+    signedAt: string | null;
+    signerName: string | null;
+    signerTitle: string | null;
+    signerEmail: string | null;
+    signatureData: string | null;
+    totalViews: number;
+    uniqueViews: number;
+    totalReadSeconds: number;
+    maxScrollPct: number;
+    createdAt: string;
+    updatedAt: string;
 }
 
-// --- Book Translator Types --- //
-export type BookGenre = 'Literary Fiction' | 'Academic' | 'Business' | 'Religious' | 'Children' | 'Poetry' | 'Non-Fiction';
-export type BookTranslationStyle = 'Literal' | 'Adaptive' | 'Culturally-Localized';
-export type BookDialect = 'Standard' | 'Regional' | 'Indigenous';
-
-export interface BookTranslationConfig {
-    culturalContext: string;
-    genre: BookGenre;
-    style: BookTranslationStyle;
-    dialect: BookDialect;
+export interface ContractAnalyticsResponse {
+    totalContracts: number;
+    outboundCount: number;
+    inboundCount: number;
+    draftCount: number;
+    sentCount: number;
+    viewedCount: number;
+    signedCount: number;
+    declinedCount: number;
+    totalViews: number;
+    totalUniqueViews: number;
+    avgReadSeconds: number;
+    avgScrollPct: number;
+    signRatePct: number;
+    jurisdictionsUsedCount: number;
+    totalAfricanJurisdictions: number;
+    byStatus: { status: ContractStatus; count: number }[];
+    byJurisdiction: {
+        jurisdictionCode: string;
+        jurisdictionName: string;
+        contractsCount: number;
+        signedCount: number;
+        viewsCount: number;
+    }[];
+    byLanguage: {
+        language: string;
+        contractsCount: number;
+        localizedCount: number;
+    }[];
+    recentEvents: (ContractInteractionEvent & { contractTitle?: string })[];
 }
 
-export type AnnotationType = 'idiom' | 'cultural' | 'proverb' | 'entity';
-
-export interface BookAnnotation {
-    originalPhrase: string;
-    type: AnnotationType;
-    explanation: string;
-}
-
-export interface TranslationMetrics {
-    culturalAccuracy: number;
-    idiomPreservation: number;
-    readability: number;
-    localizationDepth: number;
-}

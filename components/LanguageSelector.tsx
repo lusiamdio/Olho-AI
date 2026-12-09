@@ -54,7 +54,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({ label, languages, v
       <span>
         {parts.map((part, i) =>
           part.toLowerCase() === highlight.toLowerCase() ? (
-            <span key={i} className="font-bold text-[#2563EB] dark:text-[#4DE4E8] bg-[#2563EB]/15 rounded-sm">
+            <span key={i} className="font-bold text-[#2563EB] dark:text-[#4DE4E8] rounded-sm">
               {part}
             </span>
           ) : (
@@ -76,14 +76,14 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({ label, languages, v
         id={id}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-2.5 py-2 flex items-center justify-between bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition text-[#0B1424] dark:text-[#F5F7FA] text-left text-xs font-medium"
+        className="w-full px-2.5 py-2 flex items-center justify-between rounded-lg focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition text-[#0B1424] dark:text-[#F5F7FA] text-left text-xs font-medium"
       >
         <span className="truncate">{selectedLanguage?.name || 'Select'}</span>
         <ChevronDownIcon />
       </button>
 
       {isOpen && (
-        <div className="absolute top-full mt-1.5 w-full min-w-[180px] bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-xl rounded-xl shadow-2xl z-50 animate-fade-in">
+        <div className="absolute top-full mt-1.5 w-full min-w-[180px] bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-xl shadow-2xl z-50 animate-fade-in">
           <div className="p-2">
             <div className="relative">
               <div className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none">
@@ -94,7 +94,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({ label, languages, v
                 placeholder="Search..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full py-1.5 pl-8 pr-2 bg-slate-900/[0.05] dark:bg-white/[0.05] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+                className="w-full py-1.5 pl-8 pr-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
                 autoFocus
               />
             </div>
@@ -107,7 +107,7 @@ const LanguageSelector: React.FC<LanguageSelectorProps> = ({ label, languages, v
                 className={`px-2.5 py-1.5 text-xs rounded-lg cursor-pointer flex items-center justify-between transition-colors ${
                   value === lang.code
                     ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold'
-                    : 'hover:bg-slate-900/5 dark:hover:bg-white/5 text-[#0B1424] dark:text-[#F5F7FA]'
+                    : 'text-[#0B1424] dark:text-[#F5F7FA]'
                 }`}
               >
                 {getHighlightedText(lang.name, searchTerm)}

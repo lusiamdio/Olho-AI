@@ -27,7 +27,7 @@ const ToneSelector: React.FC<ToneSelectorProps> = ({ label, tones, value, onChan
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full py-2 pl-8 pr-7 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs font-medium focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition text-[#0B1424] dark:text-[#F5F7FA] appearance-none"
+          className="w-full py-2 pl-8 pr-7 rounded-lg text-xs font-medium focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none transition text-[#0B1424] dark:text-[#F5F7FA] appearance-none"
         >
           {tones.map((tone) => (
             <option key={tone.name} value={tone.name} className="bg-white dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA]">

@@ -1,0 +1,702 @@
+import { supabase } from '../supabaseClient';
+import type { BillingConfig, TokenTransaction, TokenWallet } from '../types';
+
+let cachedAccessToken: string | null = null;
+let sessionInitialized = false;
+let demoModeActive = false;
+
+const walletListeners = new Set<() => void>();
+const insufficientTokenListeners = new Set<(info: InsufficientTokensEvent) => void>();
+
+export interface InsufficientTokensEvent {
+  message: string;
+  tokensRequired?: number;
+  wallet?: TokenWallet;
+}
+
+const initPromise = supabase.auth
+  .getSession()
+  .then(({ data }) => {
+    cachedAccessToken = data.session?.access_token ?? null;
+    sessionInitialized = true;
+  })
+  .catch(() => {
+    sessionInitialized = true;
+  });
+
+supabase.auth.onAuthStateChange((_event, session) => {
+  cachedAccessToken = session?.access_token ?? null;
+  sessionInitialized = true;
+  if (cachedAccessToken) {
+    demoModeActive = false;
+  }
+  notifyWalletChanged();
+});
+
+export function setDemoModeActive(active: boolean) {
+  demoModeActive = active;
+  notifyWalletChanged();
+}
+
+export function isDemoModeActive(): boolean {
+  return demoModeActive;
+}
+
+export function onWalletChanged(listener: () => void): () => void {
+  walletListeners.add(listener);
+  return () => walletListeners.delete(listener);
+}
+
+export function notifyWalletChanged() {
+  for (const cb of walletListeners) {
+    try {
+      cb();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function onInsufficientTokens(listener: (info: InsufficientTokensEvent) => void): () => void {
+  insufficientTokenListeners.add(listener);
+  return () => insufficientTokenListeners.delete(listener);
+}
+
+export function emitInsufficientTokens(info: InsufficientTokensEvent) {
+  for (const cb of insufficientTokenListeners) {
+    try {
+      cb(info);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  if (!sessionInitialized) {
+    await initPromise;
+  }
+  if (cachedAccessToken) return cachedAccessToken;
+  try {
+    const { data } = await supabase.auth.getSession();
+    cachedAccessToken = data.session?.access_token ?? null;
+  } catch {
+    // ignore
+  }
+  return cachedAccessToken;
+}
+
+export async function getAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getAccessToken();
+  if (token) {
+    return { Authorization: `Bearer ${token}` };
+  }
+  if (demoModeActive) {
+    return { 'X-Olho-Demo': '1' };
+  }
+  return {};
+}
+
+export async function getWsAuthQueryParams(): Promise<string> {
+  const token = await getAccessToken();
+  if (token) {
+    return `authToken=${encodeURIComponent(token)}`;
+  }
+  if (demoModeActive) {
+    return 'demo=1';
+  }
+  return '';
+}
+
+export async function authorizedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const authHeaders = await getAuthHeaders();
+  const mergedHeaders = new Headers(init.headers || {});
+  for (const [k, v] of Object.entries(authHeaders)) {
+    if (!mergedHeaders.has(k)) {
+      mergedHeaders.set(k, v);
+    }
+  }
+
+  const response = await fetch(input, {
+    ...init,
+    headers: mergedHeaders,
+  });
+
+  if (response.headers.has('X-Olho-Tokens-Remaining') || response.headers.has('X-Olho-Tokens-Charged')) {
+    notifyWalletChanged();
+  }
+
+  if (response.status === 402) {
+    try {
+      const data = await response.clone().json();
+      emitInsufficientTokens({
+        message: data?.error || 'Insufficient tokens. Purchase more tokens ($0.89 per 100 tokens) to continue.',
+        tokensRequired: data?.tokensRequired,
+        wallet: data?.wallet,
+      });
+      notifyWalletChanged();
+    } catch {
+      emitInsufficientTokens({
+        message: 'Insufficient tokens. Purchase more tokens ($0.89 per 100 tokens) to continue.',
+      });
+    }
+  }
+
+  return response;
+}
+
+export function estimateTranslationTokens(charLength: number, attachmentsCount = 0): number {
+  return Math.max(3, 3 + Math.floor(Math.max(0, charLength) / 800) + Math.max(0, attachmentsCount) * 2);
+}
+
+export async function fetchBillingConfig(): Promise<BillingConfig> {
+  const resp = await fetch('/api/billing/config');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Failed to load billing configuration.');
+  }
+  return data as BillingConfig;
+}
+
+export async function fetchWallet(limit = 50): Promise<{ wallet: TokenWallet; transactions: TokenTransaction[] }> {
+  const resp = await authorizedFetch(`/api/billing/wallet?limit=${encodeURIComponent(String(limit))}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Failed to load token wallet.');
+  }
+  return data as { wallet: TokenWallet; transactions: TokenTransaction[] };
+}
+
+export async function createStripeCheckout(packs: number): Promise<{
+  url: string;
+  sessionId: string;
+  packs: number;
+  tokens: number;
+  amountUsdCents: number;
+}> {
+  const resp = await authorizedFetch('/api/billing/stripe/create-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ packs }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to start Stripe checkout.');
+  }
+  return data;
+}
+
+export async function verifyStripeSession(sessionId: string): Promise<{
+  ok: boolean;
+  alreadyProcessed: boolean;
+  tokensAdded: number;
+  wallet: TokenWallet;
+}> {
+  const resp = await authorizedFetch('/api/billing/stripe/verify-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sessionId }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to verify Stripe payment.');
+  }
+  notifyWalletChanged();
+  return data;
+}
+
+export async function createPayPalOrder(packs: number): Promise<{
+  orderId: string;
+  packs: number;
+  tokens: number;
+  amountUsdCents: number;
+}> {
+  const resp = await authorizedFetch('/api/billing/paypal/create-order', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ packs }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to create PayPal order.');
+  }
+  return data;
+}
+
+export async function capturePayPalOrder(orderId: string): Promise<{
+  ok: boolean;
+  alreadyProcessed: boolean;
+  tokensAdded: number;
+  wallet: TokenWallet;
+}> {
+  const resp = await authorizedFetch('/api/billing/paypal/capture-order', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderId }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to capture PayPal payment.');
+  }
+  notifyWalletChanged();
+  return data;
+}
+
+// --- Profile Preferences, Glossary & Account Export ---
+import type {
+  UserPreferences,
+  UserGlossaryTerm,
+  CustomLibraryEntry,
+  IntegrationApiKey,
+  IntegrationWebhook,
+  IntegrationConnector,
+  IntegrationDeliveryLog,
+  ContractRecord,
+  ContractClause,
+  ContractInteractionEvent,
+  ContractAnalyticsResponse,
+} from '../types';
+
+export async function fetchProfilePreferences(): Promise<{ preferences: UserPreferences; glossary: UserGlossaryTerm[] }> {
+  const resp = await authorizedFetch('/api/profile/preferences');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load preferences.');
+  return data;
+}
+
+export async function saveProfilePreferences(
+  patch: Partial<Omit<UserPreferences, 'userId' | 'updatedAt'>>
+): Promise<UserPreferences> {
+  const resp = await authorizedFetch('/api/profile/preferences', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to save preferences.');
+  return data.preferences;
+}
+
+export async function addProfileGlossaryTerm(input: {
+  source: string;
+  target: string;
+  lockVerbatim: boolean;
+  notes?: string;
+}): Promise<UserGlossaryTerm> {
+  const resp = await authorizedFetch('/api/profile/glossary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to add glossary term.');
+  return data.term;
+}
+
+export async function deleteProfileGlossaryTerm(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/profile/glossary/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to delete glossary term.');
+}
+
+export async function exportProfileAccountData(): Promise<any> {
+  const resp = await authorizedFetch('/api/profile/export');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to export account data.');
+  return data;
+}
+
+// --- Enriched Library Workspace ---
+export async function fetchLibraryWorkspace(): Promise<{ bookmarks: string[]; customItems: CustomLibraryEntry[] }> {
+  const resp = await authorizedFetch('/api/library/workspace');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load library workspace.');
+  return data;
+}
+
+export async function toggleLibraryBookmark(itemKey: string): Promise<{ saved: boolean; bookmarks: string[] }> {
+  const resp = await authorizedFetch('/api/library/bookmarks/toggle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemKey }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to update bookmark.');
+  return data;
+}
+
+export async function createCustomLibraryEntry(input: {
+  type: string;
+  text: string;
+  source: string;
+  target: string;
+  tone?: string;
+  meaning: string;
+  domain?: string;
+}): Promise<CustomLibraryEntry> {
+  const resp = await authorizedFetch('/api/library/custom', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to save custom library item.');
+  return data.item;
+}
+
+export async function deleteCustomLibraryEntry(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/library/custom/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to remove custom library item.');
+}
+
+// --- Integrations Hub ---
+export interface IntegrationsOverviewResponse {
+  isDemo: boolean;
+  apiBaseUrl: string;
+  apiKeys: IntegrationApiKey[];
+  webhooks: IntegrationWebhook[];
+  connectors: IntegrationConnector[];
+  deliveryLogs: IntegrationDeliveryLog[];
+  meetingBaas: {
+    configured: boolean;
+    webhookEndpoint: string;
+    callbackEndpoint: string;
+    streamWsEndpoint: string;
+    activeBotsCount: number;
+  };
+}
+
+export async function fetchIntegrationsOverview(): Promise<IntegrationsOverviewResponse> {
+  const resp = await authorizedFetch('/api/integrations/overview');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load integrations.');
+  return data;
+}
+
+export async function createIntegrationApiKey(
+  name: string,
+  scopes: string[]
+): Promise<{ record: IntegrationApiKey; rawKey: string }> {
+  const resp = await authorizedFetch('/api/integrations/api-keys', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, scopes }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to create API key.');
+  return data;
+}
+
+export async function revokeIntegrationApiKey(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/integrations/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to revoke API key.');
+}
+
+export async function createIntegrationWebhook(input: {
+  name: string;
+  url: string;
+  events: string[];
+}): Promise<{ webhook: IntegrationWebhook; signingSecret: string }> {
+  const resp = await authorizedFetch('/api/integrations/webhooks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to create webhook.');
+  return data;
+}
+
+export async function toggleIntegrationWebhook(id: string, enabled: boolean): Promise<void> {
+  const resp = await authorizedFetch(`/api/integrations/webhooks/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to toggle webhook.');
+}
+
+export async function deleteIntegrationWebhook(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/integrations/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to delete webhook.');
+}
+
+export async function testIntegrationWebhook(id: string): Promise<{
+  ok: boolean;
+  statusCode: number | null;
+  latencyMs: number;
+  summary: string;
+  log: IntegrationDeliveryLog;
+}> {
+  const resp = await authorizedFetch(`/api/integrations/webhooks/${encodeURIComponent(id)}/test`, {
+    method: 'POST',
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Webhook test failed.');
+  return data;
+}
+
+export async function saveIntegrationConnector(
+  provider: string,
+  input: {
+    enabled: boolean;
+    workspaceLabel?: string;
+    webhookUrl?: string;
+    defaultTargetLang?: string;
+    syncMode?: string;
+  }
+): Promise<IntegrationConnector> {
+  const resp = await authorizedFetch(`/api/integrations/connectors/${encodeURIComponent(provider)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to save connector.');
+  return data.connector;
+}
+
+export async function testIntegrationConnector(provider: string): Promise<{
+  ok: boolean;
+  statusCode?: number | null;
+  latencyMs?: number;
+  summary: string;
+  log: IntegrationDeliveryLog;
+}> {
+  const resp = await authorizedFetch(`/api/integrations/connectors/${encodeURIComponent(provider)}/test`, {
+    method: 'POST',
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Connector test failed.');
+  return data;
+}
+
+// --- Contracts (54 African Jurisdictions) Client ---
+export async function fetchContracts(params?: {
+  box?: 'all' | 'sent' | 'received' | 'drafts' | 'signed';
+  q?: string;
+  jurisdiction?: string;
+}): Promise<ContractRecord[]> {
+  const sp = new URLSearchParams();
+  if (params?.box) sp.set('box', params.box);
+  if (params?.q) sp.set('q', params.q);
+  if (params?.jurisdiction) sp.set('jurisdiction', params.jurisdiction);
+  const qs = sp.toString();
+  const resp = await authorizedFetch(`/api/contracts${qs ? `?${qs}` : ''}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load contracts.');
+  return data.contracts || [];
+}
+
+export async function fetchContractDetail(id: string): Promise<{
+  contract: ContractRecord;
+  events: ContractInteractionEvent[];
+}> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load contract details.');
+  return data;
+}
+
+export async function createContractRecord(input: {
+  title: string;
+  contractType: string;
+  jurisdictionCode: string;
+  governingLaw?: string;
+  language?: string;
+  currency?: string;
+  contractValue?: string;
+  counterpartyName?: string;
+  counterpartyEmail?: string;
+  summary?: string;
+  clauses?: ContractClause[];
+  bodyMarkdown?: string;
+}): Promise<ContractRecord> {
+  const resp = await authorizedFetch('/api/contracts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to save contract.');
+  return data.contract;
+}
+
+export async function generateAiContract(input: {
+  jurisdictionCode: string;
+  contractType: string;
+  partyAName?: string;
+  counterpartyName?: string;
+  counterpartyEmail?: string;
+  language?: string;
+  currency?: string;
+  contractValue?: string;
+  clauseCount?: number;
+  scopeNotes?: string;
+}): Promise<ContractRecord> {
+  const resp = await authorizedFetch('/api/contracts/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to generate contract.');
+  return data.contract;
+}
+
+export async function updateContractRecord(
+  id: string,
+  patch: Partial<{
+    title: string;
+    contractType: string;
+    jurisdictionCode: string;
+    jurisdictionName: string;
+    governingLaw: string;
+    language: string;
+    currency: string;
+    contractValue: string;
+    counterpartyName: string;
+    counterpartyEmail: string;
+    summary: string;
+    clauses: ContractClause[];
+    bodyMarkdown: string;
+    localizedTitle: string | null;
+    localizedBody: string | null;
+    shareEnabled: boolean;
+  }>
+): Promise<ContractRecord> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to save contract edits.');
+  return data.contract;
+}
+
+export async function deleteContractRecord(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to delete contract.');
+}
+
+export async function localizeContract(
+  id: string,
+  input: { targetLanguage: string; targetRegion?: string; legalRegister?: string }
+): Promise<{
+  contract: ContractRecord;
+  legalAlignmentNote: string;
+  backTranslationCheck: string;
+}> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}/localize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to localize contract.');
+  return data;
+}
+
+export async function generateContractLink(
+  id: string,
+  options?: { rotate?: boolean; enabled?: boolean }
+): Promise<{ contract: ContractRecord; shareUrl: string | null }> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}/link`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(options || {}),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to update signing link.');
+  return data;
+}
+
+export async function sendContractToRecipient(
+  id: string,
+  input: { recipientName: string; recipientEmail: string }
+): Promise<{ contract: ContractRecord; shareUrl: string | null; inboundDelivered: boolean }> {
+  const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to send contract.');
+  return data;
+}
+
+export async function receiveInboundContract(input: {
+  tokenOrUrl?: string;
+  createSample?: boolean;
+  jurisdictionCode?: string;
+}): Promise<ContractRecord> {
+  const resp = await authorizedFetch('/api/contracts/receive-inbound', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to receive contract.');
+  return data.contract;
+}
+
+export async function fetchContractsAnalytics(): Promise<ContractAnalyticsResponse> {
+  const resp = await authorizedFetch('/api/contracts/analytics/summary');
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load contract analytics.');
+  return data;
+}
+
+export async function fetchPublicContract(token: string): Promise<ContractRecord> {
+  const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}`);
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Contract link is invalid or unavailable.');
+  return data.contract;
+}
+
+export async function trackPublicContract(
+  token: string,
+  payload: { eventType: 'link_clicked' | 'viewed' | 'scroll_milestone'; durationSeconds?: number; scrollPct?: number }
+): Promise<void> {
+  await fetch(`/api/contracts/public/${encodeURIComponent(token)}/track`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
+
+export async function signPublicContract(
+  token: string,
+  payload: { signerName: string; signerTitle?: string; signerEmail?: string; signatureData: string }
+): Promise<ContractRecord> {
+  const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}/sign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to execute digital signature.');
+  return data.contract;
+}
+
+export async function declinePublicContract(
+  token: string,
+  payload: { signerName?: string; reason?: string }
+): Promise<ContractRecord> {
+  const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}/decline`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error || 'Failed to decline contract.');
+  return data.contract;
+}
+
+

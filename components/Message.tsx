@@ -64,7 +64,7 @@ const LinguisticInsights: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
           <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
         </svg>
       </summary>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 animate-fade-in bg-slate-900/[0.03] dark:bg-white/[0.03] p-4 rounded-xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 animate-fade-in p-4 rounded-xl">
         <div className="space-y-2">
           <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Structural Features</h5>
           {analysis.structural?.tonality && (
@@ -110,7 +110,7 @@ const GroundingSources: React.FC<{ sources: GroundingSource[] }> = ({ sources })
           key={index}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex flex-col bg-slate-900/[0.03] dark:bg-white/[0.03] px-3 py-2 rounded-lg hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.06] transition-all group/link"
+          className="flex flex-col px-3 py-2 rounded-lg transition-all group/link"
         >
           <span className="text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] group-hover/link:text-[#2563EB] dark:group-hover/link:text-[#4DE4E8] truncate transition-colors">
             {source.title || 'Web Source'}
@@ -146,13 +146,13 @@ const UserMessage: React.FC<{
               <textarea
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
-                className="w-full bg-white/15 p-2 rounded-md focus:ring-2 focus:ring-white/50 outline-none text-sm text-[#F5F7FA]"
+                className="w-full p-2 rounded-md focus:ring-2 focus:ring-white/50 outline-none text-sm text-[#F5F7FA]"
                 rows={3}
                 autoFocus
               />
               <div className="flex justify-end gap-2 mt-2">
-                <button onClick={() => onSetEditing(null)} className="text-xs px-2.5 py-1 rounded bg-white/20 hover:bg-white/30">Cancel</button>
-                <button onClick={handleSave} className="text-xs px-2.5 py-1 rounded bg-white text-[#2563EB] font-semibold">Save</button>
+                <button onClick={() => onSetEditing(null)} className="text-xs px-2.5 py-1 rounded">Cancel</button>
+                <button onClick={handleSave} className="text-xs px-2.5 py-1 rounded text-[#2563EB] font-semibold">Save</button>
               </div>
             </div>
           ) : (

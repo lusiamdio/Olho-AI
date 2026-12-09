@@ -20,7 +20,7 @@ const DIFFERENTIATORS = [
   {
     num: '04',
     title: 'Scalable enterprise infrastructure',
-    desc: 'Structured to support high-volume localization across documents, scripts, audio streams, and customer touchpoints.',
+    desc: 'Structured to support high-volume localization across documents, briefs, audio streams, and customer touchpoints.',
   },
   {
     num: '05',

@@ -68,7 +68,7 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
         </ScrollReveal>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
           <ScrollReveal delay={0.04} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
               <Globe className="w-5 h-5" />
             </div>
             <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Linguistic Depth</h3>
@@ -77,7 +77,7 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
             </p>
           </ScrollReveal>
           <ScrollReveal delay={0.1} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
               <Zap className="w-5 h-5" />
             </div>
             <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Adaptive Operations</h3>
@@ -86,7 +86,7 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
             </p>
           </ScrollReveal>
           <ScrollReveal delay={0.16} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
               <Users className="w-5 h-5" />
             </div>
             <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Human-Centered Alignment</h3>

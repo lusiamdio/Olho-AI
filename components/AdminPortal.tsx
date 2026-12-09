@@ -20,8 +20,8 @@ interface AdminPortalProps {
 }
 
 const StatCard: React.FC<{ title: string; value: string | number; icon: React.ReactNode }> = ({ title, value, icon }) => (
-    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl flex items-center gap-4">
-        <div className="bg-[#2563EB]/10 dark:bg-[#397BFF]/15 p-3 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">{icon}</div>
+    <div className="p-6 rounded-2xl flex items-center gap-4">
+        <div className="p-3 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">{icon}</div>
         <div>
             <p className="text-xs text-[#475569] dark:text-[#A7B0C0] font-medium">{title}</p>
             <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">{value}</p>
@@ -68,7 +68,7 @@ const Dashboard: React.FC<{ users: User[], library: LibraryItem[] }> = ({ users,
 
             <div>
                 <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-4">User Plan Distribution</h2>
-                <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <div className="p-6 rounded-2xl grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                     {Object.entries(planDistribution).map(([plan, count]) => (
                         <div key={plan} className="text-center">
                             <p className="text-3xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">{count}</p>
@@ -81,7 +81,7 @@ const Dashboard: React.FC<{ users: User[], library: LibraryItem[] }> = ({ users,
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div>
                     <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-4">Recent Activity</h2>
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl space-y-4">
+                    <div className="p-6 rounded-2xl space-y-4">
                         <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Newest Library Items</h3>
                         {recentItems.map(item => (
                             <div key={item.id} className="text-sm">
@@ -93,7 +93,7 @@ const Dashboard: React.FC<{ users: User[], library: LibraryItem[] }> = ({ users,
                 </div>
                 <div>
                     <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-4">User Monitoring</h2>
-                    <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] p-6 rounded-2xl space-y-4 max-h-[400px] overflow-y-auto custom-scrollbar">
+                    <div className="p-6 rounded-2xl space-y-4 max-h-[400px] overflow-y-auto custom-scrollbar">
                         <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Recent User Actions</h3>
                         {activityLog.length > 0 ? activityLog.map(act => (
                             <div key={act.id} className="flex items-start gap-3">
@@ -158,13 +158,13 @@ const LibraryManager: React.FC<Omit<AdminPortalProps, 'users' | 'onLogout' | 'cu
                     placeholder="Search library..."
                     value={searchTerm}
                     onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                    className="w-full p-2.5 pl-10 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                    className="w-full p-2.5 pl-10 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
                 />
             </div>
-            <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-2xl overflow-hidden">
+            <div className="rounded-2xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#475569] dark:text-[#A7B0C0] uppercase">
+                        <thead className="text-xs text-[#475569] dark:text-[#A7B0C0] uppercase">
                             <tr>
                                 <th scope="col" className="px-6 py-3">Text</th>
                                 <th scope="col" className="px-6 py-3">Type</th>
@@ -174,7 +174,7 @@ const LibraryManager: React.FC<Omit<AdminPortalProps, 'users' | 'onLogout' | 'cu
                         </thead>
                         <tbody>
                             {paginatedLibrary.map(item => (
-                                <tr key={item.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] transition-colors">
+                                <tr key={item.id} className="transition-colors">
                                     <td className="px-6 py-4 font-medium text-[#0B1424] dark:text-[#F5F7FA] max-w-xs truncate">{item.text}</td>
                                     <td className="px-6 py-4 text-[#475569] dark:text-[#A7B0C0]">{item.type}</td>
                                     <td className="px-6 py-4 text-[#475569] dark:text-[#A7B0C0] max-w-xs truncate">{item.meaning}</td>
@@ -190,9 +190,9 @@ const LibraryManager: React.FC<Omit<AdminPortalProps, 'users' | 'onLogout' | 'cu
             </div>
             {totalPages > 1 && (
                 <div className="mt-4 flex items-center justify-between text-xs font-mono-tabular">
-                    <button onClick={() => setCurrentPage(p => p - 1)} disabled={currentPage === 1} className="px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Previous</button>
+                    <button onClick={() => setCurrentPage(p => p - 1)} disabled={currentPage === 1} className="px-4 py-2 rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Previous</button>
                     <span className="text-[#475569] dark:text-[#A7B0C0]">Page {currentPage} of {totalPages}</span>
-                    <button onClick={() => setCurrentPage(p => p + 1)} disabled={currentPage === totalPages} className="px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Next</button>
+                    <button onClick={() => setCurrentPage(p => p + 1)} disabled={currentPage === totalPages} className="px-4 py-2 rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Next</button>
                 </div>
             )}
             {editingItem && (
@@ -248,13 +248,13 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
                     placeholder="Search by name or email..."
                     value={searchTerm}
                     onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                    className="w-full p-2.5 pl-10 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                    className="w-full p-2.5 pl-10 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
                 />
             </div>
-            <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] rounded-2xl overflow-hidden">
+            <div className="rounded-2xl overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#475569] dark:text-[#A7B0C0] uppercase">
+                        <thead className="text-xs text-[#475569] dark:text-[#A7B0C0] uppercase">
                             <tr>
                                 <th scope="col" className="px-6 py-3">Name</th>
                                 <th scope="col" className="px-6 py-3">Email</th>
@@ -265,7 +265,7 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
                         </thead>
                         <tbody>
                             {paginatedUsers.map(user => (
-                                <tr key={user.id} className="hover:bg-slate-900/[0.03] dark:hover:bg-white/[0.03] transition-colors">
+                                <tr key={user.id} className="transition-colors">
                                     <td className="px-6 py-4 font-medium text-[#0B1424] dark:text-[#F5F7FA]">{user.name}</td>
                                     <td className="px-6 py-4 text-[#475569] dark:text-[#A7B0C0]">{user.email}</td>
                                     <td className="px-6 py-4"><span className="text-[#2563EB] dark:text-[#4DE4E8] text-xs font-semibold">{user.plan}</span></td>
@@ -275,7 +275,7 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
                                         </span>
                                     </td>
                                     <td className="px-6 py-4 text-right">
-                                        <button onClick={() => handleEditClick(user)} className="px-3 py-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg transition-colors text-xs flex items-center gap-1.5 ml-auto">
+                                        <button onClick={() => handleEditClick(user)} className="px-3 py-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg transition-colors text-xs flex items-center gap-1.5 ml-auto">
                                             <EditIcon className="w-3.5 h-3.5" /> Edit Role
                                         </button>
                                     </td>
@@ -287,16 +287,16 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
             </div>
             {totalPages > 1 && (
                 <div className="mt-4 flex items-center justify-between text-xs font-mono-tabular">
-                    <button onClick={() => setCurrentPage(p => p - 1)} disabled={currentPage === 1} className="px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Previous</button>
+                    <button onClick={() => setCurrentPage(p => p - 1)} disabled={currentPage === 1} className="px-4 py-2 rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Previous</button>
                     <span className="text-[#475569] dark:text-[#A7B0C0]">Page {currentPage} of {totalPages}</span>
-                    <button onClick={() => setCurrentPage(p => p + 1)} disabled={currentPage === totalPages} className="px-4 py-2 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Next</button>
+                    <button onClick={() => setCurrentPage(p => p + 1)} disabled={currentPage === totalPages} className="px-4 py-2 rounded-xl disabled:opacity-50 text-[#0B1424] dark:text-[#F5F7FA]">Next</button>
                 </div>
             )}
 
             {editingUser && (
                 <div className="fixed inset-0 bg-[#080B12]/70 backdrop-blur-md flex items-center justify-center z-50 animate-fade-in" onClick={() => setEditingUser(null)}>
-                    <div className="bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-sm m-4 overflow-hidden" onClick={e => e.stopPropagation()}>
-                        <div className="p-5 flex justify-between items-center bg-slate-900/[0.03] dark:bg-white/[0.03]">
+                    <div className="bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-2xl w-full max-w-sm m-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+                        <div className="p-5 flex justify-between items-center">
                             <h3 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Edit User Role</h3>
                             <button onClick={() => setEditingUser(null)}><CloseIcon className="w-5 h-5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]" /></button>
                         </div>
@@ -307,21 +307,21 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
                                 <div className="flex gap-2">
                                     <button
                                         onClick={() => setNewRole('user')}
-                                        className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${newRole === 'user' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                                        className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${newRole === 'user' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
                                     >
                                         User
                                     </button>
                                     <button
                                         onClick={() => setNewRole('admin')}
-                                        className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${newRole === 'admin' ? 'bg-indigo-600 text-white' : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                                        className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${newRole === 'admin' ? 'bg-indigo-600 text-white' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
                                     >
                                         Admin
                                     </button>
                                 </div>
                             </div>
                         </div>
-                        <div className="p-5 bg-slate-900/[0.03] dark:bg-white/[0.03] flex justify-end gap-3">
-                            <button onClick={() => setEditingUser(null)} className="px-4 py-2 bg-slate-900/[0.05] dark:bg-white/[0.05] text-[#0B1424] dark:text-[#F5F7FA] rounded-xl font-semibold text-xs hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.1] transition-colors">Cancel</button>
+                        <div className="p-5 flex justify-end gap-3">
+                            <button onClick={() => setEditingUser(null)} className="px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] rounded-xl font-semibold text-xs transition-colors">Cancel</button>
                             <button onClick={handleRoleSave} disabled={isSavingRole} className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] rounded-xl font-semibold text-xs hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors flex items-center gap-2">
                                 {isSavingRole ? <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div> : <CheckIcon className="w-3.5 h-3.5" />}
                                 Save Changes
@@ -354,37 +354,37 @@ const LibraryForm: React.FC<{ item: LibraryItem | Omit<LibraryItem, 'id'>, onSav
 
     return (
         <div className="fixed inset-0 bg-[#080B12]/70 backdrop-blur-md flex items-center justify-center z-50 animate-fade-in" onClick={onClose}>
-            <div className="bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-xl rounded-2xl shadow-2xl w-full max-w-lg m-4 overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-2xl w-full max-w-lg m-4 overflow-hidden" onClick={e => e.stopPropagation()}>
                 <form onSubmit={handleSubmit}>
-                    <div className="p-5 bg-slate-900/[0.03] dark:bg-white/[0.03] flex justify-between items-center">
+                    <div className="p-5 flex justify-between items-center">
                         <h3 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">{isEditing ? 'Edit Library Item' : 'Add New Library Item'}</h3>
                         <button type="button" onClick={onClose}><CloseIcon className="w-5 h-5 text-[#475569] dark:text-[#A7B0C0]" /></button>
                     </div>
                     <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar">
                         <div>
                             <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Type</label>
-                            <select name="type" value={formData.type} onChange={handleChange} className="w-full mt-1 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
+                            <select name="type" value={formData.type} onChange={handleChange} className="w-full mt-1 p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
                                 {ITEM_TYPES.map(t => <option key={t} value={t} className="bg-white dark:bg-[#0B1424] text-[#0B1424] dark:text-[#F5F7FA]">{t}</option>)}
                             </select>
                         </div>
                         <div>
                             <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Text</label>
-                            <textarea name="text" value={formData.text} onChange={handleChange} rows={2} className="w-full mt-1 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none" />
+                            <textarea name="text" value={formData.text} onChange={handleChange} rows={2} className="w-full mt-1 p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none" />
                         </div>
                         <div>
                             <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Meaning</label>
-                            <textarea name="meaning" value={formData.meaning} onChange={handleChange} rows={3} className="w-full mt-1 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none" />
+                            <textarea name="meaning" value={formData.meaning} onChange={handleChange} rows={3} className="w-full mt-1 p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none" />
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Source Lang</label>
-                                <select name="source" value={formData.source} onChange={handleChange} className="w-full mt-1 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
+                                <select name="source" value={formData.source} onChange={handleChange} className="w-full mt-1 p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
                                     {LANGUAGES.map(l => <option key={l.code} value={l.code} className="bg-white dark:bg-[#0B1424] text-[#0B1424] dark:text-[#F5F7FA]">{l.name}</option>)}
                                 </select>
                             </div>
                             <div>
                                 <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider block">Target Lang</label>
-                                <select name="target" value={formData.target} onChange={handleChange} className="w-full mt-1 p-2.5 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
+                                <select name="target" value={formData.target} onChange={handleChange} className="w-full mt-1 p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none">
                                     {LANGUAGES.map(l => <option key={l.code} value={l.code} className="bg-white dark:bg-[#0B1424] text-[#0B1424] dark:text-[#F5F7FA]">{l.name}</option>)}
                                 </select>
                             </div>
@@ -393,8 +393,8 @@ const LibraryForm: React.FC<{ item: LibraryItem | Omit<LibraryItem, 'id'>, onSav
                             <ToneSelector label="Tone" tones={TONES} value={formData.tone} onChange={(v) => setFormData(p => ({ ...p, tone: v }))} />
                         </div>
                     </div>
-                    <div className="p-5 bg-slate-900/[0.03] dark:bg-white/[0.03] flex justify-end gap-3">
-                        <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-900/[0.05] dark:bg-white/[0.05] text-[#0B1424] dark:text-[#F5F7FA] rounded-xl text-xs font-semibold">Cancel</button>
+                    <div className="p-5 flex justify-end gap-3">
+                        <button type="button" onClick={onClose} className="px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] rounded-xl text-xs font-semibold">Cancel</button>
                         <button type="submit" className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] rounded-xl text-xs font-semibold">Save Item</button>
                     </div>
                 </form>
@@ -423,7 +423,7 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ currentLibrary, users, onAddI
         return (
             <button
                 onClick={() => setView(targetView)}
-                className={`flex items-center gap-3 w-full p-3 rounded-xl text-sm font-semibold transition-colors ${isActive ? 'bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0] hover:bg-slate-900/[0.04] dark:hover:bg-white/[0.04] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                className={`flex items-center gap-3 w-full p-3 rounded-xl text-sm font-semibold transition-colors ${isActive ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
             >
                 {icon}
                 {label}
@@ -433,7 +433,7 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ currentLibrary, users, onAddI
 
     return (
         <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] font-sans flex">
-            <aside className="w-64 bg-[#EEF2F9]/90 dark:bg-[#0B1424]/70 p-5 flex-col hidden md:flex">
+            <aside className="w-64 p-5 flex-col hidden md:flex">
                 <div className="mb-8">
                     <OlhoLogo showWordmark />
                     <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] mt-2">Admin Portal</p>
@@ -453,14 +453,14 @@ const AdminPortal: React.FC<AdminPortalProps> = ({ currentLibrary, users, onAddI
             </aside>
 
             <div className="flex-1 flex flex-col h-screen">
-                <header className="flex md:hidden items-center justify-between p-4 bg-[#EEF2F9]/90 dark:bg-[#0B1424]/70">
+                <header className="flex md:hidden items-center justify-between p-4">
                     <h1 className="font-brand text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Admin Portal</h1>
                     <button onClick={onLogout} className="text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"><LogoutIcon /></button>
                 </header>
                 <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
                     {renderView()}
                 </main>
-                <nav className="flex md:hidden justify-around p-2 bg-[#EEF2F9]/90 dark:bg-[#0B1424]/70">
+                <nav className="flex md:hidden justify-around p-2">
                     <button onClick={() => setView('dashboard')} className={`p-2 rounded-xl ${view === 'dashboard' ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0]'}`}><DashboardIcon className="w-6 h-6" /></button>
                     <button onClick={() => setView('library')} className={`p-2 rounded-xl ${view === 'library' ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0]'}`}><LibraryIcon className="w-6 h-6" /></button>
                     <button onClick={() => setView('users')} className={`p-2 rounded-xl ${view === 'users' ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0]'}`}><UsersIcon className="w-6 h-6" /></button>

@@ -79,7 +79,7 @@ const CAPABILITIES: Capability[] = [
     shortDesc: 'Connect workflows, systems and intelligent agents.',
     deepDesc:
       'Integrates cultural intelligence directly into enterprise workflows—linking document pipelines, media localization, meetings, and operational tooling.',
-    outcomes: ['Multi-format document & script workflows', 'Conversational & voice AI agents', 'Unified enterprise workspace'],
+    outcomes: ['Multi-format document & brief workflows', 'Conversational & voice AI agents', 'Unified enterprise workspace'],
     icon: Workflow,
     angleDeg: 210,
   },

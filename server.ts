@@ -6,6 +6,66 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI, Type, Modality, type LiveServerMessage } from '@google/genai';
+import {
+  FREE_MONTHLY_TOKENS,
+  TOKENS_PER_PACK,
+  PACK_PRICE_USD_CENTS,
+  getOrCreatePersistentSecret,
+  loadPersistedBots,
+  persistTrackedBot,
+  loadPersistedWebhookLogs,
+  persistWebhookLog,
+  isWebhookIdProcessed,
+  markWebhookIdProcessed,
+  getOrCreateWallet,
+  consumeTokens,
+  creditPurchasedTokens,
+  getTokenTransactions,
+  getOrCreateUserPreferences,
+  saveUserPreferences,
+  listGlossaryTerms,
+  addGlossaryTerm,
+  deleteGlossaryTerm,
+  listLibraryBookmarks,
+  toggleLibraryBookmark,
+  listCustomLibraryItems,
+  createCustomLibraryItem,
+  deleteCustomLibraryItem,
+  listApiKeys,
+  createApiKey,
+  verifyApiKey,
+  revokeApiKey,
+  listIntegrationWebhooks,
+  createIntegrationWebhook,
+  toggleIntegrationWebhook,
+  deleteIntegrationWebhook,
+  getRawWebhookForTest,
+  updateWebhookDeliveryStatus,
+  listIntegrationConnectors,
+  upsertIntegrationConnector,
+  getRawConnectorWebhookUrl,
+  recordConnectorTestStatus,
+  appendIntegrationDeliveryLog,
+  listIntegrationDeliveryLogs,
+  recordContractEvent,
+  listContractEvents,
+  listUserContracts,
+  getContractByIdForUser,
+  createContractRecord,
+  updateContractRecord,
+  deleteContractRecord,
+  regenerateContractShareLink,
+  sendContractToCounterparty,
+  receiveContractByTokenIntoInbox,
+  getPublicContractByToken,
+  trackPublicContractInteraction,
+  signPublicContract,
+  declinePublicContract,
+  getContractsAnalytics,
+  type WalletSnapshot,
+  type DbContractRecord,
+} from './serverDb.ts';
+import { AFRICAN_JURISDICTIONS } from './constants/africanJurisdictions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,11 +99,6 @@ const CLIENT_HEADERS = { 'User-Agent': 'aistudio-build' };
 
 // Module-scope Gemini SDK clients (server-side only)
 const ai = new GoogleGenAI({
-  httpOptions: { headers: CLIENT_HEADERS },
-});
-
-const decisionsAi = new GoogleGenAI({
-  apiVersion: 'v1beta',
   httpOptions: { headers: CLIENT_HEADERS },
 });
 
@@ -170,8 +225,293 @@ const bookTranslationSchema = {
 };
 
 const MEETING_BAAS_API_URL = 'https://api.meetingbaas.com';
-const MEETING_BAAS_CALLBACK_SECRET =
-  process.env.MEETING_BAAS_CALLBACK_SECRET || crypto.randomBytes(24).toString('hex');
+const MEETING_BAAS_CALLBACK_SECRET = getOrCreatePersistentSecret(
+  'MEETING_BAAS_CALLBACK_SECRET',
+  process.env.MEETING_BAAS_CALLBACK_SECRET
+);
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://avmbwggilwebofyroqol.supabase.co').replace(/\/+$/, '');
+const SUPABASE_ANON_KEY =
+  process.env.SUPABASE_ANON_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2bWJ3Z2dpbHdlYm9meXJvcW9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYzNzkwNDIsImV4cCI6MjA4MTk1NTA0Mn0.DR5himNJgYL6T03Vf0tC5rL1EL50XX8Jx8VIY04mIbU';
+
+interface ResolvedUser {
+  userId: string;
+  email: string | null;
+  jwt: string | null;
+  isDemo: boolean;
+}
+
+const authCache = new Map<string, { userId: string; email: string | null; expiresAt: number }>();
+
+async function verifySupabaseJwt(token: string): Promise<{ userId: string; email: string | null } | null> {
+  const hash = crypto.createHash('sha256').update(token).digest('hex');
+  const cached = authCache.get(hash);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { userId: cached.userId, email: cached.email };
+  }
+
+  try {
+    const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: SUPABASE_ANON_KEY,
+      },
+    });
+    if (!resp.ok) {
+      authCache.delete(hash);
+      return null;
+    }
+    const userJson: any = await resp.json();
+    if (!userJson?.id) return null;
+
+    if (authCache.size > 500) {
+      const oldest = authCache.keys().next().value;
+      if (oldest) authCache.delete(oldest);
+    }
+    authCache.set(hash, {
+      userId: String(userJson.id),
+      email: userJson.email ? String(userJson.email) : null,
+      expiresAt: Date.now() + 45_000,
+    });
+    return { userId: String(userJson.id), email: userJson.email ? String(userJson.email) : null };
+  } catch (err) {
+    console.warn('[Supabase auth verify warning]:', err);
+    return null;
+  }
+}
+
+async function resolveRequestUser(req: express.Request): Promise<{ ok: true; user: ResolvedUser } | { ok: false; status: number; error: string }> {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) {
+      const verified = await verifySupabaseJwt(token);
+      if (!verified) {
+        return { ok: false, status: 401, error: 'Your session has expired. Please sign in again.' };
+      }
+      return {
+        ok: true,
+        user: { userId: verified.userId, email: verified.email, jwt: token, isDemo: false },
+      };
+    }
+  }
+
+  const apiKeyHeader = String(req.headers['x-olho-api-key'] || '').trim();
+  if (apiKeyHeader) {
+    const matchedKey = verifyApiKey(apiKeyHeader);
+    if (!matchedKey) {
+      return { ok: false, status: 401, error: 'Invalid or revoked Olho API key.' };
+    }
+    return {
+      ok: true,
+      user: { userId: matchedKey.userId, email: matchedKey.email, jwt: null, isDemo: false },
+    };
+  }
+
+  if (req.headers['x-olho-demo'] === '1') {
+    return {
+      ok: true,
+      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
+    };
+  }
+
+  return { ok: false, status: 401, error: 'Please sign in or use Demo Explorer to continue.' };
+}
+
+function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(String(rawUrl || '').trim());
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+    if (!host) return null;
+    if (
+      host === 'localhost' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return null;
+    }
+    // Block private IPv4 / loopback / link-local CIDR blocks
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const a = Number(ipv4[1]);
+      const b = Number(ipv4[2]);
+      if (
+        a === 127 ||
+        a === 10 ||
+        a === 0 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168)
+      ) {
+        return null;
+      }
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveWsUser(url: URL): Promise<{ ok: true; user: ResolvedUser } | { ok: false; error: string }> {
+  const token = (url.searchParams.get('authToken') || '').trim();
+  if (token) {
+    const verified = await verifySupabaseJwt(token);
+    if (!verified) {
+      return { ok: false, error: 'Invalid or expired session token.' };
+    }
+    return {
+      ok: true,
+      user: { userId: verified.userId, email: verified.email, jwt: token, isDemo: false },
+    };
+  }
+  if (url.searchParams.get('demo') === '1') {
+    return {
+      ok: true,
+      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
+    };
+  }
+  return { ok: false, error: 'Authentication required for live AI sessions.' };
+}
+
+async function syncProfileToSupabase(jwt: string | null, userId: string, wallet: WalletSnapshot): Promise<void> {
+  if (!jwt || userId === 'demo-explorer') return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${jwt}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        plan: wallet.plan,
+        token_balance: wallet.availableTokens,
+        purchased_tokens: wallet.purchasedTokens,
+      }),
+    });
+  } catch (err) {
+    console.warn('[Supabase profile sync warning]:', err);
+  }
+}
+
+function calculateTokenCost(endpoint: string, body: any): number {
+  const b = body || {};
+  switch (endpoint) {
+    case 'translate': {
+      const len = String(b.text || '').length;
+      const attCount = Array.isArray(b.attachments) ? b.attachments.length : 0;
+      return Math.max(3, 3 + Math.floor(len / 800) + attCount * 2);
+    }
+    case 'batch-translate': {
+      const texts: any[] = Array.isArray(b.texts) ? b.texts : [];
+      const totalChars = texts.reduce((acc, t) => acc + String(t || '').length, 0);
+      return Math.max(3, texts.length * 3 + Math.floor(totalChars / 1000));
+    }
+    case 'studio-strategy': {
+      const len = String(b.text || '').length;
+      const marketCount = Array.isArray(b.targetMarkets) ? Math.min(6, Math.max(1, b.targetMarkets.length)) : 1;
+      return Math.max(3, marketCount * 3 + Math.floor(len / 800));
+    }
+    case 'localize-email': {
+      const len = String(b.subject || '').length + String(b.body || '').length;
+      return Math.max(3, 3 + Math.floor(len / 800));
+    }
+    case 'tts': {
+      const len = String(b.text || '').length;
+      return Math.max(3, 3 + Math.floor(len / 600));
+    }
+    case 'transcribe': {
+      const approxBytes = Math.floor((String(b.data || '').length * 3) / 4);
+      return Math.max(3, 3 + Math.floor(approxBytes / (250 * 1024)));
+    }
+    case 'translate-script': {
+      const len = String(b.scriptText || '').length;
+      return Math.max(3, 3 + Math.floor(len / 1200));
+    }
+    case 'translate-book-chunk': {
+      const len = String(b.chunkText || '').length;
+      return Math.max(3, 3 + Math.floor(len / 1000));
+    }
+    case 'script-analysis': {
+      const len = String(b.scriptText || '').length + String(b.translatedText || '').length;
+      return Math.max(3, 3 + Math.floor(len / 2000));
+    }
+    case 'docs-analyze': {
+      const approxBytes = Math.floor((String(b.base64Data || '').length * 3) / 4);
+      return Math.max(3, 3 + Math.floor(approxBytes / (150 * 1024)));
+    }
+    case 'contracts-generate': {
+      const clauseTarget = Math.min(20, Math.max(4, Number(b.clauseCount || 8)));
+      const scopeLen = String(b.scopeNotes || '').length;
+      return Math.max(3, 3 + Math.floor(clauseTarget / 4) + Math.floor(scopeLen / 1000));
+    }
+    case 'contracts-localize': {
+      const len = String(b.sourceText || '').length;
+      return Math.max(3, 3 + Math.floor(len / 1000));
+    }
+    case 'research-query': {
+      const urlsLen = Array.isArray(b.urls) ? b.urls.length : 0;
+      const base = b.depth === 'comprehensive' ? 5 : 3;
+      return Math.max(3, base + urlsLen);
+    }
+    default:
+      return 3;
+  }
+}
+
+async function preflightTokenCheck(
+  req: express.Request,
+  res: express.Response,
+  endpoint: string
+): Promise<{ user: ResolvedUser; cost: number } | null> {
+  const resolved = await resolveRequestUser(req);
+  if (resolved.ok === false) {
+    res.status(resolved.status).json({ error: resolved.error });
+    return null;
+  }
+  const cost = calculateTokenCost(endpoint, req.body);
+  const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
+  if (wallet.availableTokens < cost) {
+    res.status(402).json({
+      error: `Insufficient tokens: this request requires ${cost} tokens, and you have ${wallet.availableTokens} remaining. Purchase more tokens ($0.89 per 100 tokens) to continue.`,
+      code: 'INSUFFICIENT_TOKENS',
+      tokensRequired: cost,
+      wallet,
+    });
+    return null;
+  }
+  return { user: resolved.user, cost };
+}
+
+function finalizeTokenCharge(
+  user: ResolvedUser,
+  cost: number,
+  description: string,
+  res: express.Response
+): boolean {
+  const charge = consumeTokens(user.userId, user.email, cost, description);
+  if (charge.ok === false) {
+    res.status(402).json({
+      error: `Insufficient tokens: requires ${charge.tokensRequired} tokens, and you have ${charge.wallet.availableTokens} remaining.`,
+      code: 'INSUFFICIENT_TOKENS',
+      tokensRequired: charge.tokensRequired,
+      wallet: charge.wallet,
+    });
+    return false;
+  }
+  res.setHeader('X-Olho-Tokens-Charged', String(charge.tokensCharged));
+  res.setHeader('X-Olho-Tokens-Remaining', String(charge.wallet.availableTokens));
+  if (user.jwt && !user.isDemo) {
+    void syncProfileToSupabase(user.jwt, user.userId, charge.wallet);
+  }
+  return true;
+}
 
 interface MeetingUtterance {
   speaker: string;
@@ -221,6 +561,8 @@ interface TrackedMeetingBot {
     chat_messages?: string;
   };
   duration_seconds?: number;
+  transcription_language?: string;
+  languages?: string[];
   error_message?: string;
   created_at: string;
   updated_at: string;
@@ -236,11 +578,12 @@ interface WebhookEventLog {
   source: 'webhook' | 'callback' | 'stream';
 }
 
-const trackedBots = new Map<string, TrackedMeetingBot>();
+const trackedBots = new Map<string, TrackedMeetingBot>(
+  loadPersistedBots<TrackedMeetingBot>().map((b) => [b.bot_id, b])
+);
 const streamTokenToBotId = new Map<string, string>();
 const validStreamTokens = new Set<string>();
-const processedWebhookIds = new Set<string>();
-const webhookLogs: WebhookEventLog[] = [];
+const webhookLogs: WebhookEventLog[] = loadPersistedWebhookLogs<WebhookEventLog>(80);
 const meetingSseClients = new Set<express.Response>();
 
 function getMeetingBaasKey(): string {
@@ -325,6 +668,7 @@ function appendWebhookLog(entry: Omit<WebhookEventLog, 'id' | 'received_at'>) {
   };
   webhookLogs.unshift(record);
   if (webhookLogs.length > 80) webhookLogs.length = 80;
+  persistWebhookLog(record.id, record.received_at, record);
   broadcastMeetingEvent('meeting-log', record);
 }
 
@@ -359,12 +703,318 @@ function upsertTrackedBot(botId: string, patch: Partial<TrackedMeetingBot>): Tra
   };
 
   trackedBots.set(botId, merged);
-  if (trackedBots.size > 50) {
+  if (trackedBots.size > 200) {
     const oldestKey = trackedBots.keys().next().value;
     if (oldestKey) trackedBots.delete(oldestKey);
   }
+  persistTrackedBot(botId, merged, merged.updated_at);
   broadcastMeetingEvent('bot-update', merged);
   return merged;
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  fr: 'French',
+  pt: 'Portuguese',
+  es: 'Spanish',
+  ar: 'Arabic',
+  sw: 'Swahili',
+  yo: 'Yoruba',
+  zu: 'Zulu',
+  xh: 'Xhosa',
+  am: 'Amharic',
+  ha: 'Hausa',
+  ig: 'Igbo',
+  so: 'Somali',
+  af: 'Afrikaans',
+  ln: 'Lingala',
+  sn: 'Shona',
+  ny: 'Chichewa',
+  rw: 'Kinyarwanda',
+  tw: 'Twi',
+  wo: 'Wolof',
+  lg: 'Luganda',
+  om: 'Oromo',
+  pcm: 'Nigerian Pidgin',
+};
+
+function normalizeLangCode(raw?: string): string {
+  const cleaned = String(raw || '').trim().toLowerCase();
+  if (!cleaned) return 'en';
+  const base = cleaned.split(/[-_]/)[0];
+  return base || 'en';
+}
+
+function getLangDisplayName(code: string): string {
+  const norm = normalizeLangCode(code);
+  return LANGUAGE_NAMES[norm] || norm.toUpperCase();
+}
+
+function parseTranscriptTextToUtterances(text: string, defaultLang: string): MeetingUtterance[] {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const parsed: MeetingUtterance[] = [];
+  for (const line of lines) {
+    const match = line.match(/^(?:\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*)?([^:]{1,48}):\s+(.+)$/);
+    if (match) {
+      let startSec: number | undefined;
+      if (match[1] !== undefined && match[2] !== undefined) {
+        if (match[3] !== undefined) {
+          startSec = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+        } else {
+          startSec = Number(match[1]) * 60 + Number(match[2]);
+        }
+      }
+      parsed.push({
+        speaker: match[4].trim() || 'Speaker',
+        text: match[5].trim(),
+        start: startSec,
+        language: defaultLang,
+      });
+    } else {
+      parsed.push({
+        speaker: 'Primary Speaker',
+        text: line,
+        language: defaultLang,
+      });
+    }
+  }
+  return parsed;
+}
+
+function computeBotAnalytics(bots: TrackedMeetingBot[], note?: string | null) {
+  const languageMap = new Map<
+    string,
+    {
+      languageCode: string;
+      languageName: string;
+      meetingIds: Set<string>;
+      processedSeconds: number;
+      utterancesCount: number;
+      speakers: Set<string>;
+    }
+  >();
+
+  const speakerLangMap = new Map<
+    string,
+    {
+      speaker: string;
+      languageCode: string;
+      languageName: string;
+      talkSeconds: number;
+      utterancesCount: number;
+      wordCount: number;
+    }
+  >();
+
+  const sessions: any[] = [];
+  const globalSpeakers = new Set<string>();
+  let totalSeconds = 0;
+
+  for (const bot of bots) {
+    const fallbackLang = normalizeLangCode(bot.languages?.[0] || bot.transcription_language || 'en');
+    const utterances =
+      bot.live_utterances && bot.live_utterances.length > 0
+        ? bot.live_utterances
+        : bot.transcript_text
+        ? parseTranscriptTextToUtterances(bot.transcript_text, fallbackLang)
+        : [];
+
+    const hasDuration = typeof bot.duration_seconds === 'number' && bot.duration_seconds > 0;
+    if (utterances.length === 0 && !hasDuration) continue;
+
+    const perUtterance = utterances.map((u, idx) => {
+      const words = String(u.text || '').trim().split(/\s+/).filter(Boolean).length;
+      let sec = 0;
+      let hasExplicitTiming = false;
+
+      if (typeof u.end === 'number' && typeof u.start === 'number' && u.end > u.start) {
+        sec = u.end - u.start;
+        hasExplicitTiming = true;
+      } else if (
+        typeof u.start === 'number' &&
+        idx + 1 < utterances.length &&
+        typeof utterances[idx + 1].start === 'number' &&
+        (utterances[idx + 1].start as number) > u.start
+      ) {
+        sec = Math.min(180, (utterances[idx + 1].start as number) - u.start);
+        hasExplicitTiming = true;
+      } else {
+        sec = Math.max(1.5, words / 2.4);
+      }
+
+      const langCode = normalizeLangCode(u.language || fallbackLang);
+      const speaker = String(u.speaker || 'Speaker').trim() || 'Speaker';
+      return { speaker, langCode, sec, words, hasExplicitTiming };
+    });
+
+    // If bot has an authoritative duration_seconds and utterances lacked explicit end timings,
+    // scale estimated utterance durations proportionally to match recorded duration.
+    const rawSum = perUtterance.reduce((acc, item) => acc + item.sec, 0);
+    const anyExplicit = perUtterance.some((item) => item.hasExplicitTiming);
+    const scaleFactor =
+      hasDuration && rawSum > 0 && !anyExplicit ? (bot.duration_seconds as number) / rawSum : 1;
+
+    const sessionSpeakerMap = new Map<
+      string,
+      {
+        speaker: string;
+        languageCode: string;
+        languageName: string;
+        talkSeconds: number;
+        utterancesCount: number;
+        wordCount: number;
+      }
+    >();
+    const sessionLangTotals = new Map<string, number>();
+    const sessionSpeakers = new Set<string>();
+    const sessionLanguages = new Set<string>();
+
+    if (perUtterance.length === 0 && hasDuration) {
+      const sec = bot.duration_seconds as number;
+      sessionLanguages.add(fallbackLang);
+      sessionLangTotals.set(fallbackLang, sec);
+      const langEntry = languageMap.get(fallbackLang) || {
+        languageCode: fallbackLang,
+        languageName: getLangDisplayName(fallbackLang),
+        meetingIds: new Set<string>(),
+        processedSeconds: 0,
+        utterancesCount: 0,
+        speakers: new Set<string>(),
+      };
+      langEntry.meetingIds.add(bot.bot_id);
+      langEntry.processedSeconds += sec;
+      languageMap.set(fallbackLang, langEntry);
+      totalSeconds += sec;
+    } else {
+      for (const item of perUtterance) {
+        const sec = item.sec * scaleFactor;
+        const langName = getLangDisplayName(item.langCode);
+
+        sessionSpeakers.add(item.speaker);
+        globalSpeakers.add(item.speaker);
+        sessionLanguages.add(item.langCode);
+        sessionLangTotals.set(item.langCode, (sessionLangTotals.get(item.langCode) || 0) + sec);
+
+        const langEntry = languageMap.get(item.langCode) || {
+          languageCode: item.langCode,
+          languageName: langName,
+          meetingIds: new Set<string>(),
+          processedSeconds: 0,
+          utterancesCount: 0,
+          speakers: new Set<string>(),
+        };
+        langEntry.meetingIds.add(bot.bot_id);
+        langEntry.processedSeconds += sec;
+        langEntry.utterancesCount += 1;
+        langEntry.speakers.add(item.speaker);
+        languageMap.set(item.langCode, langEntry);
+
+        const spKey = `${item.speaker}::${item.langCode}`;
+        const globalSp = speakerLangMap.get(spKey) || {
+          speaker: item.speaker,
+          languageCode: item.langCode,
+          languageName: langName,
+          talkSeconds: 0,
+          utterancesCount: 0,
+          wordCount: 0,
+        };
+        globalSp.talkSeconds += sec;
+        globalSp.utterancesCount += 1;
+        globalSp.wordCount += item.words;
+        speakerLangMap.set(spKey, globalSp);
+
+        const sessSp = sessionSpeakerMap.get(spKey) || {
+          speaker: item.speaker,
+          languageCode: item.langCode,
+          languageName: langName,
+          talkSeconds: 0,
+          utterancesCount: 0,
+          wordCount: 0,
+        };
+        sessSp.talkSeconds += sec;
+        sessSp.utterancesCount += 1;
+        sessSp.wordCount += item.words;
+        sessionSpeakerMap.set(spKey, sessSp);
+      }
+      totalSeconds += perUtterance.reduce((acc, item) => acc + item.sec * scaleFactor, 0);
+    }
+
+    const sessionProcessedSeconds = Array.from(sessionLangTotals.values()).reduce((a, b) => a + b, 0);
+    let primaryLanguageCode = fallbackLang;
+    let maxLangSec = -1;
+    for (const [lc, sec] of sessionLangTotals.entries()) {
+      if (sec > maxLangSec) {
+        maxLangSec = sec;
+        primaryLanguageCode = lc;
+      }
+    }
+
+    sessions.push({
+      id: bot.bot_id,
+      title: bot.bot_name || 'Meeting Agent Session',
+      source: 'agent',
+      platform: (bot.platform || 'unknown').toUpperCase(),
+      status: bot.status || 'unknown',
+      primaryLanguageCode,
+      primaryLanguageName: getLangDisplayName(primaryLanguageCode),
+      languages: Array.from(sessionLanguages),
+      processedSeconds: Math.round(sessionProcessedSeconds),
+      processedMinutes: Number((sessionProcessedSeconds / 60).toFixed(2)),
+      speakersCount: sessionSpeakers.size,
+      utterancesCount: perUtterance.length,
+      createdAt: bot.created_at || bot.updated_at,
+      meetingUrl: bot.meeting_url || undefined,
+      transcriptText: bot.transcript_text || undefined,
+      speakerBreakdown: Array.from(sessionSpeakerMap.values())
+        .map((s) => ({ ...s, talkSeconds: Math.round(s.talkSeconds) }))
+        .sort((a, b) => b.talkSeconds - a.talkSeconds),
+    });
+  }
+
+  const byLanguage = Array.from(languageMap.values())
+    .map((item) => ({
+      languageCode: item.languageCode,
+      languageName: item.languageName,
+      meetingsCount: item.meetingIds.size,
+      processedSeconds: Math.round(item.processedSeconds),
+      processedMinutes: Number((item.processedSeconds / 60).toFixed(2)),
+      sharePercent: totalSeconds > 0 ? Number(((item.processedSeconds / totalSeconds) * 100).toFixed(1)) : 0,
+      utterancesCount: item.utterancesCount,
+      speakersCount: item.speakers.size,
+    }))
+    .sort((a, b) => b.processedSeconds - a.processedSeconds);
+
+  const bySpeakerAcrossLanguages = Array.from(speakerLangMap.values())
+    .map((item) => ({
+      speaker: item.speaker,
+      languageCode: item.languageCode,
+      languageName: item.languageName,
+      talkSeconds: Math.round(item.talkSeconds),
+      talkMinutes: Number((item.talkSeconds / 60).toFixed(2)),
+      utterancesCount: item.utterancesCount,
+      wordCount: item.wordCount,
+      sharePercent: totalSeconds > 0 ? Number(((item.talkSeconds / totalSeconds) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => b.talkSeconds - a.talkSeconds);
+
+  sessions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return {
+    totalMinutes: Number((totalSeconds / 60).toFixed(2)),
+    totalSeconds: Math.round(totalSeconds),
+    totalMeetings: sessions.length,
+    totalLanguages: byLanguage.length,
+    totalSpeakers: globalSpeakers.size,
+    byLanguage,
+    bySpeakerAcrossLanguages,
+    sessions,
+    note: note || null,
+  };
 }
 
 function formatUtterancesToTranscript(utterances: MeetingUtterance[]): string {
@@ -524,6 +1174,865 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // --- BILLING, TOKEN WALLET & REAL-TIME PAYMENTS (STRIPE + PAYPAL) ---
+  function getBillingEnvConfig() {
+    const stripeSecretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    const paypalClientId = (process.env.PAYPAL_CLIENT_ID || '').trim();
+    const paypalClientSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim();
+    const paypalEnv: 'live' | 'sandbox' =
+      (process.env.PAYPAL_ENV || 'live').trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'live';
+    const eftBank = (process.env.EFT_BANK_NAME || '').trim();
+    const eftAccountName = (process.env.EFT_ACCOUNT_NAME || '').trim();
+    const eftAccountNumber = (process.env.EFT_ACCOUNT_NUMBER || '').trim();
+    const eftBranchCode = (process.env.EFT_BRANCH_CODE || '').trim();
+    const eftConfigured = Boolean(eftBank && eftAccountName && eftAccountNumber && eftBranchCode);
+
+    return {
+      stripeSecretKey,
+      paypalClientId,
+      paypalClientSecret,
+      paypalEnv,
+      paypalApiBase: paypalEnv === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com',
+      eftConfigured,
+      eftDetails: eftConfigured
+        ? {
+            bankName: eftBank,
+            accountName: eftAccountName,
+            accountNumber: eftAccountNumber,
+            branchCode: eftBranchCode,
+          }
+        : null,
+    };
+  }
+
+  async function fetchPayPalAccessToken(apiBase: string, clientId: string, clientSecret: string): Promise<string> {
+    const creds = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    const resp = await fetch(`${apiBase}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${creds}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    });
+    const data: any = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.access_token) {
+      throw Object.assign(new Error(data?.error_description || 'PayPal authentication failed.'), {
+        status: resp.status || 502,
+      });
+    }
+    return String(data.access_token);
+  }
+
+  app.get('/api/billing/config', (_req, res) => {
+    const cfg = getBillingEnvConfig();
+    res.json({
+      stripeConfigured: Boolean(cfg.stripeSecretKey),
+      paypalConfigured: Boolean(cfg.paypalClientId && cfg.paypalClientSecret),
+      paypalClientId: cfg.paypalClientId && cfg.paypalClientSecret ? cfg.paypalClientId : null,
+      paypalEnv: cfg.paypalEnv,
+      eftConfigured: cfg.eftConfigured,
+      eftDetails: cfg.eftDetails,
+      currency: 'USD',
+      tokensPerPack: TOKENS_PER_PACK,
+      packPriceUsdCents: PACK_PRICE_USD_CENTS,
+      freeMonthlyTokens: FREE_MONTHLY_TOKENS,
+    });
+  });
+
+  app.get('/api/billing/wallet', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const limitParam = Math.min(100, Math.max(10, Number(req.query?.limit) || 50));
+      const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
+      const transactions = getTokenTransactions(wallet.userId, limitParam);
+      res.json({ wallet, transactions });
+    } catch (err) {
+      sendJsonError(res, err, 'loading token wallet');
+    }
+  });
+
+  app.post('/api/billing/stripe/create-session', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Please sign in to your account before purchasing tokens.' });
+      }
+      const cfg = getBillingEnvConfig();
+      if (!cfg.stripeSecretKey) {
+        return res.status(503).json({
+          error: 'Stripe card checkout is not yet configured on this server (missing STRIPE_SECRET_KEY).',
+        });
+      }
+
+      const packs = Math.min(500, Math.max(1, Math.floor(Number(req.body?.packs) || 1)));
+      const tokens = packs * TOKENS_PER_PACK;
+      const amountUsdCents = packs * PACK_PRICE_USD_CENTS;
+      const { httpBase } = getBaseUrls(req);
+
+      const params = new URLSearchParams();
+      params.set('mode', 'payment');
+      params.set('success_url', `${httpBase}/?payment=stripe&session_id={CHECKOUT_SESSION_ID}`);
+      params.set('cancel_url', `${httpBase}/?payment=cancelled`);
+      params.set('client_reference_id', resolved.user.userId);
+      if (resolved.user.email) {
+        params.set('customer_email', resolved.user.email);
+      }
+      params.set('line_items[0][price_data][currency]', 'usd');
+      params.set('line_items[0][price_data][unit_amount]', String(PACK_PRICE_USD_CENTS));
+      params.set('line_items[0][price_data][product_data][name]', `Olho AI ${tokens.toLocaleString()} Token Top-Up`);
+      params.set(
+        'line_items[0][price_data][product_data][description]',
+        `${packs} x ${TOKENS_PER_PACK} tokens ($0.89 per 100 tokens)`
+      );
+      params.set('line_items[0][quantity]', String(packs));
+      params.set('metadata[userId]', resolved.user.userId);
+      params.set('metadata[packs]', String(packs));
+      params.set('metadata[tokens]', String(tokens));
+
+      const stripeResp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.stripeSecretKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+      const session: any = await stripeResp.json().catch(() => ({}));
+      if (!stripeResp.ok || !session?.url || !session?.id) {
+        throw Object.assign(new Error(session?.error?.message || 'Unable to start Stripe checkout session.'), {
+          status: stripeResp.status || 502,
+        });
+      }
+
+      res.json({
+        url: session.url,
+        sessionId: session.id,
+        packs,
+        tokens,
+        amountUsdCents,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'creating stripe session');
+    }
+  });
+
+  app.post('/api/billing/stripe/verify-session', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Please sign in to verify a payment.' });
+      }
+      const cfg = getBillingEnvConfig();
+      if (!cfg.stripeSecretKey) {
+        return res.status(503).json({ error: 'Stripe billing is not configured on this server.' });
+      }
+
+      const sessionId = String(req.body?.sessionId || '').trim();
+      if (!/^cs_[a-zA-Z0-9_]+$/.test(sessionId)) {
+        return res.status(400).json({ error: 'Invalid Stripe session identifier.' });
+      }
+
+      const stripeResp = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
+        headers: { Authorization: `Bearer ${cfg.stripeSecretKey}` },
+      });
+      const session: any = await stripeResp.json().catch(() => ({}));
+      if (!stripeResp.ok) {
+        throw Object.assign(new Error(session?.error?.message || 'Unable to verify Stripe payment session.'), {
+          status: stripeResp.status || 502,
+        });
+      }
+
+      const ownerId = session?.metadata?.userId || session?.client_reference_id;
+      if (ownerId !== resolved.user.userId) {
+        return res.status(403).json({ error: 'This payment session does not belong to the signed-in account.' });
+      }
+      if (session?.payment_status !== 'paid') {
+        return res.status(402).json({ error: `Stripe payment status is "${session?.payment_status || 'unpaid'}".` });
+      }
+
+      const paidCents = Number(session.amount_total || 0);
+      const packsFromMeta = Number(session?.metadata?.packs || 0);
+      const packs =
+        packsFromMeta > 0 && paidCents >= packsFromMeta * PACK_PRICE_USD_CENTS
+          ? packsFromMeta
+          : Math.floor(paidCents / PACK_PRICE_USD_CENTS);
+
+      if (packs <= 0) {
+        return res.status(400).json({ error: 'Verified payment amount is below one token pack ($0.89).' });
+      }
+
+      const tokens = packs * TOKENS_PER_PACK;
+      const result = creditPurchasedTokens({
+        userId: resolved.user.userId,
+        email: resolved.user.email,
+        tokens,
+        amountUsdCents: paidCents,
+        provider: 'stripe',
+        externalRef: `stripe:${session.id}`,
+        description: `Stripe Checkout: +${tokens.toLocaleString()} tokens ($${(paidCents / 100).toFixed(2)})`,
+      });
+
+      await syncProfileToSupabase(resolved.user.jwt, resolved.user.userId, result.wallet);
+      res.json({
+        ok: true,
+        alreadyProcessed: result.alreadyProcessed,
+        tokensAdded: result.alreadyProcessed ? 0 : tokens,
+        wallet: result.wallet,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'verifying stripe payment');
+    }
+  });
+
+  app.post('/api/billing/paypal/create-order', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Please sign in to your account before purchasing tokens.' });
+      }
+      const cfg = getBillingEnvConfig();
+      if (!cfg.paypalClientId || !cfg.paypalClientSecret) {
+        return res.status(503).json({
+          error: 'PayPal checkout is not configured on this server (missing PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET).',
+        });
+      }
+
+      const packs = Math.min(500, Math.max(1, Math.floor(Number(req.body?.packs) || 1)));
+      const tokens = packs * TOKENS_PER_PACK;
+      const amountUsdCents = packs * PACK_PRICE_USD_CENTS;
+      const amountValue = (amountUsdCents / 100).toFixed(2);
+
+      const accessToken = await fetchPayPalAccessToken(cfg.paypalApiBase, cfg.paypalClientId, cfg.paypalClientSecret);
+      const orderResp = await fetch(`${cfg.paypalApiBase}/v2/checkout/orders`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          intent: 'CAPTURE',
+          purchase_units: [
+            {
+              custom_id: `${resolved.user.userId}:${packs}`,
+              description: `Olho AI ${tokens.toLocaleString()} Tokens ($0.89 / 100 tokens)`,
+              amount: {
+                currency_code: 'USD',
+                value: amountValue,
+              },
+            },
+          ],
+        }),
+      });
+      const order: any = await orderResp.json().catch(() => ({}));
+      if (!orderResp.ok || !order?.id) {
+        throw Object.assign(new Error(order?.message || 'Unable to create PayPal order.'), {
+          status: orderResp.status || 502,
+        });
+      }
+
+      res.json({
+        orderId: order.id,
+        packs,
+        tokens,
+        amountUsdCents,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'creating paypal order');
+    }
+  });
+
+  app.post('/api/billing/paypal/capture-order', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Please sign in to capture PayPal payment.' });
+      }
+      const cfg = getBillingEnvConfig();
+      if (!cfg.paypalClientId || !cfg.paypalClientSecret) {
+        return res.status(503).json({ error: 'PayPal billing is not configured on this server.' });
+      }
+
+      const orderId = String(req.body?.orderId || '').trim();
+      if (!/^[A-Za-z0-9_-]{6,40}$/.test(orderId)) {
+        return res.status(400).json({ error: 'Invalid PayPal order identifier.' });
+      }
+
+      const accessToken = await fetchPayPalAccessToken(cfg.paypalApiBase, cfg.paypalClientId, cfg.paypalClientSecret);
+      const captureResp = await fetch(`${cfg.paypalApiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const captureData: any = await captureResp.json().catch(() => ({}));
+      if (!captureResp.ok) {
+        throw Object.assign(new Error(captureData?.message || 'Unable to capture PayPal payment.'), {
+          status: captureResp.status || 502,
+        });
+      }
+
+      if (captureData?.status !== 'COMPLETED') {
+        return res.status(402).json({ error: `PayPal order status is "${captureData?.status || 'INCOMPLETE'}".` });
+      }
+
+      const unit = captureData?.purchase_units?.[0];
+      const cap = unit?.payments?.captures?.[0];
+      if (!cap || cap.status !== 'COMPLETED') {
+        return res.status(402).json({ error: 'PayPal capture was not completed.' });
+      }
+
+      const [ownerId, packsStr] = String(unit?.custom_id || cap?.custom_id || ':').split(':');
+      if (ownerId && ownerId !== resolved.user.userId) {
+        return res.status(403).json({ error: 'This PayPal order does not belong to the signed-in account.' });
+      }
+
+      const paidCents = Math.round(Number(cap?.amount?.value || 0) * 100);
+      const parsedPacks = Number(packsStr || 0);
+      const packs =
+        parsedPacks > 0 && paidCents >= parsedPacks * PACK_PRICE_USD_CENTS
+          ? parsedPacks
+          : Math.floor(paidCents / PACK_PRICE_USD_CENTS);
+
+      if (packs <= 0) {
+        return res.status(400).json({ error: 'Captured PayPal amount is below one token pack ($0.89).' });
+      }
+
+      const tokens = packs * TOKENS_PER_PACK;
+      const result = creditPurchasedTokens({
+        userId: resolved.user.userId,
+        email: resolved.user.email,
+        tokens,
+        amountUsdCents: paidCents,
+        provider: 'paypal',
+        externalRef: `paypal:${orderId}`,
+        description: `PayPal Checkout: +${tokens.toLocaleString()} tokens ($${(paidCents / 100).toFixed(2)})`,
+      });
+
+      await syncProfileToSupabase(resolved.user.jwt, resolved.user.userId, result.wallet);
+      res.json({
+        ok: true,
+        alreadyProcessed: result.alreadyProcessed,
+        tokensAdded: result.alreadyProcessed ? 0 : tokens,
+        wallet: result.wallet,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'capturing paypal payment');
+    }
+  });
+
+  // --- PROFILE PREFERENCES, GLOSSARY & DATA EXPORT ---
+  app.get('/api/profile/preferences', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const preferences = getOrCreateUserPreferences(resolved.user.userId);
+      const glossary = listGlossaryTerms(resolved.user.userId);
+      res.json({ preferences, glossary });
+    } catch (err) {
+      sendJsonError(res, err, 'loading profile preferences');
+    }
+  });
+
+  app.put('/api/profile/preferences', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const preferences = saveUserPreferences(resolved.user.userId, req.body || {});
+      res.json({ preferences });
+    } catch (err) {
+      sendJsonError(res, err, 'saving profile preferences');
+    }
+  });
+
+  app.get('/api/profile/glossary', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      res.json({ glossary: listGlossaryTerms(resolved.user.userId) });
+    } catch (err) {
+      sendJsonError(res, err, 'loading glossary');
+    }
+  });
+
+  app.post('/api/profile/glossary', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const source = String(req.body?.source || '').trim();
+      const lockVerbatim = Boolean(req.body?.lockVerbatim);
+      const target = String(req.body?.target || '').trim();
+      if (!source || (!lockVerbatim && !target)) {
+        return res.status(400).json({ error: 'Provide both source term and target translation (or lock verbatim).' });
+      }
+      const term = addGlossaryTerm(resolved.user.userId, {
+        source,
+        target,
+        lockVerbatim,
+        notes: req.body?.notes,
+      });
+      res.status(201).json({ term });
+    } catch (err) {
+      sendJsonError(res, err, 'adding glossary term');
+    }
+  });
+
+  app.delete('/api/profile/glossary/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const deleted = deleteGlossaryTerm(resolved.user.userId, String(req.params.id));
+      res.json({ ok: deleted });
+    } catch (err) {
+      sendJsonError(res, err, 'deleting glossary term');
+    }
+  });
+
+  app.get('/api/profile/export', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
+      const transactions = getTokenTransactions(wallet.userId, 100);
+      const preferences = getOrCreateUserPreferences(resolved.user.userId);
+      const glossary = listGlossaryTerms(resolved.user.userId);
+      const customLibrary = listCustomLibraryItems(resolved.user.userId);
+      const bookmarks = listLibraryBookmarks(resolved.user.userId);
+      res.json({
+        exportedAt: new Date().toISOString(),
+        wallet,
+        preferences,
+        glossary,
+        customLibrary,
+        bookmarks,
+        transactions,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'exporting account data');
+    }
+  });
+
+  // --- ENRICHED LIBRARY WORKSPACE (BOOKMARKS & CUSTOM ENTRIES) ---
+  app.get('/api/library/workspace', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const bookmarks = listLibraryBookmarks(resolved.user.userId);
+      const customItems = listCustomLibraryItems(resolved.user.userId);
+      res.json({ bookmarks, customItems });
+    } catch (err) {
+      sendJsonError(res, err, 'loading library workspace');
+    }
+  });
+
+  app.post('/api/library/bookmarks/toggle', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const itemKey = String(req.body?.itemKey || '').trim().slice(0, 120);
+      if (!itemKey) {
+        return res.status(400).json({ error: 'Item key is required.' });
+      }
+      const result = toggleLibraryBookmark(resolved.user.userId, itemKey);
+      res.json(result);
+    } catch (err) {
+      sendJsonError(res, err, 'toggling library bookmark');
+    }
+  });
+
+  app.post('/api/library/custom', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const text = String(req.body?.text || '').trim();
+      const meaning = String(req.body?.meaning || '').trim();
+      if (!text || !meaning) {
+        return res.status(400).json({ error: 'Phrase text and meaning/context are required.' });
+      }
+      const item = createCustomLibraryItem(resolved.user.userId, {
+        type: req.body?.type || 'Phrase',
+        text,
+        source: req.body?.source || 'English',
+        target: req.body?.target || 'Swahili',
+        tone: req.body?.tone || 'Business',
+        meaning,
+        domain: req.body?.domain || 'Operations',
+      });
+      res.status(201).json({ item });
+    } catch (err) {
+      sendJsonError(res, err, 'creating custom library entry');
+    }
+  });
+
+  app.delete('/api/library/custom/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const ok = deleteCustomLibraryItem(resolved.user.userId, String(req.params.id));
+      res.json({ ok });
+    } catch (err) {
+      sendJsonError(res, err, 'deleting custom library entry');
+    }
+  });
+
+  // --- INTEGRATIONS HUB (API KEYS, WEBHOOKS, WORKSPACE CONNECTORS) ---
+  const ALLOWED_CONNECTOR_PROVIDERS = new Set(['slack', 'notion', 'hubspot', 'google_drive', 'github', 'zapier']);
+
+  app.get('/api/integrations/overview', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const { httpBase, wsBase } = getBaseUrls(req);
+      const userId = resolved.user.userId;
+      res.json({
+        isDemo: resolved.user.isDemo,
+        apiBaseUrl: httpBase,
+        apiKeys: resolved.user.isDemo ? [] : listApiKeys(userId),
+        webhooks: resolved.user.isDemo ? [] : listIntegrationWebhooks(userId),
+        connectors: listIntegrationConnectors(userId),
+        deliveryLogs: listIntegrationDeliveryLogs(userId, 25),
+        meetingBaas: {
+          configured: Boolean(getMeetingBaasKey()),
+          webhookEndpoint: `${httpBase}/api/meeting-agent/webhook`,
+          callbackEndpoint: `${httpBase}/api/meeting-agent/callback`,
+          streamWsEndpoint: `${wsBase}/ws/meetingbaas-stream`,
+          activeBotsCount: Array.from(trackedBots.values()).filter(
+            (b) => !['completed', 'failed', 'call_ended'].includes(b.status)
+          ).length,
+        },
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'loading integrations overview');
+    }
+  });
+
+  app.post('/api/integrations/api-keys', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in with your Olho account to mint live API keys.' });
+      }
+      const name = String(req.body?.name || '').trim();
+      if (!name) {
+        return res.status(400).json({ error: 'API key label is required.' });
+      }
+      const scopes = Array.isArray(req.body?.scopes)
+        ? req.body.scopes.map((s: any) => String(s))
+        : ['translate', 'strategy', 'analyze'];
+      const created = createApiKey(resolved.user.userId, resolved.user.email, name, scopes);
+      res.status(201).json(created);
+    } catch (err) {
+      sendJsonError(res, err, 'creating API key');
+    }
+  });
+
+  app.delete('/api/integrations/api-keys/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in required.' });
+      }
+      const ok = revokeApiKey(resolved.user.userId, String(req.params.id));
+      res.json({ ok });
+    } catch (err) {
+      sendJsonError(res, err, 'revoking API key');
+    }
+  });
+
+  app.post('/api/integrations/webhooks', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in with your Olho account to register outbound webhooks.' });
+      }
+      const name = String(req.body?.name || '').trim();
+      const rawUrl = String(req.body?.url || '').trim();
+      const events = Array.isArray(req.body?.events) ? req.body.events.map((e: any) => String(e)) : [];
+      if (!name) {
+        return res.status(400).json({ error: 'Webhook name is required.' });
+      }
+      const safeUrl = validateOutboundIntegrationUrl(rawUrl);
+      if (!safeUrl) {
+        return res.status(400).json({ error: 'Provide a valid public http(s) webhook URL.' });
+      }
+      if (events.length === 0) {
+        return res.status(400).json({ error: 'Select at least one subscribed event.' });
+      }
+      const created = createIntegrationWebhook(resolved.user.userId, {
+        name,
+        url: safeUrl.toString(),
+        events,
+      });
+      res.status(201).json(created);
+    } catch (err) {
+      sendJsonError(res, err, 'creating webhook');
+    }
+  });
+
+  app.patch('/api/integrations/webhooks/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in required.' });
+      }
+      const ok = toggleIntegrationWebhook(resolved.user.userId, String(req.params.id), Boolean(req.body?.enabled));
+      res.json({ ok });
+    } catch (err) {
+      sendJsonError(res, err, 'updating webhook');
+    }
+  });
+
+  app.delete('/api/integrations/webhooks/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in required.' });
+      }
+      const ok = deleteIntegrationWebhook(resolved.user.userId, String(req.params.id));
+      res.json({ ok });
+    } catch (err) {
+      sendJsonError(res, err, 'deleting webhook');
+    }
+  });
+
+  app.post('/api/integrations/webhooks/:id/test', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in required to send live webhook pings.' });
+      }
+      const hook = getRawWebhookForTest(resolved.user.userId, String(req.params.id));
+      if (!hook) {
+        return res.status(404).json({ error: 'Webhook endpoint not found.' });
+      }
+      const safeUrl = validateOutboundIntegrationUrl(hook.url);
+      if (!safeUrl) {
+        return res.status(400).json({ error: 'Webhook URL failed outbound destination safety check.' });
+      }
+
+      const payload = JSON.stringify({
+        event: 'olho.integration.ping',
+        timestamp: new Date().toISOString(),
+        webhookId: hook.id,
+        sample: {
+          sourceLang: 'en',
+          targetLang: 'sw',
+          tokensCharged: 3,
+        },
+      });
+      const sig = crypto.createHmac('sha256', hook.signingSecret).update(payload).digest('hex');
+
+      const startedAt = Date.now();
+      let statusCode: number | null = null;
+      let ok = false;
+      let summary = '';
+      try {
+        const resp = await fetch(safeUrl.toString(), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Olho-Event': 'olho.integration.ping',
+            'X-Olho-Signature': `sha256=${sig}`,
+          },
+          body: payload,
+          signal: AbortSignal.timeout(6000),
+        });
+        statusCode = resp.status;
+        ok = resp.ok;
+        summary = resp.ok ? `HTTP ${resp.status} delivered` : `Remote responded HTTP ${resp.status}`;
+      } catch (err: any) {
+        summary = err?.message || 'Connection timed out or refused';
+      }
+      const latencyMs = Date.now() - startedAt;
+
+      if (statusCode !== null) {
+        updateWebhookDeliveryStatus(hook.id, statusCode);
+      }
+      const log = appendIntegrationDeliveryLog({
+        userId: resolved.user.userId,
+        targetType: 'webhook',
+        targetName: hook.name,
+        event: 'olho.integration.ping',
+        statusCode,
+        latencyMs,
+        ok,
+        responseSummary: summary,
+      });
+
+      res.json({ ok, statusCode, latencyMs, summary, log });
+    } catch (err) {
+      sendJsonError(res, err, 'testing webhook');
+    }
+  });
+
+  app.put('/api/integrations/connectors/:provider', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const provider = String(req.params.provider || '').trim().toLowerCase();
+      if (!ALLOWED_CONNECTOR_PROVIDERS.has(provider)) {
+        return res.status(400).json({ error: 'Unsupported connector provider.' });
+      }
+
+      const rawWebhookUrl = String(req.body?.webhookUrl || '').trim();
+      if (rawWebhookUrl) {
+        if (resolved.user.isDemo) {
+          return res.status(401).json({ error: 'Sign in to save live external webhook URLs on connectors.' });
+        }
+        if (!validateOutboundIntegrationUrl(rawWebhookUrl)) {
+          return res.status(400).json({ error: 'Connector webhook URL must be a valid public http(s) endpoint.' });
+        }
+      }
+
+      const connector = upsertIntegrationConnector(resolved.user.userId, {
+        provider,
+        enabled: Boolean(req.body?.enabled),
+        workspaceLabel: req.body?.workspaceLabel,
+        webhookUrl: rawWebhookUrl || undefined,
+        defaultTargetLang: req.body?.defaultTargetLang,
+        syncMode: req.body?.syncMode,
+      });
+      res.json({ connector });
+    } catch (err) {
+      sendJsonError(res, err, 'saving integration connector');
+    }
+  });
+
+  app.post('/api/integrations/connectors/:provider/test', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const provider = String(req.params.provider || '').trim().toLowerCase();
+      if (!ALLOWED_CONNECTOR_PROVIDERS.has(provider)) {
+        return res.status(400).json({ error: 'Unsupported connector provider.' });
+      }
+
+      const rawUrl = getRawConnectorWebhookUrl(resolved.user.userId, provider);
+      if (!rawUrl) {
+        const msg = 'Configuration verified (add an incoming webhook URL to test live dispatch)';
+        recordConnectorTestStatus(resolved.user.userId, provider, msg);
+        const log = appendIntegrationDeliveryLog({
+          userId: resolved.user.userId,
+          targetType: 'connector',
+          targetName: provider,
+          event: 'connector.verify',
+          statusCode: null,
+          latencyMs: 1,
+          ok: true,
+          responseSummary: msg,
+        });
+        return res.json({ ok: true, summary: msg, log });
+      }
+
+      if (resolved.user.isDemo) {
+        return res.status(401).json({ error: 'Sign in required to send outbound connector tests.' });
+      }
+      const safeUrl = validateOutboundIntegrationUrl(rawUrl);
+      if (!safeUrl) {
+        return res.status(400).json({ error: 'Saved connector URL failed safety validation.' });
+      }
+
+      const startedAt = Date.now();
+      let statusCode: number | null = null;
+      let ok = false;
+      let summary = '';
+      try {
+        const body =
+          provider === 'slack'
+            ? JSON.stringify({ text: 'Olho AI Workspace integration verified cleanly.' })
+            : JSON.stringify({ event: 'olho.connector.test', provider, timestamp: new Date().toISOString() });
+        const resp = await fetch(safeUrl.toString(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          signal: AbortSignal.timeout(6000),
+        });
+        statusCode = resp.status;
+        ok = resp.ok;
+        summary = resp.ok ? `HTTP ${resp.status} verified` : `Endpoint returned HTTP ${resp.status}`;
+      } catch (err: any) {
+        summary = err?.message || 'Unable to reach connector endpoint';
+      }
+      const latencyMs = Date.now() - startedAt;
+
+      recordConnectorTestStatus(resolved.user.userId, provider, summary);
+      const log = appendIntegrationDeliveryLog({
+        userId: resolved.user.userId,
+        targetType: 'connector',
+        targetName: provider,
+        event: 'connector.ping',
+        statusCode,
+        latencyMs,
+        ok,
+        responseSummary: summary,
+      });
+
+      res.json({ ok, statusCode, latencyMs, summary, log });
+    } catch (err) {
+      sendJsonError(res, err, 'testing integration connector');
+    }
+  });
+
   // --- MEETINGBAAS v2 AGENT INFRASTRUCTURE ---
   app.get('/api/meeting-agent/config', (req, res) => {
     const { httpBase, wsBase } = getBaseUrls(req);
@@ -610,6 +2119,75 @@ async function startServer() {
       });
     } catch (err) {
       sendJsonError(res, err, 'listing meeting bots');
+    }
+  });
+
+  app.get('/api/meeting-agent/analytics', async (_req, res) => {
+    try {
+      let note: string | null = null;
+      if (getMeetingBaasKey()) {
+        try {
+          const resp = await meetingBaasFetch('/v2/bots?limit=50');
+          const remoteBots = Array.isArray(resp?.data) ? resp.data : [];
+          for (const rb of remoteBots) {
+            const id = rb.bot_id || rb.id;
+            if (!id) continue;
+            upsertTrackedBot(id, {
+              bot_id: id,
+              bot_name: rb.bot_name || 'Meeting Agent',
+              meeting_url: rb.meeting_url || '',
+              status: typeof rb.status === 'string' ? rb.status : rb.status?.code || 'unknown',
+              duration_seconds: rb.duration_seconds,
+              participants: Array.isArray(rb.participants) ? rb.participants : undefined,
+              artifacts: {
+                transcription: rb.transcription,
+                raw_transcription: rb.raw_transcription,
+                mp4: rb.video || rb.mp4,
+                audio: rb.audio,
+                diarization: rb.diarization,
+                chat_messages: rb.chat_messages,
+              },
+            });
+          }
+
+          // Hydrate transcript utterances for completed bots that haven't been parsed yet (up to 6 per request)
+          const pendingHydration = Array.from(trackedBots.values())
+            .filter(
+              (b) =>
+                b.live_utterances.length === 0 &&
+                !b.transcript_text &&
+                (b.artifacts.transcription || b.artifacts.raw_transcription)
+            )
+            .slice(0, 6);
+
+          await Promise.all(
+            pendingHydration.map(async (b) => {
+              const url = b.artifacts.transcription || b.artifacts.raw_transcription;
+              if (!url) return;
+              try {
+                const parsed = await fetchAndNormalizeTranscriptArtifact(url);
+                upsertTrackedBot(b.bot_id, {
+                  transcript_text: parsed.transcriptText,
+                  live_utterances: parsed.utterances,
+                  languages: parsed.languages,
+                });
+              } catch {
+                // Ignore expired presigned artifact URLs or partial bots cleanly
+              }
+            })
+          );
+        } catch (err: any) {
+          if (err?.status === 403) {
+            note = 'Key has Sending Access only; analytics include locally tracked sessions & webhooks.';
+          } else {
+            note = err?.message || 'Unable to sync remote bot list.';
+          }
+        }
+      }
+
+      res.json(computeBotAnalytics(Array.from(trackedBots.values()), note));
+    } catch (err) {
+      sendJsonError(res, err, 'computing meeting analytics');
     }
   });
 
@@ -743,6 +2321,8 @@ async function startServer() {
         status: 'queued',
         status_history: [{ code: 'queued', created_at: new Date().toISOString() }],
         transcription_provider: provider,
+        transcription_language: transcriptionLanguage || undefined,
+        languages: transcriptionLanguage ? [transcriptionLanguage] : undefined,
         streaming_mode: enableStreaming ? streamingMode : 'none',
       });
 
@@ -854,6 +2434,7 @@ async function startServer() {
         const updated = upsertTrackedBot(botId, {
           transcript_text: parsed.transcriptText,
           live_utterances: parsed.utterances.length > 0 ? parsed.utterances : bot?.live_utterances,
+          languages: parsed.languages && parsed.languages.length > 0 ? parsed.languages : bot?.languages,
         });
         return res.json({
           transcriptText: parsed.transcriptText,
@@ -985,6 +2566,7 @@ async function startServer() {
             upsertTrackedBot(botId, {
               transcript_text: parsed.transcriptText,
               live_utterances: parsed.utterances.length > 0 ? parsed.utterances : updated.live_utterances,
+              languages: parsed.languages && parsed.languages.length > 0 ? parsed.languages : updated.languages,
             });
           })
           .catch((err) => console.warn('[Auto-fetch transcript error]:', err));
@@ -1053,14 +2635,10 @@ async function startServer() {
         String(req.headers['svix-id'] || '') ||
         String(req.body?.data?.event_id || '');
       if (idempotencyKey) {
-        if (processedWebhookIds.has(idempotencyKey)) {
+        if (isWebhookIdProcessed(idempotencyKey)) {
           return res.status(200).json({ ok: true, deduplicated: true });
         }
-        processedWebhookIds.add(idempotencyKey);
-        if (processedWebhookIds.size > 500) {
-          const first = processedWebhookIds.values().next().value;
-          if (first) processedWebhookIds.delete(first);
-        }
+        markWebhookIdProcessed(idempotencyKey);
       }
 
       await processMeetingBaasEvent(req.body, 'webhook');
@@ -1102,6 +2680,9 @@ async function startServer() {
   // --- EXISTING GEMINI TRANSLATION & CONTENT ROUTES (SERVER-SIDE) ---
   app.post('/api/gemini/translate', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'translate');
+      if (!meter) return;
+
       const {
         text,
         sourceLang,
@@ -1158,7 +2739,9 @@ Source Text: "${text}"`;
           responseSchema: translationSchema,
         },
       });
-      res.json(JSON.parse((response.text || '{}').trim()));
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Translation (${sourceLang} → ${targetLang})`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'translating');
     }
@@ -1166,6 +2749,9 @@ Source Text: "${text}"`;
 
   app.post('/api/gemini/batch-translate', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'batch-translate');
+      if (!meter) return;
+
       const {
         texts,
         sourceLang,
@@ -1213,7 +2799,9 @@ Texts: ${JSON.stringify(texts)}`;
           },
         },
       });
-      res.json(JSON.parse((response.text || '[]').trim()));
+      const parsed = JSON.parse((response.text || '[]').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Batch translation (${Array.isArray(texts) ? texts.length : 1} items)`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'batch translating');
     }
@@ -1239,6 +2827,9 @@ Texts: ${JSON.stringify(texts)}`;
       if (!Array.isArray(targetMarkets) || targetMarkets.length === 0) {
         return res.status(400).json({ error: 'Select at least one target language/market.' });
       }
+
+      const meter = await preflightTokenCheck(req, res, 'studio-strategy');
+      if (!meter) return;
 
       const marketSpecs = targetMarkets.slice(0, 6).map((m: any) =>
         `${m.langName || m.langCode} (${m.region || 'General'})`
@@ -1334,7 +2925,9 @@ Return structured JSON with:
         },
       });
 
-      res.json(JSON.parse((response.text || '{}').trim()));
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Localization Studio rollout (${marketSpecs.length} markets)`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'generating localization strategy');
     }
@@ -1342,6 +2935,9 @@ Return structured JSON with:
 
   app.post('/api/gemini/localize-email', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'localize-email');
+      if (!meter) return;
+
       const { subject, body, targetLang, tone, context, targetRegion } = req.body;
       const regionContext = targetRegion ? `Target Region: ${targetRegion}.` : '';
       const prompt = `Role: Executive Assistant & Cultural Liaison.
@@ -1361,7 +2957,9 @@ Return JSON: { subject, body, culturalTips }.`;
           temperature: 0.5,
         },
       });
-      res.json(JSON.parse((response.text || '{}').trim()));
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Email localization (${targetLang})`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'localizing email');
     }
@@ -1369,6 +2967,9 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/tts', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'tts');
+      if (!meter) return;
+
       const { text, voiceName = 'Kore' } = req.body;
       const response = await ai.models.generateContent({
         model: 'gemini-2.5-flash-preview-tts',
@@ -1379,6 +2980,7 @@ Return JSON: { subject, body, culturalTips }.`;
         },
       });
       const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || '';
+      if (!finalizeTokenCharge(meter.user, meter.cost, 'Text-to-speech synthesis', res)) return;
       res.json({ audioBase64 });
     } catch (err) {
       sendJsonError(res, err, 'generating speech');
@@ -1387,13 +2989,18 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/transcribe', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'transcribe');
+      if (!meter) return;
+
       const { mimeType, data, style = 'normal' } = req.body;
       const prompt = `Transcribe audio accurately. Style: ${style}. Preserve technical, medical, legal, and regional terms accurately.`;
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: { parts: [{ inlineData: { mimeType, data } }, { text: prompt }] },
       });
-      res.json({ text: response.text || '' });
+      const text = response.text || '';
+      if (!finalizeTokenCharge(meter.user, meter.cost, 'Audio transcription', res)) return;
+      res.json({ text });
     } catch (err) {
       sendJsonError(res, err, 'transcribing audio');
     }
@@ -1401,6 +3008,9 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/translate-script', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'translate-script');
+      if (!meter) return;
+
       const { scriptText, sourceLang, targetLang, tone, targetRegion } = req.body;
       const regionPrompt = targetRegion ? `Localize strictly for ${targetRegion}.` : '';
       const prompt = `Translate script from ${sourceLang} to ${targetLang} (${tone}). ${regionPrompt} Keep screenplay formatting, adapt for regional cultural resonance while preserving plot points.\nText:\n${scriptText}`;
@@ -1409,7 +3019,9 @@ Return JSON: { subject, body, culturalTips }.`;
         contents: prompt,
         config: { temperature: 0.5 },
       });
-      res.json({ text: response.text || '' });
+      const text = response.text || '';
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Script translation (${sourceLang} → ${targetLang})`, res)) return;
+      res.json({ text });
     } catch (err) {
       sendJsonError(res, err, 'translating script');
     }
@@ -1417,6 +3029,9 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/translate-book-chunk', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'translate-book-chunk');
+      if (!meter) return;
+
       const { chunkText, chunkIndex, totalChunks, sourceLang, targetLang, tone, config } = req.body;
       const systemInstruction = `Long-form literary translation. Translate meaning, intent, emotion, and cultural significance specific to the target region. Adapt idioms and proverbs faithfully when direct equivalents do not exist.`;
       const prompt = `Source Language: ${sourceLang}
@@ -1443,12 +3058,15 @@ Return valid JSON matching schema.`;
           temperature: 0.4,
         },
       });
-      res.json(JSON.parse((response.text || '{}').trim()));
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Book translation chunk (${chunkIndex + 1}/${totalChunks})`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'translating book chunk');
     }
   });
 
+  // MEETING INSIGHTS: Free forever & does not consume user tokens
   app.post('/api/gemini/summarize-meeting', async (req, res) => {
     try {
       const { transcript, summaryLangName = 'English' } = req.body;
@@ -1488,6 +3106,7 @@ Transcript:
           },
         },
       });
+      res.setHeader('X-Olho-Tokens-Charged', '0');
       res.json(JSON.parse((response.text || '{}').trim()));
     } catch (err) {
       sendJsonError(res, err, 'summarizing meeting');
@@ -1496,6 +3115,9 @@ Transcript:
 
   app.post('/api/gemini/script-analysis', async (req, res) => {
     try {
+      const meter = await preflightTokenCheck(req, res, 'script-analysis');
+      if (!meter) return;
+
       const { tool, scriptText, translatedText, sourceLang, targetLang } = req.body;
       let prompt = '';
       let responseSchema: any = undefined;
@@ -1640,88 +3262,586 @@ Transcript:
           responseSchema,
         },
       });
-      res.json(JSON.parse((response.text || '{}').trim()));
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Script analysis (${tool})`, res)) return;
+      res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'analyzing script');
     }
   });
 
-  // --- NEW FEATURE 1: CALIBRATED DECISIONS API (gemini-decision-1) ---
-  app.post('/api/decisions/evaluate', async (req, res) => {
+  // --- CONTRACTS (54 AFRICAN JURISDICTIONS): GENERATE, EDIT, LOCALIZE, SEND/RECEIVE, TRACK & SIGN ---
+  function enrichContractWithShareUrl(req: express.Request, contract: DbContractRecord) {
+    const { httpBase } = getBaseUrls(req);
+    return {
+      ...contract,
+      shareUrl:
+        contract.shareToken && contract.shareEnabled
+          ? `${httpBase}/?contract_token=${encodeURIComponent(contract.shareToken)}`
+          : null,
+    };
+  }
+
+  function extractContractTokenFromInput(raw: string): string {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
     try {
-      const { input, questions } = req.body;
-      if (!input || typeof input !== 'string' || !input.trim()) {
-        return res.status(400).json({ error: 'Input text is required for decision evaluation.' });
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        const u = new URL(trimmed);
+        return (u.searchParams.get('contract_token') || '').trim();
       }
-      if (!questions || typeof questions !== 'object' || Object.keys(questions).length === 0) {
-        return res.status(400).json({ error: 'At least one decision question is required.' });
-      }
+    } catch {
+      // fall through to raw token
+    }
+    if (trimmed.includes('contract_token=')) {
+      const m = trimmed.match(/contract_token=([^&\s]+)/);
+      if (m?.[1]) return decodeURIComponent(m[1]).trim();
+    }
+    return trimmed;
+  }
 
-      const response = await decisionsAi.decisions.create({
-        model: 'gemini-decision-1',
-        input: input.trim(),
-        questions,
-      });
+  function getClientIp(req: express.Request): string {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return xff || req.socket?.remoteAddress || 'unknown';
+  }
 
-      res.json({
-        answers: response.answers || {},
-        usage: response.usage || null,
-        prompt_feedback: response.prompt_feedback || null,
-      });
+  app.get('/api/contracts/jurisdictions', (_req, res) => {
+    res.json({ total: AFRICAN_JURISDICTIONS.length, jurisdictions: AFRICAN_JURISDICTIONS });
+  });
+
+  app.get('/api/contracts/analytics/summary', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const analytics = getContractsAnalytics(resolved.user.userId);
+      res.json(analytics);
     } catch (err) {
-      sendJsonError(res, err, 'evaluating decisions');
+      sendJsonError(res, err, 'computing contract analytics');
     }
   });
 
-  app.post('/api/decisions/batch', async (req, res) => {
+  app.get('/api/contracts', async (req, res) => {
     try {
-      const { items, questions } = req.body;
-      if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ error: 'Provide at least one item in the batch triage queue.' });
-      }
-      if (!questions || typeof questions !== 'object' || Object.keys(questions).length === 0) {
-        return res.status(400).json({ error: 'Decision rubric questions are required.' });
-      }
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const box = String(req.query?.box || 'all').trim();
+      const q = String(req.query?.q || '').trim().toLowerCase();
+      const jur = String(req.query?.jurisdiction || '').trim().toUpperCase();
 
-      const batchItems = items.slice(0, 25);
-      const results: any[] = [];
-      const concurrency = 4;
-
-      for (let i = 0; i < batchItems.length; i += concurrency) {
-        const chunk = batchItems.slice(i, i + concurrency);
-        const settled = await Promise.all(
-          chunk.map(async (item: any, idx: number) => {
-            const text = String(item?.input || '').trim();
-            const id = String(item?.id || `row-${i + idx + 1}`);
-            const label = String(item?.label || `Item ${i + idx + 1}`);
-            if (!text) {
-              return { id, label, input: text, error: 'Empty row input' };
-            }
-            try {
-              const resp = await decisionsAi.decisions.create({
-                model: 'gemini-decision-1',
-                input: text,
-                questions,
-              });
-              return {
-                id,
-                label,
-                input: text,
-                answers: resp.answers || {},
-                prompt_feedback: resp.prompt_feedback || null,
-              };
-            } catch (err) {
-              const info = getErrorInfo(err);
-              return { id, label, input: text, error: info.message };
-            }
-          })
+      let list = listUserContracts(resolved.user.userId, box);
+      if (jur) {
+        list = list.filter((c) => c.jurisdictionCode.toUpperCase() === jur);
+      }
+      if (q) {
+        list = list.filter(
+          (c) =>
+            c.title.toLowerCase().includes(q) ||
+            c.contractType.toLowerCase().includes(q) ||
+            c.jurisdictionName.toLowerCase().includes(q) ||
+            c.counterpartyName.toLowerCase().includes(q) ||
+            c.counterpartyEmail.toLowerCase().includes(q) ||
+            c.language.toLowerCase().includes(q)
         );
-        results.push(...settled);
+      }
+      res.json({ contracts: list.map((c) => enrichContractWithShareUrl(req, c)) });
+    } catch (err) {
+      sendJsonError(res, err, 'listing contracts');
+    }
+  });
+
+  app.post('/api/contracts', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const b = req.body || {};
+      const jur =
+        AFRICAN_JURISDICTIONS.find((j) => j.code === String(b.jurisdictionCode || 'NG').toUpperCase()) ||
+        AFRICAN_JURISDICTIONS[0];
+
+      const created = createContractRecord({
+        userId: resolved.user.userId,
+        ownerEmail: resolved.user.email,
+        title: String(b.title || `${b.contractType || 'Commercial Agreement'} — ${jur.name}`),
+        contractType: String(b.contractType || 'Master Services Agreement'),
+        jurisdictionCode: jur.code,
+        jurisdictionName: jur.name,
+        governingLaw: String(b.governingLaw || jur.governingLawDefault),
+        language: String(b.language || jur.primaryLanguages[0] || 'English'),
+        currency: String(b.currency || jur.currency),
+        contractValue: String(b.contractValue || ''),
+        counterpartyName: String(b.counterpartyName || ''),
+        counterpartyEmail: String(b.counterpartyEmail || ''),
+        summary: String(b.summary || ''),
+        clauses: Array.isArray(b.clauses) ? b.clauses : [],
+        bodyMarkdown: String(b.bodyMarkdown || ''),
+      });
+      res.status(201).json({ contract: enrichContractWithShareUrl(req, created) });
+    } catch (err) {
+      sendJsonError(res, err, 'creating contract');
+    }
+  });
+
+  app.post('/api/contracts/generate', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const jur =
+        AFRICAN_JURISDICTIONS.find((j) => j.code === String(b.jurisdictionCode || '').toUpperCase()) ||
+        AFRICAN_JURISDICTIONS.find((j) => j.code === 'NG')!;
+
+      const contractType = String(b.contractType || 'Master Services Agreement').trim();
+      const partyAName = String(b.partyAName || 'Sender Organization').trim();
+      const partyBName = String(b.counterpartyName || 'Counterparty Partner').trim();
+      const counterpartyEmail = String(b.counterpartyEmail || '').trim();
+      const language = String(b.language || jur.primaryLanguages[0] || 'English').trim();
+      const contractValue = String(b.contractValue || '').trim();
+      const currency = String(b.currency || jur.currency).trim();
+      const scopeNotes = String(b.scopeNotes || '').trim();
+      const clauseCount = Math.min(14, Math.max(4, Number(b.clauseCount || 8)));
+
+      const meter = await preflightTokenCheck(req, res, 'contracts-generate');
+      if (!meter) return;
+
+      const prompt = `You are a senior Pan-African corporate & commercial contract counsel drafting an execution-ready agreement.
+Draft a complete, well-structured ${contractType} governed by the jurisdiction of ${jur.name} (${jur.code}, ${jur.region}).
+
+Jurisdiction Statutory Profile:
+- Legal Tradition: ${jur.legalSystem}
+- Default Governing Law: ${jur.governingLawDefault}
+- Preferred Arbitration Institution: ${jur.arbitrationBody}
+- Local Execution & Regulatory Note: ${jur.executionNote}
+
+Parties & Deal Parameters:
+- Disclosing / First Party: ${partyAName}
+- Receiving / Counterparty: ${partyBName}${counterpartyEmail ? ` (${counterpartyEmail})` : ''}
+- Commercial Value / Consideration: ${contractValue ? `${currency} ${contractValue}` : `Stated in ${currency} per Schedule A`}
+- Drafting Language: ${language}
+- Requested Clauses: ${clauseCount} comprehensive numbered clauses
+- Commercial Scope & Special Instructions: ${scopeNotes || 'Standard cross-border commercial obligations, deliverables, payment terms, IP ownership, confidentiality, data protection, force majeure, termination, and dispute resolution.'}
+
+Draft the entire contract (title, summary, clauses, and complete formatted Markdown agreement bodyMarkdown including recital, numbered clauses, schedules summary, and signature block) in ${language}.
+Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${jur.name}'s local statutory context, and currency/payment mechanics clearly.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              governingLaw: { type: Type.STRING },
+              summary: { type: Type.STRING },
+              clauses: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    heading: { type: Type.STRING },
+                    body: { type: Type.STRING },
+                  },
+                  required: ['heading', 'body'],
+                },
+              },
+              bodyMarkdown: { type: Type.STRING },
+            },
+            required: ['title', 'governingLaw', 'summary', 'clauses', 'bodyMarkdown'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Generate ${jur.name} ${contractType}`, res)) return;
+
+      const clauses = Array.isArray(parsed.clauses)
+        ? parsed.clauses.map((c: any, idx: number) => ({
+            id: `clause-${idx + 1}`,
+            heading: String(c?.heading || `Clause ${idx + 1}`),
+            body: String(c?.body || ''),
+          }))
+        : [];
+
+      const created = createContractRecord({
+        userId: meter.user.userId,
+        ownerEmail: meter.user.email,
+        title: String(parsed.title || `${contractType} — ${jur.name}`),
+        contractType,
+        jurisdictionCode: jur.code,
+        jurisdictionName: jur.name,
+        governingLaw: String(parsed.governingLaw || jur.governingLawDefault),
+        language,
+        currency,
+        contractValue,
+        counterpartyName: partyBName,
+        counterpartyEmail,
+        summary: String(parsed.summary || ''),
+        clauses,
+        bodyMarkdown: String(parsed.bodyMarkdown || ''),
+      });
+
+      res.status(201).json({ contract: enrichContractWithShareUrl(req, created) });
+    } catch (err) {
+      sendJsonError(res, err, 'generating African jurisdiction contract');
+    }
+  });
+
+  app.post('/api/contracts/receive-inbound', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const rawToken = extractContractTokenFromInput(String(req.body?.tokenOrUrl || req.body?.token || ''));
+      if (rawToken) {
+        const imported = receiveContractByTokenIntoInbox(resolved.user.userId, resolved.user.email, rawToken);
+        if (!imported) {
+          return res.status(404).json({ error: 'No active shared contract was found for that link or token.' });
+        }
+        return res.status(201).json({ contract: enrichContractWithShareUrl(req, imported) });
       }
 
-      res.json({ results });
+      if (req.body?.createSample) {
+        const jur =
+          AFRICAN_JURISDICTIONS.find((j) => j.code === String(req.body?.jurisdictionCode || 'KE').toUpperCase()) ||
+          AFRICAN_JURISDICTIONS.find((j) => j.code === 'KE')!;
+        const inbound = createContractRecord({
+          userId: resolved.user.userId,
+          ownerEmail: 'legal@savannahpartners.co.ke',
+          title: `East Africa Market Distribution Agreement — ${jur.name}`,
+          contractType: 'Distribution & Agency Agreement',
+          jurisdictionCode: jur.code,
+          jurisdictionName: jur.name,
+          governingLaw: jur.governingLawDefault,
+          language: jur.primaryLanguages[0] || 'English',
+          currency: jur.currency,
+          contractValue: '48,500',
+          counterpartyName: 'Savannah Partners Africa Ltd',
+          counterpartyEmail: resolved.user.email || 'recipient@olho.ai',
+          direction: 'inbound',
+          status: 'sent',
+          summary: `Inbound cross-border distribution contract under ${jur.governingLawDefault} awaiting review and counterparty signature.`,
+          clauses: [
+            {
+              id: 'clause-1',
+              heading: '1. Appointment & Territory',
+              body: `Distributor is appointed on a non-exclusive basis within ${jur.name} to market and distribute the authorized services.`,
+            },
+            {
+              id: 'clause-2',
+              heading: '2. Payment & Local Taxes',
+              body: `All invoices shall be settled in ${jur.currency} within 30 days net, subject to applicable withholding rules in ${jur.name}.`,
+            },
+            {
+              id: 'clause-3',
+              heading: '3. Governing Law & Arbitration',
+              body: `This Agreement is governed by ${jur.governingLawDefault}. Disputes shall be referred to ${jur.arbitrationBody}.`,
+            },
+          ],
+          bodyMarkdown: `# Distribution & Agency Agreement (${jur.name})\n\n**Governing Law:** ${jur.governingLawDefault}\n\n## 1. Appointment & Territory\nDistributor is appointed on a non-exclusive basis within ${jur.name} to market and distribute the authorized services.\n\n## 2. Payment & Local Taxes\nAll invoices shall be settled in ${jur.currency} within 30 days net, subject to applicable withholding rules in ${jur.name}.\n\n## 3. Governing Law & Arbitration\nThis Agreement is governed by ${jur.governingLawDefault}. Disputes shall be referred to ${jur.arbitrationBody}.`,
+        });
+        return res.status(201).json({ contract: enrichContractWithShareUrl(req, inbound) });
+      }
+
+      return res.status(400).json({ error: 'Provide a contract link or token to receive into your inbox.' });
     } catch (err) {
-      sendJsonError(res, err, 'running batch decisions');
+      sendJsonError(res, err, 'receiving contract');
+    }
+  });
+
+  app.get('/api/contracts/public/:token', (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const contract = getPublicContractByToken(token);
+      if (!contract) {
+        return res.status(404).json({ error: 'This contract link is invalid, expired, or has been revoked.' });
+      }
+      res.json({
+        contract: {
+          id: contract.id,
+          title: contract.title,
+          contractType: contract.contractType,
+          jurisdictionCode: contract.jurisdictionCode,
+          jurisdictionName: contract.jurisdictionName,
+          governingLaw: contract.governingLaw,
+          language: contract.language,
+          localizedLanguage: contract.localizedLanguage,
+          currency: contract.currency,
+          contractValue: contract.contractValue,
+          counterpartyName: contract.counterpartyName,
+          counterpartyEmail: contract.counterpartyEmail,
+          status: contract.status,
+          summary: contract.summary,
+          clauses: contract.clauses,
+          bodyMarkdown: contract.bodyMarkdown,
+          localizedTitle: contract.localizedTitle,
+          localizedBody: contract.localizedBody,
+          sentAt: contract.sentAt,
+          signedAt: contract.signedAt,
+          signerName: contract.signerName,
+          signerTitle: contract.signerTitle,
+          signerEmail: contract.signerEmail,
+          signatureData: contract.signatureData,
+          totalViews: contract.totalViews,
+          uniqueViews: contract.uniqueViews,
+          maxScrollPct: contract.maxScrollPct,
+        },
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'loading shared contract');
+    }
+  });
+
+  app.post('/api/contracts/public/:token/track', (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const rawType = String(req.body?.eventType || 'viewed');
+      const eventType = (['link_clicked', 'viewed', 'scroll_milestone'].includes(rawType)
+        ? rawType
+        : 'viewed') as 'link_clicked' | 'viewed' | 'scroll_milestone';
+      const ip = getClientIp(req);
+      const ua = String(req.headers['user-agent'] || '');
+      const visitorHash = crypto.createHash('sha256').update(`${ip}|${ua}`).digest('hex').slice(0, 24);
+
+      const updated = trackPublicContractInteraction({
+        token,
+        eventType,
+        durationSeconds: Number(req.body?.durationSeconds || 0),
+        scrollPct: Number(req.body?.scrollPct || 0),
+        visitorHash,
+        ipAddress: ip,
+        userAgent: ua,
+      });
+      if (!updated) {
+        return res.status(404).json({ error: 'Contract link not found or disabled.' });
+      }
+      res.json({
+        ok: true,
+        status: updated.status,
+        totalViews: updated.totalViews,
+        uniqueViews: updated.uniqueViews,
+        totalReadSeconds: updated.totalReadSeconds,
+        maxScrollPct: updated.maxScrollPct,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'tracking contract interaction');
+    }
+  });
+
+  app.post('/api/contracts/public/:token/sign', (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const result = signPublicContract({
+        token,
+        signerName: String(req.body?.signerName || ''),
+        signerTitle: String(req.body?.signerTitle || ''),
+        signerEmail: String(req.body?.signerEmail || ''),
+        signatureData: String(req.body?.signatureData || ''),
+        ipAddress: getClientIp(req),
+        userAgent: String(req.headers['user-agent'] || ''),
+      });
+      if (result.ok === false) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      res.json({ ok: true, contract: result.contract });
+    } catch (err) {
+      sendJsonError(res, err, 'signing contract');
+    }
+  });
+
+  app.post('/api/contracts/public/:token/decline', (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const result = declinePublicContract({
+        token,
+        signerName: String(req.body?.signerName || ''),
+        reason: String(req.body?.reason || ''),
+        ipAddress: getClientIp(req),
+        userAgent: String(req.headers['user-agent'] || ''),
+      });
+      if (result.ok === false) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      res.json({ ok: true, contract: result.contract });
+    } catch (err) {
+      sendJsonError(res, err, 'declining contract');
+    }
+  });
+
+  app.get('/api/contracts/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const contract = getContractByIdForUser(resolved.user.userId, String(req.params.id));
+      if (!contract) return res.status(404).json({ error: 'Contract not found.' });
+      const events = listContractEvents(contract.id, 100);
+      res.json({ contract: enrichContractWithShareUrl(req, contract), events });
+    } catch (err) {
+      sendJsonError(res, err, 'loading contract detail');
+    }
+  });
+
+  app.put('/api/contracts/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const b = req.body || {};
+      const updated = updateContractRecord(
+        resolved.user.userId,
+        String(req.params.id),
+        {
+          title: b.title,
+          contractType: b.contractType,
+          jurisdictionCode: b.jurisdictionCode,
+          jurisdictionName: b.jurisdictionName,
+          governingLaw: b.governingLaw,
+          language: b.language,
+          localizedLanguage: b.localizedLanguage,
+          currency: b.currency,
+          contractValue: b.contractValue,
+          counterpartyName: b.counterpartyName,
+          counterpartyEmail: b.counterpartyEmail,
+          summary: b.summary,
+          clauses: Array.isArray(b.clauses) ? b.clauses : undefined,
+          bodyMarkdown: b.bodyMarkdown,
+          localizedTitle: b.localizedTitle,
+          localizedBody: b.localizedBody,
+          shareEnabled: typeof b.shareEnabled === 'boolean' ? b.shareEnabled : undefined,
+        },
+        resolved.user.email || 'Workspace Editor',
+        'edited'
+      );
+      if (!updated) return res.status(404).json({ error: 'Contract not found.' });
+      res.json({ contract: enrichContractWithShareUrl(req, updated) });
+    } catch (err) {
+      sendJsonError(res, err, 'updating contract');
+    }
+  });
+
+  app.delete('/api/contracts/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const ok = deleteContractRecord(resolved.user.userId, String(req.params.id));
+      if (!ok) return res.status(404).json({ error: 'Contract not found.' });
+      res.json({ ok: true });
+    } catch (err) {
+      sendJsonError(res, err, 'deleting contract');
+    }
+  });
+
+  app.post('/api/contracts/:id/localize', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const contract = getContractByIdForUser(resolved.user.userId, String(req.params.id));
+      if (!contract) return res.status(404).json({ error: 'Contract not found.' });
+
+      const targetLanguage = String(req.body?.targetLanguage || 'Swahili').trim();
+      const targetRegion = String(req.body?.targetRegion || contract.jurisdictionName).trim();
+      const legalRegister = String(req.body?.legalRegister || 'Formal Statutory & Commercial').trim();
+      const sourceText = contract.bodyMarkdown || contract.clauses.map((c) => `## ${c.heading}\n${c.body}`).join('\n\n');
+
+      // Attach sourceText onto body copy for metering
+      req.body = { ...req.body, sourceText };
+      const meter = await preflightTokenCheck(req, res, 'contracts-localize');
+      if (!meter) return;
+
+      const prompt = `You are a Principal African Legal Localization Counsel.
+Translate and legally adapt this contract into ${targetLanguage} (${targetRegion}) using a ${legalRegister} register while strictly preserving all defined terms, dates, monetary figures (${contract.currency}), jurisdiction (${contract.jurisdictionName} — ${contract.governingLaw}), and binding obligations.
+
+Source Title: ${contract.title}
+Source Contract:
+"""
+${sourceText.slice(0, 20000)}
+"""
+
+Return JSON with:
+- localizedTitle: translated contract title in ${targetLanguage}
+- localizedBody: full Markdown contract translated and adapted into ${targetLanguage}
+- legalAlignmentNote: brief legal-equivalence note on terminology adaptation for ${targetRegion}
+- backTranslationCheck: concise English back-translation summary confirming binding obligations remain intact.`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              localizedTitle: { type: Type.STRING },
+              localizedBody: { type: Type.STRING },
+              legalAlignmentNote: { type: Type.STRING },
+              backTranslationCheck: { type: Type.STRING },
+            },
+            required: ['localizedTitle', 'localizedBody', 'legalAlignmentNote', 'backTranslationCheck'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Localize contract (${targetLanguage})`, res)) return;
+
+      const updated = updateContractRecord(
+        resolved.user.userId,
+        contract.id,
+        {
+          localizedLanguage: targetLanguage,
+          localizedTitle: String(parsed.localizedTitle || contract.title),
+          localizedBody: String(parsed.localizedBody || ''),
+        },
+        resolved.user.email || 'Localization Counsel',
+        'localized'
+      );
+
+      res.json({
+        contract: enrichContractWithShareUrl(req, updated!),
+        legalAlignmentNote: parsed.legalAlignmentNote || '',
+        backTranslationCheck: parsed.backTranslationCheck || '',
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'localizing contract');
+    }
+  });
+
+  app.post('/api/contracts/:id/link', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const updated = regenerateContractShareLink(resolved.user.userId, String(req.params.id), {
+        rotate: Boolean(req.body?.rotate),
+        enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : true,
+      });
+      if (!updated) return res.status(404).json({ error: 'Contract not found.' });
+      const enriched = enrichContractWithShareUrl(req, updated);
+      res.json({ contract: enriched, shareUrl: enriched.shareUrl });
+    } catch (err) {
+      sendJsonError(res, err, 'managing contract link');
+    }
+  });
+
+  app.post('/api/contracts/:id/send', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
+      const recipientName = String(req.body?.recipientName || '');
+      const recipientEmail = String(req.body?.recipientEmail || '').trim();
+      if (recipientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid counterparty email address.' });
+      }
+      const result = sendContractToCounterparty(
+        resolved.user.userId,
+        String(req.params.id),
+        recipientName,
+        recipientEmail
+      );
+      if (!result) return res.status(404).json({ error: 'Contract not found.' });
+      const enriched = enrichContractWithShareUrl(req, result.contract);
+      res.json({
+        contract: enriched,
+        shareUrl: enriched.shareUrl,
+        inboundDelivered: Boolean(result.inboundDeliveredToUserId),
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'sending contract');
     }
   });
 
@@ -1732,6 +3852,9 @@ Transcript:
       if (!base64Data || !mimeType) {
         return res.status(400).json({ error: 'Uploaded file data and MIME type are required.' });
       }
+
+      const meter = await preflightTokenCheck(req, res, 'docs-analyze');
+      if (!meter) return;
 
       const approxBytes = Math.floor((base64Data.length * 3) / 4);
       let filePart: any;
@@ -1824,7 +3947,9 @@ Ground all claims strictly in the attached document. If information is absent fr
           },
         });
 
-        res.json(JSON.parse((response.text || '{}').trim()));
+        const parsed = JSON.parse((response.text || '{}').trim());
+        if (!finalizeTokenCharge(meter.user, meter.cost, `Document Analyzer (${fileName || mode})`, res)) return;
+        res.json(parsed);
       } finally {
         if (uploadedFileName) {
           ai.files.delete({ name: uploadedFileName }).catch(() => {});
@@ -1832,82 +3957,6 @@ Ground all claims strictly in the attached document. If information is absent fr
       }
     } catch (err) {
       sendJsonError(res, err, 'analyzing document');
-    }
-  });
-
-  // --- NEW FEATURE 3: SMART SEARCH & MATCH (gemini-embedding-2) ---
-  app.post('/api/search/match', async (req, res) => {
-    try {
-      const { query, corpus } = req.body;
-      if (!query || (!query.text?.trim() && !query.base64Data)) {
-        return res.status(400).json({ error: 'Provide query text, image, or audio to search.' });
-      }
-      if (!Array.isArray(corpus) || corpus.length === 0) {
-        return res.status(400).json({ error: 'Corpus must include at least one item.' });
-      }
-
-      const toParts = (item: { type?: string; text?: string; mimeType?: string; base64Data?: string; title?: string }) => {
-        const parts: any[] = [];
-        if (item.base64Data && item.mimeType) {
-          parts.push({ inlineData: { mimeType: item.mimeType, data: item.base64Data } });
-        }
-        const combinedText = [item.title, item.text].filter(Boolean).join(' — ').trim();
-        if (combinedText) {
-          parts.push({ text: combinedText });
-        }
-        return parts;
-      };
-
-      const queryParts = toParts(query);
-      const queryEmbed = await ai.models.embedContent({
-        model: 'gemini-embedding-2',
-        contents: [{ role: 'user', parts: queryParts }],
-        config: {
-          taskType: 'RETRIEVAL_QUERY',
-          outputDimensionality: 768,
-        },
-      });
-
-      const queryVector = queryEmbed.embeddings?.[0]?.values;
-      if (!queryVector || queryVector.length === 0) {
-        return res.status(500).json({ error: 'Failed to compute query embedding vector.' });
-      }
-
-      // Embed corpus items in parallel batches
-      const scored = await Promise.all(
-        corpus.map(async (doc: any) => {
-          const docParts = toParts(doc);
-          const docEmbed = await ai.models.embedContent({
-            model: 'gemini-embedding-2',
-            contents: [{ role: 'user', parts: docParts }],
-            config: {
-              taskType: 'RETRIEVAL_DOCUMENT',
-              title: doc.title || undefined,
-              outputDimensionality: 768,
-            },
-          });
-          const vec = docEmbed.embeddings?.[0]?.values || [];
-          const score = cosineSimilarity(queryVector, vec);
-          return {
-            id: doc.id,
-            title: doc.title,
-            category: doc.category,
-            region: doc.region,
-            type: doc.type || 'text',
-            text: doc.text,
-            similarity: score,
-            dimensions: vec.length,
-          };
-        })
-      );
-
-      scored.sort((a, b) => b.similarity - a.similarity);
-      res.json({
-        results: scored,
-        dimensions: queryVector.length,
-      });
-    } catch (err) {
-      sendJsonError(res, err, 'computing semantic embeddings');
     }
   });
 
@@ -1925,6 +3974,9 @@ Ground all claims strictly in the attached document. If information is absent fr
       if (!query || typeof query !== 'string' || !query.trim()) {
         return res.status(400).json({ error: 'Research query is required.' });
       }
+
+      const meter = await preflightTokenCheck(req, res, 'research-query');
+      if (!meter) return;
 
       const cleanedUrls: string[] = Array.isArray(urls)
         ? urls.map((u: string) => String(u).trim()).filter((u) => /^https?:\/\//i.test(u))
@@ -1984,6 +4036,7 @@ Cite verified evidence directly from retrieved sources.`;
         new Map(sources.map((s: any) => [s.uri, s])).values()
       );
 
+      if (!finalizeTokenCharge(meter.user, meter.cost, `Web Research (${region})`, res)) return;
       res.json({
         report: response.text || '',
         sources: uniqueSources,
@@ -2245,6 +4298,52 @@ Cite verified evidence directly from retrieved sources.`;
       return;
     }
 
+    const scope = url.searchParams.get('scope') || '';
+    const isFreeMeetingScribe = url.pathname === '/ws/live-scribe' && scope === 'meeting';
+    let wsUser: ResolvedUser | null = null;
+
+    if (!isFreeMeetingScribe) {
+      const resolvedWs = await resolveWsUser(url);
+      if (resolvedWs.ok === false) {
+        safeSend({ type: 'error', message: resolvedWs.error });
+        cleanup();
+        clientWs.close(1008, resolvedWs.error);
+        return;
+      }
+      wsUser = resolvedWs.user;
+      const initialWallet = getOrCreateWallet(wsUser.userId, wsUser.email);
+      if (initialWallet.availableTokens < 3) {
+        safeSend({
+          type: 'error',
+          code: 'INSUFFICIENT_TOKENS',
+          message: `Insufficient tokens (${initialWallet.availableTokens} remaining). Each live turn requires 3 tokens.`,
+        });
+        cleanup();
+        clientWs.close(1008, 'Insufficient tokens');
+        return;
+      }
+    }
+
+    const chargeWsTurn = (label: string) => {
+      if (!wsUser) return true;
+      const result = consumeTokens(wsUser.userId, wsUser.email, 3, label);
+      if (result.ok === false) {
+        safeSend({
+          type: 'error',
+          code: 'INSUFFICIENT_TOKENS',
+          message: `Token balance depleted (${result.wallet.availableTokens} remaining). Buy more tokens to continue.`,
+        });
+        cleanup();
+        if (clientWs.readyState === WebSocket.OPEN) clientWs.close(1008, 'Insufficient tokens');
+        return false;
+      }
+      safeSend({ type: 'wallet', availableTokens: result.wallet.availableTokens });
+      if (wsUser.jwt && !wsUser.isDemo) {
+        void syncProfileToSupabase(wsUser.jwt, wsUser.userId, result.wallet);
+      }
+      return true;
+    };
+
     try {
       if (url.pathname === '/ws/live-translate') {
         const targetLanguageCode = url.searchParams.get('targetLanguageCode') || 'sw';
@@ -2288,6 +4387,7 @@ Cite verified evidence directly from retrieved sources.`;
                 safeSend({ type: 'interrupted' });
               }
               if (sc?.turnComplete) {
+                if (!chargeWsTurn(`Live Translation (${targetLanguageCode})`)) return;
                 safeSend({ type: 'turnComplete' });
               }
               for (const part of sc?.modelTurn?.parts ?? []) {
@@ -2314,6 +4414,9 @@ Cite verified evidence directly from retrieved sources.`;
           },
           callbacks: {
             onopen: () => {
+              if (!isFreeMeetingScribe) {
+                chargeWsTurn('Live Scribe session');
+              }
               safeSend({ type: 'ready', mode: 'live-scribe' });
             },
             onmessage: (msg: LiveServerMessage) => {
@@ -2372,6 +4475,7 @@ Cite verified evidence directly from retrieved sources.`;
                 safeSend({ type: 'interrupted' });
               }
               if (sc?.turnComplete) {
+                if (!chargeWsTurn(`Live Voice (${targetLangName})`)) return;
                 safeSend({ type: 'turnComplete' });
               }
               for (const part of sc?.modelTurn?.parts ?? []) {

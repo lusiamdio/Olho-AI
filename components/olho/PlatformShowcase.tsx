@@ -237,7 +237,7 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   rows={3}
-                  className="w-full p-4 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/60 dark:placeholder-[#A7B0C0]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#397BFF] transition-colors resize-none"
+                  className="w-full p-4 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/60 dark:placeholder-[#A7B0C0]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#397BFF] transition-colors resize-none"
                   placeholder="Enter a campaign message or customer prompt..."
                 />
               </div>

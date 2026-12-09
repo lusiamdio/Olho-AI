@@ -13,7 +13,6 @@ import {
   Layers,
   Check,
   Copy,
-  Bolt,
 } from 'lucide-react';
 import type { TranslationResult, LinguisticAnalysis } from '../types';
 import * as geminiService from '../services/geminiService';
@@ -27,7 +26,9 @@ import { TranslateIcon, InfoIcon, ThinkingIcon, GlobeIcon } from './Icons';
 interface StudioProps {
   isOffline: boolean;
   initialText?: string;
-  onSendToDecisionScorer?: (text: string) => void;
+  initialSourceLang?: string;
+  initialTargetLang?: string;
+  initialTone?: string;
 }
 
 type StudioTab = 'single' | 'rollout' | 'batch';
@@ -62,7 +63,7 @@ const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => {
 };
 
 const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analysis }) => (
-  <div className="bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 p-4 rounded-xl mt-4">
+  <div className="p-4 rounded-xl mt-4">
     <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-3 flex items-center gap-2">
       <ThinkingIcon className="w-4 h-4" />
       <span>African Linguistic DNA</span>
@@ -136,13 +137,30 @@ function escapeCsv(val: string) {
   return str;
 }
 
-const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDecisionScorer }) => {
+function resolveLanguageCode(input: string | undefined, fallback: string): string {
+  if (!input) return fallback;
+  const normalized = input.trim().toLowerCase();
+  const byCode = LANGUAGES.find((l) => l.code.toLowerCase() === normalized);
+  if (byCode) return byCode.code;
+  const byName = LANGUAGES.find((l) => l.name.toLowerCase() === normalized);
+  if (byName) return byName.code;
+  const byPartial = LANGUAGES.find((l) => l.name.toLowerCase().includes(normalized));
+  return byPartial ? byPartial.code : fallback;
+}
+
+const Studio: React.FC<StudioProps> = ({
+  isOffline,
+  initialText = '',
+  initialSourceLang,
+  initialTargetLang,
+  initialTone,
+}) => {
   const [activeTab, setActiveTab] = useState<StudioTab>('single');
   const [sourceText, setSourceText] = useState(initialText);
-  const [sourceLang, setSourceLang] = useState('en');
-  const [targetLang, setTargetLang] = useState('sw');
+  const [sourceLang, setSourceLang] = useState(() => resolveLanguageCode(initialSourceLang, 'en'));
+  const [targetLang, setTargetLang] = useState(() => resolveLanguageCode(initialTargetLang, 'sw'));
   const [targetRegion, setTargetRegion] = useState('General');
-  const [tone, setTone] = useState('Business');
+  const [tone, setTone] = useState(() => (initialTone && TONES.includes(initialTone) ? initialTone : 'Business'));
   const [assetType, setAssetType] = useState(ASSET_TYPES[0]);
   const [context, setContext] = useState('');
   const [includeBackTranslation, setIncludeBackTranslation] = useState(true);
@@ -176,6 +194,18 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
   useEffect(() => {
     if (initialText) setSourceText(initialText);
   }, [initialText]);
+
+  useEffect(() => {
+    if (initialSourceLang) setSourceLang(resolveLanguageCode(initialSourceLang, 'en'));
+  }, [initialSourceLang]);
+
+  useEffect(() => {
+    if (initialTargetLang) setTargetLang(resolveLanguageCode(initialTargetLang, 'sw'));
+  }, [initialTargetLang]);
+
+  useEffect(() => {
+    if (initialTone && TONES.includes(initialTone)) setTone(initialTone);
+  }, [initialTone]);
 
   useEffect(() => {
     try {
@@ -416,7 +446,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
   return (
     <div className="flex flex-col h-full w-full overflow-y-auto custom-scrollbar p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
       {/* Studio Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-white/10">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4">
         <div>
           <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
             Localization Studio
@@ -427,7 +457,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04]">
+          <div className="flex items-center gap-1 p-1 rounded-xl">
             {(
               [
                 { id: 'single', label: 'Single Asset' },
@@ -453,10 +483,10 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           <button
             type="button"
             onClick={() => setShowGlossary((v) => !v)}
-            className={`px-3 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               showGlossary
-                ? 'border-[#2563EB] bg-[#2563EB]/10 text-[#2563EB] dark:text-[#4DE4E8]'
-                : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB]'
+                ? 'text-[#2563EB] dark:text-[#4DE4E8]'
+                : 'text-[#0B1424] dark:text-[#F5F7FA]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -468,7 +498,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
 
       {/* Terminology Governance Drawer */}
       {showGlossary && (
-        <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
+        <div className="p-4 sm:p-5 rounded-2xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
@@ -486,7 +516,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               value={newGlossarySource}
               onChange={(e) => setNewGlossarySource(e.target.value)}
               placeholder="Source term (e.g. M-Pesa, AfCFTA, Escrow)"
-              className="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
             />
             <input
               type="text"
@@ -494,14 +524,14 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               disabled={newGlossaryVerbatim}
               onChange={(e) => setNewGlossaryTarget(e.target.value)}
               placeholder={newGlossaryVerbatim ? 'Kept verbatim (Do Not Translate)' : 'Approved local equivalent'}
-              className="sm:col-span-4 px-3 py-2 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.04] text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-50"
+              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-50"
             />
             <label className="sm:col-span-2 flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={newGlossaryVerbatim}
                 onChange={(e) => setNewGlossaryVerbatim(e.target.checked)}
-                className="rounded border-slate-300 text-[#2563EB]"
+                className="rounded text-[#2563EB]"
               />
               <span>Do not translate</span>
             </label>
@@ -514,7 +544,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           </form>
 
           {glossaryTerms.length > 0 && (
-            <div className="divide-y divide-slate-200 dark:divide-white/10 border-t border-slate-200 dark:border-white/10">
+            <div className="">
               {glossaryTerms.map((term, idx) => (
                 <div key={`${term.source}-${idx}`} className="py-2 flex items-center justify-between gap-4 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
@@ -540,7 +570,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
       )}
 
       {/* Configuration Strip */}
-      <div className="p-4 rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0B1424]/50 space-y-4">
+      <div className="p-4 rounded-2xl space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
           <LanguageSelector label="Source Language" languages={LANGUAGES} value={sourceLang} onChange={setSourceLang} />
 
@@ -554,7 +584,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                   type="button"
                   onClick={handleSwapLanguages}
                   title="Swap source and target languages"
-                  className="p-2.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors shrink-0"
+                  className="p-2.5 rounded-lg text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors shrink-0"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
                 </button>
@@ -567,7 +597,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                 <select
                   value={targetRegion}
                   onChange={(e) => setTargetRegion(e.target.value)}
-                  className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
                 >
                   {availableRegions.map((reg) => (
                     <option key={reg} value={reg} className="bg-white dark:bg-[#0B1424]">
@@ -582,7 +612,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">
                 Active Target Markets ({selectedMarkets.length}/6)
               </label>
-              <div className="py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] truncate font-mono-tabular">
+              <div className="py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] truncate font-mono-tabular">
                 {selectedMarkets.map((m) => `${m.langName} (${m.region})`).join(' · ')}
               </div>
             </div>
@@ -595,7 +625,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
             <select
               value={assetType}
               onChange={(e) => setAssetType(e.target.value)}
-              className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
             >
               {ASSET_TYPES.map((t) => (
                 <option key={t} value={t} className="bg-white dark:bg-[#0B1424]">
@@ -612,13 +642,13 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               value={context}
               onChange={(e) => setContext(e.target.value)}
               placeholder="e.g. Fintech Q4 merchant rollout"
-              className="w-full py-2 px-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+              className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
             />
           </div>
         </div>
 
         {activeTab === 'rollout' && (
-          <div className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-2">
+          <div className="pt-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-[#475569] dark:text-[#A7B0C0]">
                 Select up to 6 regional hubs for simultaneous localization &amp; launch risk assessment:
@@ -638,7 +668,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                       active
                         ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                        : 'bg-slate-900/[0.04] dark:bg-white/[0.04] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
                     }`}
                   >
                     {m.langName} · {m.region}
@@ -649,14 +679,14 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={includeBackTranslation}
                 onChange={(e) => setIncludeBackTranslation(e.target.checked)}
-                className="rounded border-slate-300 text-[#2563EB]"
+                className="rounded text-[#2563EB]"
               />
               <span>Back-translation QA check</span>
             </label>
@@ -684,7 +714,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                 <button
                   type="button"
                   onClick={() => handleExport(activeTab === 'batch' || activeTab === 'rollout' ? 'csv' : 'md')}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{activeTab === 'single' ? 'Export Brief (.md)' : 'Export CSV'}</span>
@@ -692,7 +722,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                 <button
                   type="button"
                   onClick={() => handleExport('json')}
-                  className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:border-[#2563EB] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>JSON</span>
@@ -728,7 +758,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
       </div>
 
       {error && (
-        <div className="p-3.5 bg-red-500/10 border border-red-500/20 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium">
+        <div className="p-3.5 rounded-xl text-red-600 dark:text-red-400 text-xs font-medium">
           {error}
         </div>
       )}
@@ -736,7 +766,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
       {/* Main Split Workspace */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 min-h-[380px]">
         {/* Left: Source Asset Editor */}
-        <div className="lg:col-span-5 flex flex-col bg-white dark:bg-[#0B1424]/50 border border-slate-200 dark:border-white/10 rounded-2xl p-5 min-h-[340px]">
+        <div className="lg:col-span-5 flex flex-col rounded-2xl p-5 min-h-[340px]">
           <div className="flex justify-between items-center mb-3">
             <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
               {activeTab === 'batch' ? 'Batch Localization Strings (One per line)' : 'Source Asset Draft'}
@@ -761,16 +791,16 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
             }
             className="flex-1 w-full bg-transparent resize-none focus:outline-none text-sm leading-relaxed text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/50 dark:placeholder:text-[#A7B0C0]/40 overflow-y-auto custom-scrollbar"
           />
-          <div className="pt-3 mt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+          <div className="pt-3 mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
             <span>{sourceText.split('\n').filter((l) => l.trim()).length} lines</span>
             <span>{sourceText.length} chars</span>
           </div>
         </div>
 
         {/* Right: Operational Output */}
-        <div className="lg:col-span-7 flex flex-col bg-white dark:bg-[#0B1424]/50 border border-slate-200 dark:border-white/10 rounded-2xl p-5 min-h-[340px] relative">
+        <div className="lg:col-span-7 flex flex-col rounded-2xl p-5 min-h-[340px] relative">
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-[#080B12]/80 backdrop-blur-sm z-10 rounded-2xl">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-sm z-10 rounded-2xl">
               <div className="flex flex-col items-center gap-3">
                 <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#4DE4E8] border-t-transparent rounded-full animate-spin" />
                 <span className="text-xs font-medium text-[#0891B2] dark:text-[#4DE4E8]">
@@ -786,7 +816,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               (activeTab === 'batch' && batchResults.length === 0) ||
               (activeTab === 'rollout' && !strategyResult)) && (
               <div className="flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto py-12">
-                <div className="w-11 h-11 rounded-xl bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
+                <div className="w-11 h-11 rounded-xl text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
                   {activeTab === 'rollout' ? <Layers className="w-5 h-5" /> : <TranslateIcon className="w-5 h-5" />}
                 </div>
                 <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
@@ -807,7 +837,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           {/* Single Asset Result */}
           {activeTab === 'single' && translationResult && (
             <div className="space-y-5 overflow-y-auto custom-scrollbar pr-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
                 <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
                   <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8]">Localized Output</span>
                   <span aria-hidden="true">·</span>
@@ -816,20 +846,10 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                   <span>{assetType}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {onSendToDecisionScorer && (
-                    <button
-                      type="button"
-                      onClick={() => onSendToDecisionScorer(translationResult.culturallyAwareTranslation)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900/[0.05] dark:bg-white/[0.06] text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] flex items-center gap-1 whitespace-nowrap"
-                    >
-                      <Bolt className="w-3.5 h-3.5" />
-                      <span>Score Readiness</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={() => handleCopy('main', translationResult.culturallyAwareTranslation)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-900/[0.05] dark:bg-white/[0.06] text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-lg text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
                   >
                     {copiedStates['main'] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedStates['main'] ? 'Copied' : 'Copy'}</span>
@@ -842,7 +862,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               </div>
 
               {translationResult.pronunciation && (
-                <div className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0] bg-slate-900/[0.03] dark:bg-white/[0.04] px-3 py-2 rounded-lg">
+                <div className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0] px-3 py-2 rounded-lg">
                   <span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Pronunciation: </span>
                   {translationResult.pronunciation}
                 </div>
@@ -873,7 +893,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           {/* Multi-Market Strategy & Rollout Result */}
           {activeTab === 'rollout' && strategyResult && (
             <div className="space-y-6 overflow-y-auto custom-scrollbar pr-1">
-              <div className="space-y-3 pb-4 border-b border-slate-200 dark:border-white/10">
+              <div className="space-y-3 pb-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" />
@@ -906,7 +926,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               {strategyResult.strategyBrief.channelCadence?.length > 0 && (
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Distribution Channel Cadence</h4>
-                  <div className="divide-y divide-slate-200 dark:divide-white/10 border border-slate-200 dark:border-white/10 rounded-xl">
+                  <div className="rounded-xl">
                     {strategyResult.strategyBrief.channelCadence.map((c, idx) => (
                       <div key={idx} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div className="space-y-0.5">
@@ -924,9 +944,9 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               {strategyResult.strategyBrief.culturalAndRegulatoryRisks?.length > 0 && (
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Cultural &amp; Regulatory Risk Matrix</h4>
-                  <div className="overflow-x-auto border border-slate-200 dark:border-white/10 rounded-xl">
+                  <div className="overflow-x-auto rounded-xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-900/[0.03] dark:bg-white/[0.03] text-[#475569] dark:text-[#A7B0C0]">
+                      <thead className="text-[#475569] dark:text-[#A7B0C0]">
                         <tr>
                           <th className="p-2.5 font-semibold">Severity</th>
                           <th className="p-2.5 font-semibold">Market</th>
@@ -934,7 +954,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                           <th className="p-2.5 font-semibold">Mitigation</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-white/10">
+                      <tbody className="">
                         {strategyResult.strategyBrief.culturalAndRegulatoryRisks.map((r, i) => (
                           <tr key={i}>
                             <td
@@ -963,7 +983,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
               <div className="space-y-3">
                 <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Market Localization Matrix</h4>
                 {strategyResult.marketVariants.map((variant, idx) => (
-                  <div key={idx} className="p-4 rounded-xl border border-slate-200 dark:border-white/10 space-y-2.5">
+                  <div key={idx} className="p-4 rounded-xl space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{variant.targetLang}</span>
@@ -975,15 +995,6 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
-                        {onSendToDecisionScorer && (
-                          <button
-                            type="button"
-                            onClick={() => onSendToDecisionScorer(variant.localizedCopy)}
-                            className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] whitespace-nowrap"
-                          >
-                            Score Readiness
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => handleCopy(`var-${idx}`, variant.localizedCopy)}
@@ -999,7 +1010,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                       {variant.localizedCopy}
                     </p>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-white/10 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-xs">
                       <div>
                         <span className="text-[#475569] dark:text-[#A7B0C0] font-semibold block mb-0.5">Back-Translation QA</span>
                         <p className="text-[#475569] dark:text-[#A7B0C0] italic">{variant.literalBackTranslation}</p>
@@ -1018,7 +1029,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
           {/* Batch Results Table */}
           {activeTab === 'batch' && batchResults.length > 0 && (
             <div className="space-y-3 overflow-y-auto custom-scrollbar pr-1">
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200 dark:border-white/10">
+              <div className="flex items-center justify-between text-xs pb-2">
                 <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                   Localized String Queue ({batchResults.length} items)
                 </span>
@@ -1027,7 +1038,7 @@ const Studio: React.FC<StudioProps> = ({ isOffline, initialText = '', onSendToDe
                 </span>
               </div>
               {batchResults.map((item, idx) => (
-                <div key={idx} className="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 space-y-2">
+                <div key={idx} className="p-3.5 rounded-xl space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] block">

@@ -441,7 +441,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
                   opacity: lowerOpacity,
                 }
           }
-          className="absolute top-[11vh] sm:top-[12vh] inset-x-0 mx-auto z-10 w-[90vw] max-w-[1440px] h-[72vh] min-h-[500px] max-h-[780px] rounded-[20px] border border-[#C9A66B]/35 bg-[#1B1F20] shadow-[0_32px_95px_rgba(0,0,0,0.88)] overflow-hidden flex flex-col justify-end"
+          className="absolute top-[11vh] sm:top-[12vh] inset-x-0 mx-auto z-10 w-[90vw] max-w-[1440px] h-[72vh] min-h-[500px] max-h-[780px] rounded-[20px] bg-[#1B1F20] overflow-hidden flex flex-col justify-end"
         >
           <div
             className="absolute inset-x-0 top-0 h-28 pointer-events-none"
@@ -546,7 +546,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
             />
           </div>
 
-          <div className="relative z-20 px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#C9A66B]/15 bg-[#171B1C]/65 backdrop-blur-sm">
+          <div className="relative z-20 px-6 sm:px-10 py-4 flex flex-wrap items-center justify-between gap-4">
             <span className="text-[10px] font-mono-tabular uppercase tracking-[0.24em] text-[#C9A66B]">
               54 COUNTRIES · CULTURAL INTELLIGENCE ARCHITECTURE
             </span>
@@ -578,7 +578,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
                   opacity: upperOpacity,
                 }
           }
-          className="relative z-20 mx-auto w-[90vw] max-w-[1440px] h-[74vh] min-h-[520px] max-h-[800px] rounded-[20px] border border-[#C9A66B]/40 bg-[#202526]/95 shadow-[0_38px_100px_-20px_rgba(0,0,0,0.92),0_0_55px_-18px_rgba(201,166,107,0.16)] flex flex-col justify-between overflow-hidden px-5 sm:px-9 lg:px-12 py-5 sm:py-7"
+          className="relative z-20 mx-auto w-[90vw] max-w-[1440px] h-[74vh] min-h-[520px] max-h-[800px] rounded-[20px] bg-[#202526]/95 flex flex-col justify-between overflow-hidden px-5 sm:px-9 lg:px-12 py-5 sm:py-7"
         >
           <div
             className="absolute inset-0 pointer-events-none"
@@ -629,7 +629,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
               <button
                 type="button"
                 onClick={onGetStarted}
-                className="text-[#DDBB82] hover:text-[#F2EFE8] border border-[#C9A66B]/45 hover:border-[#DDBB82] px-3.5 py-1.5 rounded-[6px] transition-all whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#DDBB82]"
+                className="text-[#DDBB82] hover:text-[#F2EFE8] px-3.5 py-1.5 rounded-[6px] transition-all whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#DDBB82]"
               >
                 GET STARTED
               </button>
@@ -639,7 +639,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
               <button
                 type="button"
                 onClick={onGetStarted}
-                className="text-[10px] uppercase tracking-[0.2em] text-[#DDBB82] border border-[#C9A66B]/45 px-2.5 py-1 rounded-[5px] whitespace-nowrap"
+                className="text-[10px] uppercase tracking-[0.2em] text-[#DDBB82] px-2.5 py-1 rounded-[5px] whitespace-nowrap"
               >
                 GET STARTED
               </button>
@@ -656,7 +656,7 @@ const OlhoArchitecturalHero: React.FC<OlhoArchitecturalHeroProps> = ({
           </header>
 
           {mobileNavOpen && (
-            <div className="md:hidden relative z-30 mt-2 rounded-xl border border-[#C9A66B]/30 bg-[#171B1C]/95 px-4 py-3 flex flex-col gap-2.5 text-[11px] uppercase tracking-[0.2em] text-[#C9A66B]">
+            <div className="md:hidden relative z-30 mt-2 rounded-xl bg-[#171B1C]/95 px-4 py-3 flex flex-col gap-2.5 text-[11px] uppercase tracking-[0.2em] text-[#C9A66B]">
               <button
                 type="button"
                 onClick={() => {

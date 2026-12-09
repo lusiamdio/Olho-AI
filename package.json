@@ -12,6 +12,7 @@
   "dependencies": {
     "@google/genai": "^3.8.0",
     "@supabase/supabase-js": "^2.89.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
@@ -24,6 +25,7 @@
     "marked": "^17.0.1",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
+    "tailwindcss": "^4.3.5",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
     "ws": "^8.23.1"

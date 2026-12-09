@@ -53,7 +53,7 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
     <header
       className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 ${
         scrolled
-          ? 'bg-[#F6F8FC]/85 dark:bg-[#080B12]/80 backdrop-blur-md'
+          ? 'bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md'
           : 'bg-transparent'
       }`}
     >
@@ -98,10 +98,10 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute left-0 top-full pt-2 w-64"
                 >
-                  <div className="rounded-xl bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-md p-2 shadow-2xl">
+                  <div className="rounded-xl bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md p-2">
                     <button
                       onClick={() => handleLinkClick('engine-section')}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5 transition-colors block"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block"
                     >
                       <span className="block text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                         Intelligence Engine
@@ -112,7 +112,7 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                     </button>
                     <button
                       onClick={() => handleLinkClick('showcase-section')}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5 transition-colors block"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block"
                     >
                       <span className="block text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                         Interactive Workspace
@@ -126,7 +126,7 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                         setOpenDropdown(null);
                         onOpenStudio();
                       }}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-[#397BFF]/10 transition-colors block mt-1"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block mt-1"
                     >
                       <span className="block text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
                         Launch Olho Studio
@@ -164,10 +164,10 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                   className="absolute left-0 top-full pt-2 w-64"
                 >
-                  <div className="rounded-xl bg-white/95 dark:bg-[#0B1424]/95 backdrop-blur-md p-2 shadow-2xl">
+                  <div className="rounded-xl bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md p-2">
                     <button
                       onClick={() => handleLinkClick('discovery-section')}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5 transition-colors block"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block"
                     >
                       <span className="block text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                         Continental Discovery
@@ -178,7 +178,7 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                     </button>
                     <button
                       onClick={() => handleLinkClick('network-section')}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5 transition-colors block"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block"
                     >
                       <span className="block text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                         54-Country Network
@@ -189,7 +189,7 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                     </button>
                     <button
                       onClick={() => handlePageClick('useCases')}
-                      className="w-full text-left px-3.5 py-2.5 rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5 transition-colors block"
+                      className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block"
                     >
                       <span className="block text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
                         Sector Use Cases
@@ -256,25 +256,25 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
             transition={{ duration: 0.18 }}
             className="lg:hidden bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-lg px-4 py-5 space-y-2 shadow-xl"
           >
-            <button onClick={() => handleLinkClick('engine-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5">
+            <button onClick={() => handleLinkClick('engine-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg">
               Platform
             </button>
-            <button onClick={() => handleLinkClick('discovery-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5">
+            <button onClick={() => handleLinkClick('discovery-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg">
               Solutions
             </button>
-            <button onClick={() => handleLinkClick('empower-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5">
+            <button onClick={() => handleLinkClick('empower-section')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg">
               Industries
             </button>
-            <button onClick={() => handlePageClick('about')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5">
+            <button onClick={() => handlePageClick('about')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg">
               Company
             </button>
-            <button onClick={() => handlePageClick('testimonials')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5">
+            <button onClick={() => handlePageClick('testimonials')} className="block w-full text-left px-3 py-2.5 text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] rounded-lg">
               Insights
             </button>
             <div className="pt-3 flex flex-col gap-2">
               <button
                 onClick={toggleTheme}
-                className="w-full py-2.5 px-4 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] bg-slate-900/5 dark:bg-white/5 rounded-lg flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] rounded-lg flex items-center justify-center gap-2"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-[#4DE4E8]" /> : <Moon className="w-4 h-4 text-[#2563EB]" />}
                 <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>

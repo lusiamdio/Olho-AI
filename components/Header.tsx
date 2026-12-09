@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sun, Moon } from 'lucide-react';
-import type { User } from '../types';
+import type { User, TokenWallet } from '../types';
 import { MenuIcon, LogoutIcon, BoltIcon } from './Icons';
 import OlhoLogo from './olho/OlhoLogo';
 import { useTheme } from '../contexts/ThemeContext';
@@ -10,6 +10,7 @@ interface HeaderProps {
   targetLangName?: string;
   isChatActive: boolean;
   currentUser: User | null;
+  wallet: TokenWallet | null;
   onUpgradeClick: () => void;
   onProfileClick: () => void;
   tone?: string;
@@ -23,6 +24,7 @@ const Header: React.FC<HeaderProps> = ({
   targetLangName,
   isChatActive,
   currentUser,
+  wallet,
   onUpgradeClick,
   onProfileClick,
   tone,
@@ -30,13 +32,14 @@ const Header: React.FC<HeaderProps> = ({
   onLogout,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const availableTokens = wallet?.availableTokens ?? currentUser?.token_balance ?? 1000;
 
   return (
-    <header className="h-16 flex items-center justify-between px-6 bg-[#F6F8FC]/85 dark:bg-[#080B12]/85 backdrop-blur-md flex-shrink-0 z-40 sticky top-0 transition-colors duration-300">
+    <header className="h-16 flex items-center justify-between px-6 bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md flex-shrink-0 z-40 sticky top-0 transition-colors duration-300">
       <div className="flex items-center gap-4">
         <button
           onClick={onToggleSidebar}
-          className="p-2 text-[#475569] dark:text-[#A7B0C0] md:hidden hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors rounded-lg hover:bg-slate-900/5 dark:hover:bg-white/5"
+          className="p-2 text-[#475569] dark:text-[#A7B0C0] md:hidden hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors rounded-lg"
           aria-label="Open menu"
         >
           <MenuIcon className="w-5 h-5" />
@@ -68,15 +71,15 @@ const Header: React.FC<HeaderProps> = ({
 
         {currentUser && (
           <div className="flex items-center gap-3 h-8">
-            {currentUser.plan !== 'Entreprise' && (
-              <button
-                onClick={onUpgradeClick}
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-[#2563EB]/10 dark:bg-[#397BFF]/15 text-[#2563EB] dark:text-[#4DE4E8] text-xs font-semibold rounded-lg hover:bg-[#2563EB] dark:hover:bg-[#397BFF] hover:text-[#F5F7FA] transition-colors mr-1 whitespace-nowrap"
-              >
-                <BoltIcon className="w-3.5 h-3.5" />
-                <span>{currentUser.plan === 'Free' ? 'Upgrade to Pro' : 'Upgrade'}</span>
-              </button>
-            )}
+            <button
+              onClick={onUpgradeClick}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-[#2563EB] dark:text-[#4DE4E8] text-xs font-semibold rounded-lg hover:bg-[#2563EB] dark:hover:bg-[#397BFF] hover:text-[#F5F7FA] transition-colors mr-1 whitespace-nowrap font-mono-tabular"
+              title="View or buy Olho AI tokens ($0.89 / 100 tokens)"
+            >
+              <BoltIcon className="w-3.5 h-3.5" />
+              <span>{availableTokens.toLocaleString()} tokens</span>
+              <span className="opacity-70">· Top up</span>
+            </button>
             <button
               onClick={onProfileClick}
               className="flex items-center gap-2 group cursor-pointer hover:opacity-85 transition-opacity"
@@ -90,7 +93,7 @@ const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={onLogout}
-              className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 dark:hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+              className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
               title="Sign Out"
             >
               <LogoutIcon className="w-4 h-4" />

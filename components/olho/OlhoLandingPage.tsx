@@ -298,7 +298,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
         type="button"
         onClick={toggleTheme}
         aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/85 dark:bg-[#0B1424]/85 backdrop-blur-md text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] shadow-lg hover:scale-105 transition-all"
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] shadow-lg hover:scale-105 transition-all"
       >
         {theme === 'dark' ? (
           <>

@@ -76,7 +76,7 @@ const TESTIMONIALS: TestimonialItem[] = [
     role: 'Executive Localization Producer',
     organization: 'Atelier Lumière Studios',
     region: 'Kinshasa · Central Africa',
-    outcome: 'Unified script & studio pipeline',
+    outcome: 'Unified localization & studio pipeline',
   },
 ];
 
@@ -375,7 +375,7 @@ export const Auth: React.FC<AuthProps> = ({
                       className={`h-1.5 rounded-full transition-all ${
                         idx === testimonialIdx
                           ? 'w-6 bg-[#2563EB] dark:bg-[#DDBB82]'
-                          : 'w-2 bg-slate-300 dark:bg-[#C9A66B]/30 hover:bg-slate-400 dark:hover:bg-[#C9A66B]/60'
+                          : 'w-2 hover:bg-slate-400'
                       }`}
                     />
                   ))}
@@ -478,7 +478,7 @@ export const Auth: React.FC<AuthProps> = ({
                     type="button"
                     onClick={handleGoogleAuth}
                     disabled={isLoading}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900/[0.04] hover:bg-slate-900/[0.08] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 text-[#0B1424] dark:text-[#F2EFE8] text-xs sm:text-sm"
+                    className="w-full py-2.5 px-4 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 text-[#0B1424] dark:text-[#F2EFE8] text-xs sm:text-sm"
                   >
                     <GoogleIcon className="w-4 h-4" />
                     <span>
@@ -512,7 +512,7 @@ export const Auth: React.FC<AuthProps> = ({
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         autoComplete="name"
-                        className="w-full pl-10 pr-4 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
                         placeholder="Your full name"
                         required
                       />
@@ -537,7 +537,7 @@ export const Auth: React.FC<AuthProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       autoComplete="email"
-                      className="w-full pl-10 pr-4 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                      className="w-full pl-10 pr-4 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
                       placeholder="Your email address"
                       required
                     />
@@ -575,7 +575,7 @@ export const Auth: React.FC<AuthProps> = ({
                         autoComplete={
                           authView === 'signin' ? 'current-password' : 'new-password'
                         }
-                        className="w-full pl-10 pr-10 py-3 bg-slate-900/[0.04] dark:bg-white/[0.04] rounded-xl focus:bg-slate-900/[0.06] dark:focus:bg-white/[0.07] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
                         placeholder="Your password"
                         required
                       />
