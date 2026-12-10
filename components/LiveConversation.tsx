@@ -4,6 +4,7 @@ import LanguageSelector from './LanguageSelector';
 import ToneSelector from './ToneSelector';
 import { MicrophoneIcon, StopIcon, ZoomIcon, LiveIcon, SendIcon } from './Icons';
 import { parseZoomLink, authenticateZoom, connectBotToMeeting } from '../services/zoomService';
+import { safeParseJson } from '../services/tokenClient';
 import {
   PCM_WORKLET_CODE,
   encodeFloat32ToPcmBase64,
@@ -66,7 +67,7 @@ const LiveConversation: React.FC = () => {
 
   useEffect(() => {
     fetch('/api/live/voices')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? safeParseJson<any>(r) : null))
       .then((data) => {
         if (data?.voices?.length) {
           const mapped = data.voices.slice(0, 24).map((v: any) => ({

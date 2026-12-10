@@ -7,14 +7,15 @@ import type {
   MeetingUtterance,
   MeetingWebhookLog,
 } from '../types';
+import { safeParseJson } from './tokenClient';
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  const data = await safeParseJson<any>(res);
+  if (!res.ok || data?._convertedFromHtml) {
     throw new Error(data?.error || `Request failed with status ${res.status}`);
   }
   return data as T;

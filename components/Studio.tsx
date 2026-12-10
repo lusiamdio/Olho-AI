@@ -13,8 +13,9 @@ import {
   Layers,
   Check,
   Copy,
+  ExternalLink,
 } from 'lucide-react';
-import type { TranslationResult, LinguisticAnalysis } from '../types';
+import type { TranslationResult, LinguisticAnalysis, LocalizationAuthenticityReport } from '../types';
 import * as geminiService from '../services/geminiService';
 import type { GlossaryTerm, LocalizationStrategyResponse } from '../services/geminiService';
 import { getOfflineTranslation, getBatchOfflineTranslations } from '../services/offlineService';
@@ -119,6 +120,131 @@ const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
   </div>
 );
 
+const AuthenticityAuditPanel: React.FC<{
+  report: LocalizationAuthenticityReport;
+  onCopyUrl: (url: string) => void;
+  copied: boolean;
+}> = ({ report, onCopyUrl, copied }) => {
+  const verdictTone =
+    report.verdict === 'Verified Authentic'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : report.verdict === 'Conditional — Review Register'
+        ? 'text-amber-600 dark:text-amber-400'
+        : 'text-red-600 dark:text-red-400';
+
+  const metrics = [
+    { label: 'Cultural Authenticity', value: report.dimensions.culturalAuthenticity },
+    { label: 'Linguistic Precision', value: report.dimensions.linguisticPrecision },
+    { label: 'Meaning Fidelity', value: report.dimensions.meaningFidelity },
+    { label: 'Grounding', value: report.dimensions.hallucinationResistance },
+    { label: 'Glossary Lock', value: report.dimensions.glossaryCompliance },
+  ];
+
+  return (
+    <div className="pt-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className={`w-4 h-4 ${verdictTone}`} />
+          <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+            Authenticity Audit
+          </span>
+          <span className={`text-xs font-semibold ${verdictTone}`}>{report.verdict}</span>
+        </div>
+        <div className="flex items-center gap-3 text-xs font-mono-tabular">
+          <span className="font-bold text-[#0891B2] dark:text-[#4DE4E8]">{report.overallScore}%</span>
+          <span className="text-[#475569] dark:text-[#A7B0C0]">
+            {report.hardwareTelemetry.generationLatencyMs}ms gen · {report.hardwareTelemetry.evaluationLatencyMs}ms eval ·{' '}
+            {report.hardwareTelemetry.tokensPerSec} tok/s
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        {metrics.map((m) => (
+          <div key={m.label} className="space-y-1">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-[#475569] dark:text-[#A7B0C0] truncate">{m.label}</span>
+              <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{m.value}%</span>
+            </div>
+            <div className="h-1 w-full rounded-full overflow-hidden bg-slate-200/60 dark:bg-slate-800/80">
+              <div
+                className="h-full bg-[#2563EB] dark:bg-[#4DE4E8]"
+                style={{ width: `${Math.min(100, Math.max(0, m.value))}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+        <div className="space-y-1">
+          <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+            Benchmark &amp; Auditor Assessment ({report.benchmarkPack})
+          </span>
+          <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">{report.auditorRationale}</p>
+          {report.authenticityGaps && report.authenticityGaps !== 'No material authenticity gaps detected.' && (
+            <p className="text-amber-600 dark:text-amber-400 text-[11px] mt-1">
+              Note: {report.authenticityGaps}
+            </p>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+            Verified Checks &amp; Continuous Baseline
+          </span>
+          <ul className="space-y-0.5 text-[11px] text-[#0B1424]/80 dark:text-[#F5F7FA]/80">
+            {report.matchedCriteria.map((c, idx) => (
+              <li key={idx}>• {c}</li>
+            ))}
+          </ul>
+          {report.continuousMonitoring.priorAverageScore !== null && (
+            <p
+              className={`text-[11px] font-mono-tabular ${
+                report.continuousMonitoring.driftDetected
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-[#475569] dark:text-[#A7B0C0]'
+              }`}
+            >
+              Rolling baseline: {report.continuousMonitoring.priorAverageScore}% (
+              {report.continuousMonitoring.driftDelta >= 0 ? '+' : ''}
+              {report.continuousMonitoring.driftDelta} pts)
+              {report.continuousMonitoring.driftMessage ? ` — ${report.continuousMonitoring.driftMessage}` : ''}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {report.attestation && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+          <span className="truncate">
+            Certificate {report.attestation.reportCode} · SHA-256 {report.attestation.payloadHash.slice(0, 14)}… ·{' '}
+            ${report.hardwareTelemetry.estimatedCostPer1kUsd}/1k req ({report.hardwareTelemetry.hostCpuCores} vCPU)
+          </span>
+          {report.attestation.verifyUrl && (
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => onCopyUrl(report.attestation!.verifyUrl!)}
+                className="text-[#2563EB] dark:text-[#4DE4E8] hover:underline flex items-center gap-1"
+              >
+                {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{copied ? 'Link Copied' : 'Copy Verify Link'}</span>
+              </button>
+              <a
+                href={report.attestation.verifyUrl}
+                className="text-[#0891B2] dark:text-[#4DE4E8] hover:underline flex items-center gap-1"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>Verify Certificate</span>
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 function downloadFile(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -184,6 +310,7 @@ const Studio: React.FC<StudioProps> = ({
 
   const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
   const [batchResults, setBatchResults] = useState<TranslationResult[]>([]);
+  const [batchAuthenticity, setBatchAuthenticity] = useState<LocalizationAuthenticityReport | null>(null);
   const [strategyResult, setStrategyResult] = useState<LocalizationStrategyResponse | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -306,13 +433,18 @@ const Studio: React.FC<StudioProps> = ({
         const inputs = sourceText.split('\n').map((l) => l.trim()).filter(Boolean);
         if (inputs.length === 0) throw new Error('Provide at least one non-empty line.');
         setBatchResults([]);
-        const results = isOffline
-          ? await getBatchOfflineTranslations(inputs, sourceLang, targetLang)
-          : await geminiService.getBatchTranslations(inputs, sourceLang, targetLang, tone, context, targetRegion, {
-              glossaryTerms,
-              assetType,
-            });
-        setBatchResults(results);
+        setBatchAuthenticity(null);
+        if (isOffline) {
+          const results = await getBatchOfflineTranslations(inputs, sourceLang, targetLang);
+          setBatchResults(results);
+        } else {
+          const res = await geminiService.getBatchTranslations(inputs, sourceLang, targetLang, tone, context, targetRegion, {
+            glossaryTerms,
+            assetType,
+          });
+          setBatchResults(res.items);
+          setBatchAuthenticity(res.authenticityEvaluation || null);
+        }
       } else if (activeTab === 'rollout') {
         if (isOffline) {
           throw new Error('Multi-market strategy rollout requires an active network connection.');
@@ -420,6 +552,7 @@ const Studio: React.FC<StudioProps> = ({
       if (format === 'json') {
         downloadFile(`olho-localization-${stamp}.json`, JSON.stringify(translationResult, null, 2), 'application/json');
       } else {
+        const auth = translationResult.authenticityEvaluation;
         const md = [
           `# Localization Output (${sourceLang} → ${targetLang} · ${targetRegion})`,
           `**Asset Type:** ${assetType} | **Persona:** ${tone}`,
@@ -432,6 +565,17 @@ const Studio: React.FC<StudioProps> = ({
           ``,
           `## Cultural & Strategic Rationale`,
           translationResult.explanation,
+          ...(auth
+            ? [
+                ``,
+                `## Authenticity Evaluation (${auth.verdict} · ${auth.overallScore}%)`,
+                `- **Cultural Authenticity:** ${auth.dimensions.culturalAuthenticity}%`,
+                `- **Linguistic Precision:** ${auth.dimensions.linguisticPrecision}%`,
+                `- **Meaning Fidelity:** ${auth.dimensions.meaningFidelity}%`,
+                `- **Assessment:** ${auth.auditorRationale}`,
+                ...(auth.attestation ? [`- **Certificate:** ${auth.attestation.reportCode} (SHA-256 ${auth.attestation.payloadHash})`] : []),
+              ]
+            : []),
         ].join('\n');
         downloadFile(`olho-localization-${stamp}.md`, md, 'text/markdown');
       }
@@ -887,6 +1031,14 @@ const Studio: React.FC<StudioProps> = ({
               </div>
 
               {translationResult.linguisticAnalysis && <LinguisticDeepDive analysis={translationResult.linguisticAnalysis} />}
+
+              {translationResult.authenticityEvaluation && (
+                <AuthenticityAuditPanel
+                  report={translationResult.authenticityEvaluation}
+                  copied={Boolean(copiedStates['auth-single'])}
+                  onCopyUrl={(url) => handleCopy('auth-single', url)}
+                />
+              )}
             </div>
           )}
 
@@ -1023,6 +1175,13 @@ const Studio: React.FC<StudioProps> = ({
                   </div>
                 ))}
               </div>
+              {strategyResult.authenticityEvaluation && (
+                <AuthenticityAuditPanel
+                  report={strategyResult.authenticityEvaluation}
+                  copied={Boolean(copiedStates['auth-rollout'])}
+                  onCopyUrl={(url) => handleCopy('auth-rollout', url)}
+                />
+              )}
             </div>
           )}
 
@@ -1037,6 +1196,13 @@ const Studio: React.FC<StudioProps> = ({
                   {targetLang} · {targetRegion}
                 </span>
               </div>
+              {batchAuthenticity && (
+                <AuthenticityAuditPanel
+                  report={batchAuthenticity}
+                  copied={Boolean(copiedStates['auth-batch'])}
+                  onCopyUrl={(url) => handleCopy('auth-batch', url)}
+                />
+              )}
               {batchResults.map((item, idx) => (
                 <div key={idx} className="p-3.5 rounded-xl space-y-2">
                   <div className="flex items-start justify-between gap-3">

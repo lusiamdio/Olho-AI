@@ -21,6 +21,7 @@ export type View =
   | 'liveTranslate'
   | 'docAnalyzer'
   | 'research'
+  | 'researchPipeline'
   | 'about'
   | 'demo'
   | 'useCases'
@@ -68,6 +69,43 @@ export interface LinguisticAnalysis {
   glottolog?: GlottologData;
 }
 
+export interface LocalizationAuthenticityReport {
+  overallScore: number;
+  verdict: 'Verified Authentic' | 'Conditional — Review Register' | 'Low Authenticity';
+  dimensions: {
+    culturalAuthenticity: number;
+    linguisticPrecision: number;
+    meaningFidelity: number;
+    hallucinationResistance: number;
+    glossaryCompliance: number;
+  };
+  benchmarkPack: string;
+  matchedCriteria: string[];
+  auditorRationale: string;
+  authenticityGaps: string;
+  hardwareTelemetry: {
+    generationLatencyMs: number;
+    evaluationLatencyMs: number;
+    tokensPerSec: number;
+    estimatedCostPer1kUsd: number;
+    hostCpuCores: number;
+    hostArch: string;
+  };
+  continuousMonitoring: {
+    runId: string;
+    priorAverageScore: number | null;
+    driftDelta: number;
+    driftDetected: boolean;
+    driftMessage: string | null;
+  };
+  attestation: {
+    reportCode: string;
+    payloadHash: string;
+    signatureHmac: string;
+    verifyUrl: string | null;
+  } | null;
+}
+
 export interface TranslationResult {
   directTranslation: string;
   culturallyAwareTranslation: string;
@@ -75,6 +113,7 @@ export interface TranslationResult {
   pronunciation?: string;
   original?: string;
   linguisticAnalysis?: LinguisticAnalysis;
+  authenticityEvaluation?: LocalizationAuthenticityReport;
 }
 
 export interface EmailLocalizationResult {
@@ -603,4 +642,375 @@ export interface ContractAnalyticsResponse {
     }[];
     recentEvents: (ContractInteractionEvent & { contractTitle?: string })[];
 }
+
+// --- AI Evaluation, African Benchmarks, Hardware Performance & Verifiable Reports --- //
+export type EvalModelId = 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite' | 'external-candidate';
+export type EvalRunMode = 'benchmark' | 'independent' | 'comparison' | 'continuous';
+export type EvalDecisionStatus = 'approved' | 'conditional' | 'rejected';
+
+export interface EvalBenchmarkCase {
+    id: string;
+    title: string;
+    region: string;
+    country: string;
+    language: string;
+    domain: string;
+    prompt: string;
+    expectedCriteria: string;
+}
+
+export interface EvalBenchmarkPack {
+    id: string;
+    name: string;
+    category: string;
+    regions: string[];
+    languages: string[];
+    description: string;
+    cases: EvalBenchmarkCase[];
+}
+
+export interface HardwareTargetProfile {
+    id: string;
+    name: string;
+    tier: string;
+    accelerator: string;
+    vramOrRam: string;
+    baseLatencyMs: number;
+    throughputTokensPerSec: number;
+    costPerMillionInputUsd: number;
+    costPerMillionOutputUsd: number;
+    fixedMonthlyInfraUsd: number;
+    sovereigntyNote: string;
+}
+
+export interface EvalCaseScores {
+    accuracy: number;
+    culturalFidelity: number;
+    linguisticPrecision: number;
+    hallucinationResistance: number;
+    instructionAdherence: number;
+    overall: number;
+}
+
+export interface EvalCaseResult {
+    caseId: string;
+    title: string;
+    region: string;
+    country: string;
+    language: string;
+    domain: string;
+    prompt: string;
+    modelOutput: string;
+    expectedCriteria: string;
+    scores: EvalCaseScores;
+    judgeRationale: string;
+    gapAnalysis: string;
+    latencyMs: number;
+    promptTokens: number;
+    outputTokens: number;
+    totalTokens: number;
+    tokensPerSec: number;
+    estimatedCostUsd: number;
+}
+
+export interface EvalHostHardwareSnapshot {
+    cpuModel: string;
+    cpuCores: number;
+    platformArch: string;
+    memoryUsedMb: number;
+    memoryTotalMb: number;
+    nodeVersion: string;
+}
+
+export interface EvalHardwareComparisonRow {
+    profileId: string;
+    profileName: string;
+    tier: string;
+    projectedP95LatencyMs: number;
+    projectedThroughputTps: number;
+    estimatedCostPer1kUsd: number;
+    monthlyTcoUsd: number;
+    meetsLatencySla: boolean;
+}
+
+export interface EvalRunRecord {
+    id: string;
+    userId: string;
+    title: string;
+    mode: EvalRunMode;
+    modelId: string;
+    baselineModelId: string | null;
+    packId: string;
+    packName: string;
+    targetHardware: string;
+    status: 'completed' | 'failed';
+    overallScore: number;
+    africanContextScore: number;
+    accuracyScore: number;
+    hallucinationScore: number;
+    linguisticScore: number;
+    instructionScore: number;
+    avgLatencyMs: number;
+    p50LatencyMs: number;
+    p95LatencyMs: number;
+    p99LatencyMs: number;
+    avgTokensPerSec: number;
+    totalPromptTokens: number;
+    totalOutputTokens: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    costPer1kRequestsUsd: number;
+    qualityPerDollar: number;
+    decisionStatus: EvalDecisionStatus;
+    caseResults: EvalCaseResult[];
+    baselineResults: EvalCaseResult[] | null;
+    baselineSummary: {
+        modelId: string;
+        overallScore: number;
+        africanContextScore: number;
+        avgLatencyMs: number;
+        p95LatencyMs: number;
+        costPer1kRequestsUsd: number;
+    } | null;
+    hostSnapshot: EvalHostHardwareSnapshot;
+    pipelineId: string | null;
+    driftDetected: boolean;
+    driftDelta: number;
+    createdAt: string;
+}
+
+export interface EvalPipeline {
+    id: string;
+    userId: string;
+    name: string;
+    modelId: string;
+    packId: string;
+    targetHardware: string;
+    cadence: 'hourly' | 'daily' | 'weekly' | 'on_deploy';
+    qualityThreshold: number;
+    maxP95LatencyMs: number;
+    maxCostPer1kUsd: number;
+    enabled: boolean;
+    lastRunId: string | null;
+    lastRunAt: string | null;
+    nextRunAt: string | null;
+    lastScore: number | null;
+    lastP95LatencyMs: number | null;
+    consecutivePasses: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface EvalDriftAlert {
+    id: string;
+    userId: string;
+    pipelineId: string | null;
+    pipelineName: string | null;
+    runId: string;
+    severity: 'warning' | 'critical';
+    metric: string;
+    baselineValue: number;
+    observedValue: number;
+    thresholdValue: number;
+    message: string;
+    acknowledged: boolean;
+    createdAt: string;
+}
+
+export interface EvalVerifiableReport {
+    id: string;
+    reportCode: string;
+    userId: string;
+    runId: string;
+    title: string;
+    organizationName: string;
+    intendedUse: string;
+    jurisdictionCode: string;
+    modelEvaluated: string;
+    decisionVerdict: 'Approved for Production' | 'Conditional — Monitor Drift' | 'Failed Governance Threshold';
+    executiveSummary: string;
+    overallScore: number;
+    africanContextScore: number;
+    p95LatencyMs: number;
+    costPer1kUsd: number;
+    payloadHash: string;
+    signatureHmac: string;
+    canonicalPayload: string;
+    shareToken: string | null;
+    shareEnabled: boolean;
+    verifyUrl: string | null;
+    verifyCount: number;
+    lastVerifiedAt: string | null;
+    issuedAt: string;
+}
+
+export interface EvalOverviewResponse {
+    runs: EvalRunRecord[];
+    pipelines: EvalPipeline[];
+    alerts: EvalDriftAlert[];
+    reports: EvalVerifiableReport[];
+    hostSnapshot: EvalHostHardwareSnapshot;
+    summary: {
+        totalRuns: number;
+        avgOverallScore: number;
+        avgAfricanContextScore: number;
+        avgP95LatencyMs: number;
+        avgCostPer1kUsd: number;
+        activePipelines: number;
+        openAlerts: number;
+        issuedReports: number;
+    };
+}
+
+export type ResearchPipelineStageStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface ResearchPipelineStageProgress {
+    stageNumber: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    key: 'question' | 'planning' | 'discovery' | 'extraction' | 'investigation' | 'synthesis' | 'report';
+    label: string;
+    status: ResearchPipelineStageStatus;
+    startedAt?: string;
+    completedAt?: string;
+    summary?: string;
+    error?: string;
+}
+
+export interface ResearchObjective {
+    id: string;
+    objective: string;
+    subQuestions: string[];
+    targetDisciplines: string[];
+    searchQueries: string[];
+    expectedEvidenceType: string;
+}
+
+export interface ResearchPlan {
+    normalizedQuestion: string;
+    scopeAndAssumptions: string;
+    methodology: string;
+    objectives: ResearchObjective[];
+    inclusionCriteria: string[];
+    exclusionCriteria: string[];
+}
+
+export interface ResearchDiscoveredSource {
+    index: number;
+    id: string;
+    title: string;
+    uri: string;
+    domain: string;
+    sourceType: 'Academic Publication' | 'Institutional Report' | 'Policy / Regulatory' | 'Central Bank / Official Data' | 'Industry Brief';
+    publisherOrInstitution: string;
+    yearOrRecency: string;
+    relevanceNote: string;
+    authorityTier: 'Primary / Official' | 'Peer-Reviewed / Academic' | 'Institutional / Think-Tank' | 'Secondary Trade';
+}
+
+export interface ResearchEvidenceItem {
+    id: string;
+    sourceIndex: number;
+    sourceTitle: string;
+    sourceUri: string;
+    objectiveId: string;
+    claimOrFinding: string;
+    groundedExcerpt: string;
+    evidenceType: 'Empirical Statistic' | 'Policy Mandate' | 'Case Study' | 'Legal Provision' | 'Qualitative Observation';
+    relevanceScore: number;
+    authorityScore: number;
+    compositeRankScore: number;
+    limitations: string;
+}
+
+export interface ResearchAgentClaimVerification {
+    claim: string;
+    evidenceIds: string[];
+    sourceCitations: number[];
+    verdict: 'Corroborated' | 'Partially Supported' | 'Contested' | 'Insufficient Evidence';
+    confidence: number;
+    rationale: string;
+}
+
+export interface ResearchAgentFinding {
+    agentId: 'empirical_analyst' | 'institutional_policy' | 'skeptical_auditor';
+    agentName: string;
+    specialty: string;
+    executiveSummary: string;
+    keyInsights: string[];
+    claimVerifications: ResearchAgentClaimVerification[];
+    gapsIdentified: string[];
+    completedAt: string;
+}
+
+export interface ResearchContradictionItem {
+    topic: string;
+    positionA: string;
+    citationsA: number[];
+    positionB: string;
+    citationsB: number[];
+    resolutionAssessment: string;
+}
+
+export interface ResearchSynthesis {
+    consolidatedThemes: {
+        theme: string;
+        summary: string;
+        citations: number[];
+        confidence: 'High' | 'Moderate' | 'Low';
+    }[];
+    contradictions: ResearchContradictionItem[];
+    methodologicalLimitations: string[];
+    evidenceGaps: string[];
+    overallConfidence: number;
+    evidenceCoveragePct: number;
+}
+
+export interface ResearchFinalReport {
+    title: string;
+    subtitle: string;
+    executiveSummary: string;
+    methodologySection: string;
+    sections: {
+        heading: string;
+        bodyMarkdown: string;
+        citations: number[];
+    }[];
+    policyAndStrategicRecommendations: {
+        recommendation: string;
+        stakeholder: string;
+        priority: 'Immediate' | 'Medium-Term' | 'Structural';
+        supportingCitations: number[];
+    }[];
+    bibliography: {
+        index: number;
+        title: string;
+        publisher: string;
+        sourceType: string;
+        uri: string;
+    }[];
+    fullMarkdown: string;
+}
+
+export interface ResearchPipelineRun {
+    id: string;
+    userId: string;
+    question: string;
+    region: string;
+    disciplinaryLens: string;
+    seedUrls: string[];
+    status: 'running' | 'completed' | 'failed';
+    currentStage: number;
+    errorMessage: string | null;
+    tokensCharged: number;
+    stages: ResearchPipelineStageProgress[];
+    plan: ResearchPlan | null;
+    searchQueriesExecuted: string[];
+    sources: ResearchDiscoveredSource[];
+    evidence: ResearchEvidenceItem[];
+    agentFindings: ResearchAgentFinding[];
+    synthesis: ResearchSynthesis | null;
+    finalReport: ResearchFinalReport | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
 

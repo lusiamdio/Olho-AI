@@ -3,9 +3,10 @@ import type {
   EmailLocalizationResult,
   TranscriptionStyle,
   MeetingAnalysisResult,
+  LocalizationAuthenticityReport,
 } from '../types';
 import { GLOTTOLOG_METADATA } from '../constants';
-import { authorizedFetch } from './tokenClient';
+import { authorizedFetch, safeParseJson } from './tokenClient';
 
 async function postJson<T>(url: string, body: any): Promise<T> {
   const res = await authorizedFetch(url, {
@@ -13,8 +14,8 @@ async function postJson<T>(url: string, body: any): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  const data = await safeParseJson<any>(res);
+  if (!res.ok || data?._convertedFromHtml) {
     throw new Error(data?.error || `Request failed with status ${res.status}`);
   }
   return data as T;
@@ -62,6 +63,12 @@ export interface LocalizationStrategyResponse {
     glossaryNotes?: string;
     culturalRationale: string;
   }[];
+  authenticityEvaluation?: LocalizationAuthenticityReport;
+}
+
+export interface BatchTranslationWithAuthResult {
+  items: TranslationResult[];
+  authenticityEvaluation?: LocalizationAuthenticityReport;
 }
 
 export async function getNuancedTranslation(
@@ -158,9 +165,9 @@ export async function getBatchTranslations(
   context: string,
   targetRegion?: string,
   options?: { glossaryTerms?: GlossaryTerm[]; assetType?: string }
-): Promise<TranslationResult[]> {
+): Promise<BatchTranslationWithAuthResult> {
   const glottologInfo = GLOTTOLOG_METADATA[targetLang] || null;
-  return postJson<TranslationResult[]>('/api/gemini/batch-translate', {
+  const raw = await postJson<TranslationResult[] | BatchTranslationWithAuthResult>('/api/gemini/batch-translate', {
     texts,
     sourceLang,
     targetLang,
@@ -171,4 +178,11 @@ export async function getBatchTranslations(
     glossaryTerms: options?.glossaryTerms,
     assetType: options?.assetType,
   });
+  if (Array.isArray(raw)) {
+    return { items: raw, authenticityEvaluation: raw[0]?.authenticityEvaluation };
+  }
+  return {
+    items: Array.isArray(raw?.items) ? raw.items : [],
+    authenticityEvaluation: raw?.authenticityEvaluation,
+  };
 }

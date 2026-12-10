@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Download, AlertTriangle, ListChecks, ShieldCheck } from 'lucide-react';
 import { DocIcon, AttachmentIcon, CheckIcon, SendIcon } from './Icons';
-import { authorizedFetch } from '../services/tokenClient';
+import { authorizedFetch, safeParseJson } from '../services/tokenClient';
 
 interface ExtractedField {
   label: string;
@@ -126,8 +126,8 @@ const DocumentAnalyzer: React.FC = () => {
           targetLang,
         }),
       });
-      const data: DocAnalysisResponse & { error?: string } = await res.json();
-      if (!res.ok) {
+      const data = await safeParseJson<DocAnalysisResponse & { error?: string; _convertedFromHtml?: boolean }>(res);
+      if (!res.ok || data?._convertedFromHtml) {
         throw new Error(data?.error || `Document analysis failed (${res.status}).`);
       }
       setResult(data);

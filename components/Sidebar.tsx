@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Blocks, FileSignature } from 'lucide-react';
+import { Blocks, FileSignature, GitBranch } from 'lucide-react';
 import type { Conversation, User, TranslationMode, View, TokenWallet } from '../types';
 import {
   SearchIcon, LibraryIcon, PriceTagIcon,
@@ -193,6 +193,9 @@ const Sidebar: React.FC<SidebarProps> = ({
             )}
             {navMatchesSearch('Web Research') && (
               <NavButton label="Web Research" icon={<GlobeIcon className="w-4 h-4" />} isActive={currentView === 'research'} onClick={() => { onSetView('research'); setIsOpen(false); }} disabled={isOffline} />
+            )}
+            {navMatchesSearch('Research Pipeline') && (
+              <NavButton label="Research Pipeline" icon={<GitBranch className="w-4 h-4" />} isActive={currentView === 'researchPipeline'} onClick={() => { onSetView('researchPipeline'); setIsOpen(false); }} disabled={isOffline} />
             )}
           </div>
         </div>

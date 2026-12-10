@@ -3,7 +3,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { Download, History, ArrowRight } from 'lucide-react';
 import { GlobeIcon, SearchIcon } from './Icons';
-import { authorizedFetch } from '../services/tokenClient';
+import { authorizedFetch, safeParseJson } from '../services/tokenClient';
 
 interface GroundedSource {
   uri: string;
@@ -105,8 +105,8 @@ const WebResearch: React.FC = () => {
           followUpContext,
         }),
       });
-      const data: ResearchResponse & { error?: string } = await res.json();
-      if (!res.ok) {
+      const data = await safeParseJson<ResearchResponse & { error?: string; _convertedFromHtml?: boolean }>(res);
+      if (!res.ok || data?._convertedFromHtml) {
         throw new Error(data?.error || `Research request failed (${res.status}).`);
       }
       setResult(data);

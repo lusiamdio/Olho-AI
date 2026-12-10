@@ -2063,4 +2063,893 @@ export function getContractsAnalytics(userId: string) {
   };
 }
 
+// --- AI Evaluation, African Benchmarks, Continuous Lifecycle & Verifiable Reports ---
+db.exec(`
+  CREATE TABLE IF NOT EXISTS eval_runs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    baseline_model_id TEXT,
+    pack_id TEXT NOT NULL,
+    pack_name TEXT NOT NULL,
+    target_hardware TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'completed',
+    overall_score REAL NOT NULL DEFAULT 0,
+    african_context_score REAL NOT NULL DEFAULT 0,
+    accuracy_score REAL NOT NULL DEFAULT 0,
+    hallucination_score REAL NOT NULL DEFAULT 0,
+    linguistic_score REAL NOT NULL DEFAULT 0,
+    instruction_score REAL NOT NULL DEFAULT 0,
+    avg_latency_ms REAL NOT NULL DEFAULT 0,
+    p50_latency_ms REAL NOT NULL DEFAULT 0,
+    p95_latency_ms REAL NOT NULL DEFAULT 0,
+    p99_latency_ms REAL NOT NULL DEFAULT 0,
+    avg_tokens_per_sec REAL NOT NULL DEFAULT 0,
+    total_prompt_tokens INTEGER NOT NULL DEFAULT 0,
+    total_output_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    estimated_cost_usd REAL NOT NULL DEFAULT 0,
+    cost_per_1k_requests_usd REAL NOT NULL DEFAULT 0,
+    quality_per_dollar REAL NOT NULL DEFAULT 0,
+    decision_status TEXT NOT NULL DEFAULT 'conditional',
+    case_results_json TEXT NOT NULL,
+    baseline_results_json TEXT,
+    baseline_summary_json TEXT,
+    host_snapshot_json TEXT NOT NULL,
+    pipeline_id TEXT,
+    drift_detected INTEGER NOT NULL DEFAULT 0,
+    drift_delta REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_eval_runs_user_created ON eval_runs(user_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS eval_pipelines (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    pack_id TEXT NOT NULL,
+    target_hardware TEXT NOT NULL,
+    cadence TEXT NOT NULL DEFAULT 'daily',
+    quality_threshold REAL NOT NULL DEFAULT 82,
+    max_p95_latency_ms REAL NOT NULL DEFAULT 3500,
+    max_cost_per_1k_usd REAL NOT NULL DEFAULT 5.0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    last_run_id TEXT,
+    last_run_at TEXT,
+    next_run_at TEXT,
+    last_score REAL,
+    last_p95_latency_ms REAL,
+    consecutive_passes INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_eval_pipelines_user ON eval_pipelines(user_id, updated_at DESC);
+
+  CREATE TABLE IF NOT EXISTS eval_alerts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    pipeline_id TEXT,
+    pipeline_name TEXT,
+    run_id TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    baseline_value REAL NOT NULL,
+    observed_value REAL NOT NULL,
+    threshold_value REAL NOT NULL,
+    message TEXT NOT NULL,
+    acknowledged INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_eval_alerts_user ON eval_alerts(user_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS eval_reports (
+    id TEXT PRIMARY KEY,
+    report_code TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    run_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    organization_name TEXT NOT NULL,
+    intended_use TEXT NOT NULL,
+    jurisdiction_code TEXT NOT NULL,
+    model_evaluated TEXT NOT NULL,
+    decision_verdict TEXT NOT NULL,
+    executive_summary TEXT NOT NULL,
+    overall_score REAL NOT NULL,
+    african_context_score REAL NOT NULL,
+    p95_latency_ms REAL NOT NULL,
+    cost_per_1k_usd REAL NOT NULL,
+    payload_hash TEXT NOT NULL,
+    signature_hmac TEXT NOT NULL,
+    canonical_payload TEXT NOT NULL,
+    share_token TEXT UNIQUE,
+    share_enabled INTEGER NOT NULL DEFAULT 1,
+    verify_count INTEGER NOT NULL DEFAULT 0,
+    last_verified_at TEXT,
+    issued_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_eval_reports_user ON eval_reports(user_id, issued_at DESC);
+`);
+
+function getEvalSigningSecret(): string {
+  return getOrCreatePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+}
+
+export function computeNextEvalRunIso(cadence: string, fromDate = new Date()): string | null {
+  if (cadence === 'on_deploy') return null;
+  const d = new Date(fromDate.getTime());
+  if (cadence === 'hourly') d.setHours(d.getHours() + 1);
+  else if (cadence === 'weekly') d.setDate(d.getDate() + 7);
+  else d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+function mapEvalRunRow(r: any) {
+  let caseResults: any[] = [];
+  let baselineResults: any[] | null = null;
+  let baselineSummary: any = null;
+  let hostSnapshot: any = {};
+  try {
+    caseResults = JSON.parse(String(r.case_results_json || '[]'));
+  } catch {
+    caseResults = [];
+  }
+  try {
+    baselineResults = r.baseline_results_json ? JSON.parse(String(r.baseline_results_json)) : null;
+  } catch {
+    baselineResults = null;
+  }
+  try {
+    baselineSummary = r.baseline_summary_json ? JSON.parse(String(r.baseline_summary_json)) : null;
+  } catch {
+    baselineSummary = null;
+  }
+  try {
+    hostSnapshot = JSON.parse(String(r.host_snapshot_json || '{}'));
+  } catch {
+    hostSnapshot = {};
+  }
+  return {
+    id: String(r.id),
+    userId: String(r.user_id),
+    title: String(r.title),
+    mode: String(r.mode) as 'benchmark' | 'independent' | 'comparison' | 'continuous',
+    modelId: String(r.model_id),
+    baselineModelId: r.baseline_model_id ? String(r.baseline_model_id) : null,
+    packId: String(r.pack_id),
+    packName: String(r.pack_name),
+    targetHardware: String(r.target_hardware),
+    status: String(r.status) as 'completed' | 'failed',
+    overallScore: Number(r.overall_score || 0),
+    africanContextScore: Number(r.african_context_score || 0),
+    accuracyScore: Number(r.accuracy_score || 0),
+    hallucinationScore: Number(r.hallucination_score || 0),
+    linguisticScore: Number(r.linguistic_score || 0),
+    instructionScore: Number(r.instruction_score || 0),
+    avgLatencyMs: Number(r.avg_latency_ms || 0),
+    p50LatencyMs: Number(r.p50_latency_ms || 0),
+    p95LatencyMs: Number(r.p95_latency_ms || 0),
+    p99LatencyMs: Number(r.p99_latency_ms || 0),
+    avgTokensPerSec: Number(r.avg_tokens_per_sec || 0),
+    totalPromptTokens: Number(r.total_prompt_tokens || 0),
+    totalOutputTokens: Number(r.total_output_tokens || 0),
+    totalTokens: Number(r.total_tokens || 0),
+    estimatedCostUsd: Number(r.estimated_cost_usd || 0),
+    costPer1kRequestsUsd: Number(r.cost_per_1k_requests_usd || 0),
+    qualityPerDollar: Number(r.quality_per_dollar || 0),
+    decisionStatus: String(r.decision_status) as 'approved' | 'conditional' | 'rejected',
+    caseResults,
+    baselineResults,
+    baselineSummary,
+    hostSnapshot,
+    pipelineId: r.pipeline_id ? String(r.pipeline_id) : null,
+    driftDetected: Boolean(r.drift_detected),
+    driftDelta: Number(r.drift_delta || 0),
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapEvalPipelineRow(r: any) {
+  return {
+    id: String(r.id),
+    userId: String(r.user_id),
+    name: String(r.name),
+    modelId: String(r.model_id),
+    packId: String(r.pack_id),
+    targetHardware: String(r.target_hardware),
+    cadence: String(r.cadence) as 'hourly' | 'daily' | 'weekly' | 'on_deploy',
+    qualityThreshold: Number(r.quality_threshold || 82),
+    maxP95LatencyMs: Number(r.max_p95_latency_ms || 3500),
+    maxCostPer1kUsd: Number(r.max_cost_per_1k_usd || 5),
+    enabled: Boolean(r.enabled),
+    lastRunId: r.last_run_id ? String(r.last_run_id) : null,
+    lastRunAt: r.last_run_at ? String(r.last_run_at) : null,
+    nextRunAt: r.next_run_at ? String(r.next_run_at) : null,
+    lastScore: r.last_score != null ? Number(r.last_score) : null,
+    lastP95LatencyMs: r.last_p95_latency_ms != null ? Number(r.last_p95_latency_ms) : null,
+    consecutivePasses: Number(r.consecutive_passes || 0),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+function mapEvalAlertRow(r: any) {
+  return {
+    id: String(r.id),
+    userId: String(r.user_id),
+    pipelineId: r.pipeline_id ? String(r.pipeline_id) : null,
+    pipelineName: r.pipeline_name ? String(r.pipeline_name) : null,
+    runId: String(r.run_id),
+    severity: String(r.severity) as 'warning' | 'critical',
+    metric: String(r.metric),
+    baselineValue: Number(r.baseline_value || 0),
+    observedValue: Number(r.observed_value || 0),
+    thresholdValue: Number(r.threshold_value || 0),
+    message: String(r.message),
+    acknowledged: Boolean(r.acknowledged),
+    createdAt: String(r.created_at),
+  };
+}
+
+function mapEvalReportRow(r: any) {
+  return {
+    id: String(r.id),
+    reportCode: String(r.report_code),
+    userId: String(r.user_id),
+    runId: String(r.run_id),
+    title: String(r.title),
+    organizationName: String(r.organization_name),
+    intendedUse: String(r.intended_use),
+    jurisdictionCode: String(r.jurisdiction_code),
+    modelEvaluated: String(r.model_evaluated),
+    decisionVerdict: String(r.decision_verdict) as
+      | 'Approved for Production'
+      | 'Conditional — Monitor Drift'
+      | 'Failed Governance Threshold',
+    executiveSummary: String(r.executive_summary),
+    overallScore: Number(r.overall_score || 0),
+    africanContextScore: Number(r.african_context_score || 0),
+    p95LatencyMs: Number(r.p95_latency_ms || 0),
+    costPer1kUsd: Number(r.cost_per_1k_usd || 0),
+    payloadHash: String(r.payload_hash),
+    signatureHmac: String(r.signature_hmac),
+    canonicalPayload: String(r.canonical_payload),
+    shareToken: r.share_token ? String(r.share_token) : null,
+    shareEnabled: Boolean(r.share_enabled),
+    verifyUrl: null as string | null,
+    verifyCount: Number(r.verify_count || 0),
+    lastVerifiedAt: r.last_verified_at ? String(r.last_verified_at) : null,
+    issuedAt: String(r.issued_at),
+  };
+}
+
+export function saveEvalRunRecord(run: {
+  id?: string;
+  userId: string;
+  title: string;
+  mode: string;
+  modelId: string;
+  baselineModelId?: string | null;
+  packId: string;
+  packName: string;
+  targetHardware: string;
+  status: 'completed' | 'failed';
+  overallScore: number;
+  africanContextScore: number;
+  accuracyScore: number;
+  hallucinationScore: number;
+  linguisticScore: number;
+  instructionScore: number;
+  avgLatencyMs: number;
+  p50LatencyMs: number;
+  p95LatencyMs: number;
+  p99LatencyMs: number;
+  avgTokensPerSec: number;
+  totalPromptTokens: number;
+  totalOutputTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  costPer1kRequestsUsd: number;
+  qualityPerDollar: number;
+  decisionStatus: 'approved' | 'conditional' | 'rejected';
+  caseResults: any[];
+  baselineResults?: any[] | null;
+  baselineSummary?: any | null;
+  hostSnapshot: any;
+  pipelineId?: string | null;
+  driftDetected?: boolean;
+  driftDelta?: number;
+}) {
+  const id = run.id || crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO eval_runs (
+      id, user_id, title, mode, model_id, baseline_model_id, pack_id, pack_name,
+      target_hardware, status, overall_score, african_context_score, accuracy_score,
+      hallucination_score, linguistic_score, instruction_score, avg_latency_ms,
+      p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_tokens_per_sec,
+      total_prompt_tokens, total_output_tokens, total_tokens, estimated_cost_usd,
+      cost_per_1k_requests_usd, quality_per_dollar, decision_status, case_results_json,
+      baseline_results_json, baseline_summary_json, host_snapshot_json, pipeline_id,
+      drift_detected, drift_delta, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    run.userId,
+    run.title.slice(0, 180),
+    run.mode,
+    run.modelId,
+    run.baselineModelId || null,
+    run.packId,
+    run.packName.slice(0, 160),
+    run.targetHardware,
+    run.status,
+    run.overallScore,
+    run.africanContextScore,
+    run.accuracyScore,
+    run.hallucinationScore,
+    run.linguisticScore,
+    run.instructionScore,
+    run.avgLatencyMs,
+    run.p50LatencyMs,
+    run.p95LatencyMs,
+    run.p99LatencyMs,
+    run.avgTokensPerSec,
+    run.totalPromptTokens,
+    run.totalOutputTokens,
+    run.totalTokens,
+    run.estimatedCostUsd,
+    run.costPer1kRequestsUsd,
+    run.qualityPerDollar,
+    run.decisionStatus,
+    JSON.stringify(run.caseResults || []),
+    run.baselineResults ? JSON.stringify(run.baselineResults) : null,
+    run.baselineSummary ? JSON.stringify(run.baselineSummary) : null,
+    JSON.stringify(run.hostSnapshot || {}),
+    run.pipelineId || null,
+    run.driftDetected ? 1 : 0,
+    Number(run.driftDelta || 0),
+    createdAt
+  );
+  return getEvalRunByIdForUser(run.userId, id)!;
+}
+
+export function listUserEvalRuns(userId: string, limit = 50) {
+  const rows = db
+    .prepare('SELECT * FROM eval_runs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+    .all(userId, limit) as any[];
+  return rows.map(mapEvalRunRow);
+}
+
+export function getEvalRunByIdForUser(userId: string, id: string) {
+  const row = db.prepare('SELECT * FROM eval_runs WHERE id = ? AND user_id = ?').get(id, userId) as any;
+  return row ? mapEvalRunRow(row) : null;
+}
+
+export function deleteEvalRunForUser(userId: string, id: string): boolean {
+  const res = db.prepare('DELETE FROM eval_runs WHERE id = ? AND user_id = ?').run(id, userId);
+  return res.changes > 0;
+}
+
+export function listUserEvalPipelines(userId: string) {
+  const rows = db
+    .prepare('SELECT * FROM eval_pipelines WHERE user_id = ? ORDER BY updated_at DESC')
+    .all(userId) as any[];
+  return rows.map(mapEvalPipelineRow);
+}
+
+export function listDueEvalPipelines(limit = 5) {
+  const nowIso = new Date().toISOString();
+  const rows = db
+    .prepare(
+      `SELECT * FROM eval_pipelines
+       WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?
+       ORDER BY next_run_at ASC LIMIT ?`
+    )
+    .all(nowIso, limit) as any[];
+  return rows.map(mapEvalPipelineRow);
+}
+
+export function getEvalPipelineById(userId: string, id: string) {
+  const row = db.prepare('SELECT * FROM eval_pipelines WHERE id = ? AND user_id = ?').get(id, userId) as any;
+  return row ? mapEvalPipelineRow(row) : null;
+}
+
+export function createEvalPipeline(input: {
+  userId: string;
+  name: string;
+  modelId: string;
+  packId: string;
+  targetHardware: string;
+  cadence: 'hourly' | 'daily' | 'weekly' | 'on_deploy';
+  qualityThreshold: number;
+  maxP95LatencyMs: number;
+  maxCostPer1kUsd: number;
+}) {
+  const id = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  const nextRunAt = computeNextEvalRunIso(input.cadence);
+  db.prepare(
+    `INSERT INTO eval_pipelines (
+      id, user_id, name, model_id, pack_id, target_hardware, cadence,
+      quality_threshold, max_p95_latency_ms, max_cost_per_1k_usd, enabled,
+      consecutive_passes, next_run_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
+  ).run(
+    id,
+    input.userId,
+    input.name.trim().slice(0, 120) || 'Continuous African Benchmark Gate',
+    input.modelId,
+    input.packId,
+    input.targetHardware,
+    input.cadence,
+    Math.min(100, Math.max(40, Number(input.qualityThreshold || 82))),
+    Math.max(200, Number(input.maxP95LatencyMs || 3500)),
+    Math.max(0.05, Number(input.maxCostPer1kUsd || 5)),
+    nextRunAt,
+    nowIso,
+    nowIso
+  );
+  return getEvalPipelineById(input.userId, id)!;
+}
+
+export function updateEvalPipelineStatus(
+  userId: string,
+  id: string,
+  patch: Partial<{
+    enabled: boolean;
+    cadence: 'hourly' | 'daily' | 'weekly' | 'on_deploy';
+    qualityThreshold: number;
+    maxP95LatencyMs: number;
+    maxCostPer1kUsd: number;
+    lastRunId: string;
+    lastRunAt: string;
+    nextRunAt: string | null;
+    lastScore: number;
+    lastP95LatencyMs: number;
+    consecutivePasses: number;
+  }>
+) {
+  const current = getEvalPipelineById(userId, id);
+  if (!current) return null;
+  const nowIso = new Date().toISOString();
+  const nextCadence = patch.cadence || current.cadence;
+  const nextRunAt =
+    patch.nextRunAt !== undefined
+      ? patch.nextRunAt
+      : patch.cadence
+      ? computeNextEvalRunIso(nextCadence)
+      : current.nextRunAt;
+
+  db.prepare(
+    `UPDATE eval_pipelines
+     SET enabled = ?, cadence = ?, quality_threshold = ?, max_p95_latency_ms = ?,
+         max_cost_per_1k_usd = ?, last_run_id = ?, last_run_at = ?, next_run_at = ?,
+         last_score = ?, last_p95_latency_ms = ?, consecutive_passes = ?, updated_at = ?
+     WHERE id = ? AND user_id = ?`
+  ).run(
+    typeof patch.enabled === 'boolean' ? (patch.enabled ? 1 : 0) : current.enabled ? 1 : 0,
+    nextCadence,
+    patch.qualityThreshold ?? current.qualityThreshold,
+    patch.maxP95LatencyMs ?? current.maxP95LatencyMs,
+    patch.maxCostPer1kUsd ?? current.maxCostPer1kUsd,
+    patch.lastRunId ?? current.lastRunId,
+    patch.lastRunAt ?? current.lastRunAt,
+    nextRunAt,
+    patch.lastScore ?? current.lastScore,
+    patch.lastP95LatencyMs ?? current.lastP95LatencyMs,
+    patch.consecutivePasses ?? current.consecutivePasses,
+    nowIso,
+    id,
+    userId
+  );
+  return getEvalPipelineById(userId, id);
+}
+
+export function deleteEvalPipeline(userId: string, id: string): boolean {
+  const res = db.prepare('DELETE FROM eval_pipelines WHERE id = ? AND user_id = ?').run(id, userId);
+  return res.changes > 0;
+}
+
+export function createEvalDriftAlert(input: {
+  userId: string;
+  pipelineId?: string | null;
+  pipelineName?: string | null;
+  runId: string;
+  severity: 'warning' | 'critical';
+  metric: string;
+  baselineValue: number;
+  observedValue: number;
+  thresholdValue: number;
+  message: string;
+}) {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO eval_alerts (
+      id, user_id, pipeline_id, pipeline_name, run_id, severity, metric,
+      baseline_value, observed_value, threshold_value, message, acknowledged, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+  ).run(
+    id,
+    input.userId,
+    input.pipelineId || null,
+    input.pipelineName || null,
+    input.runId,
+    input.severity,
+    input.metric,
+    input.baselineValue,
+    input.observedValue,
+    input.thresholdValue,
+    input.message.slice(0, 400),
+    createdAt
+  );
+  return listUserEvalAlerts(input.userId, 50).find((a) => a.id === id)!;
+}
+
+export function listUserEvalAlerts(userId: string, limit = 40) {
+  const rows = db
+    .prepare('SELECT * FROM eval_alerts WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+    .all(userId, limit) as any[];
+  return rows.map(mapEvalAlertRow);
+}
+
+export function acknowledgeEvalAlert(userId: string, alertId: string): boolean {
+  const res = db
+    .prepare('UPDATE eval_alerts SET acknowledged = 1 WHERE id = ? AND user_id = ?')
+    .run(alertId, userId);
+  return res.changes > 0;
+}
+
+export function createVerifiableEvalReport(input: {
+  userId: string;
+  runId: string;
+  title?: string;
+  organizationName: string;
+  intendedUse: string;
+  jurisdictionCode: string;
+  executiveSummary: string;
+}) {
+  const run = getEvalRunByIdForUser(input.userId, input.runId);
+  if (!run) return null;
+
+  const id = crypto.randomUUID();
+  const issuedAt = new Date().toISOString();
+  const randomDigits = crypto.randomInt(1000, 9999);
+  const reportCode = `OLHO-EVAL-${issuedAt.slice(0, 4)}-${randomDigits}`;
+  const shareToken = crypto.randomBytes(18).toString('hex');
+
+  const verdict: 'Approved for Production' | 'Conditional — Monitor Drift' | 'Failed Governance Threshold' =
+    run.decisionStatus === 'approved'
+      ? 'Approved for Production'
+      : run.decisionStatus === 'conditional'
+      ? 'Conditional — Monitor Drift'
+      : 'Failed Governance Threshold';
+
+  const canonicalObj = {
+    reportCode,
+    issuedAt,
+    organizationName: input.organizationName.trim().slice(0, 140) || 'Enterprise Evaluation Committee',
+    intendedUse: input.intendedUse.trim().slice(0, 220) || 'Production Multilingual AI Deployment',
+    jurisdictionCode: input.jurisdictionCode.trim().toUpperCase().slice(0, 8) || 'NG',
+    runId: run.id,
+    runCreatedAt: run.createdAt,
+    modelEvaluated: run.modelId,
+    packId: run.packId,
+    packName: run.packName,
+    targetHardware: run.targetHardware,
+    decisionVerdict: verdict,
+    metrics: {
+      overallScore: run.overallScore,
+      africanContextScore: run.africanContextScore,
+      accuracyScore: run.accuracyScore,
+      hallucinationScore: run.hallucinationScore,
+      linguisticScore: run.linguisticScore,
+      instructionScore: run.instructionScore,
+      p95LatencyMs: run.p95LatencyMs,
+      avgTokensPerSec: run.avgTokensPerSec,
+      costPer1kRequestsUsd: run.costPer1kRequestsUsd,
+      qualityPerDollar: run.qualityPerDollar,
+    },
+    caseDigests: run.caseResults.map((c: any) => ({
+      caseId: c.caseId,
+      language: c.language,
+      region: c.region,
+      overall: c.scores?.overall,
+      latencyMs: c.latencyMs,
+      outputSha256: crypto.createHash('sha256').update(String(c.modelOutput || '')).digest('hex'),
+    })),
+  };
+
+  const canonicalPayload = JSON.stringify(canonicalObj);
+  const payloadHash = crypto.createHash('sha256').update(canonicalPayload).digest('hex');
+  const signatureHmac = crypto
+    .createHmac('sha256', getEvalSigningSecret())
+    .update(payloadHash)
+    .digest('hex');
+
+  const title =
+    (input.title || '').trim().slice(0, 160) ||
+    `${run.modelId} Verification Report — ${run.packName}`;
+
+  db.prepare(
+    `INSERT INTO eval_reports (
+      id, report_code, user_id, run_id, title, organization_name, intended_use,
+      jurisdiction_code, model_evaluated, decision_verdict, executive_summary,
+      overall_score, african_context_score, p95_latency_ms, cost_per_1k_usd,
+      payload_hash, signature_hmac, canonical_payload, share_token, share_enabled,
+      verify_count, issued_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`
+  ).run(
+    id,
+    reportCode,
+    input.userId,
+    run.id,
+    title,
+    canonicalObj.organizationName,
+    canonicalObj.intendedUse,
+    canonicalObj.jurisdictionCode,
+    run.modelId,
+    verdict,
+    input.executiveSummary.trim().slice(0, 1500),
+    run.overallScore,
+    run.africanContextScore,
+    run.p95LatencyMs,
+    run.costPer1kRequestsUsd,
+    payloadHash,
+    signatureHmac,
+    canonicalPayload,
+    shareToken,
+    issuedAt
+  );
+
+  return getEvalReportByIdForUser(input.userId, id);
+}
+
+export function listUserEvalReports(userId: string, limit = 40) {
+  const rows = db
+    .prepare('SELECT * FROM eval_reports WHERE user_id = ? ORDER BY issued_at DESC LIMIT ?')
+    .all(userId, limit) as any[];
+  return rows.map(mapEvalReportRow);
+}
+
+export function getEvalReportByIdForUser(userId: string, id: string) {
+  const row = db
+    .prepare('SELECT * FROM eval_reports WHERE id = ? AND user_id = ?')
+    .get(id, userId) as any;
+  return row ? mapEvalReportRow(row) : null;
+}
+
+export function updateEvalReportLink(
+  userId: string,
+  id: string,
+  options: { rotate?: boolean; enabled?: boolean }
+) {
+  const current = getEvalReportByIdForUser(userId, id);
+  if (!current) return null;
+  const shareToken = options.rotate || !current.shareToken ? crypto.randomBytes(18).toString('hex') : current.shareToken;
+  const shareEnabled = typeof options.enabled === 'boolean' ? options.enabled : current.shareEnabled;
+  db.prepare('UPDATE eval_reports SET share_token = ?, share_enabled = ? WHERE id = ? AND user_id = ?').run(
+    shareToken,
+    shareEnabled ? 1 : 0,
+    id,
+    userId
+  );
+  return getEvalReportByIdForUser(userId, id);
+}
+
+export function deleteEvalReportForUser(userId: string, id: string): boolean {
+  const res = db.prepare('DELETE FROM eval_reports WHERE id = ? AND user_id = ?').run(id, userId);
+  return res.changes > 0;
+}
+
+export function verifyPublicEvalReportByToken(token: string) {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) return null;
+  const row = db
+    .prepare('SELECT * FROM eval_reports WHERE share_token = ? AND share_enabled = 1')
+    .get(cleanToken) as any;
+  if (!row) return null;
+
+  const report = mapEvalReportRow(row);
+  const recomputedHash = crypto.createHash('sha256').update(report.canonicalPayload).digest('hex');
+  const expectedSig = crypto
+    .createHmac('sha256', getEvalSigningSecret())
+    .update(recomputedHash)
+    .digest('hex');
+
+  const hashMatches = recomputedHash === report.payloadHash;
+  const sigMatches =
+    expectedSig.length === report.signatureHmac.length &&
+    crypto.timingSafeEqual(Buffer.from(expectedSig, 'hex'), Buffer.from(report.signatureHmac, 'hex'));
+
+  const nowIso = new Date().toISOString();
+  db.prepare('UPDATE eval_reports SET verify_count = verify_count + 1, last_verified_at = ? WHERE id = ?').run(
+    nowIso,
+    report.id
+  );
+  report.verifyCount += 1;
+  report.lastVerifiedAt = nowIso;
+
+  const runRow = db.prepare('SELECT * FROM eval_runs WHERE id = ?').get(report.runId) as any;
+  const run = runRow ? mapEvalRunRow(runRow) : null;
+
+  return {
+    report,
+    run,
+    verification: {
+      integrityVerified: hashMatches && sigMatches,
+      hashMatches,
+      signatureMatches: sigMatches,
+      algorithm: 'SHA-256 + HMAC-SHA256',
+      recomputedHash,
+      verifiedAt: nowIso,
+    },
+  };
+}
+
+// --- 7-STAGE TRACEABLE RESEARCH PIPELINE PERSISTENCE ---
+db.exec(`
+  CREATE TABLE IF NOT EXISTS research_pipeline_runs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    region TEXT NOT NULL,
+    disciplinary_lens TEXT NOT NULL,
+    seed_urls_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'running',
+    current_stage INTEGER NOT NULL DEFAULT 1,
+    error_message TEXT,
+    tokens_charged INTEGER NOT NULL DEFAULT 0,
+    stages_json TEXT NOT NULL DEFAULT '[]',
+    plan_json TEXT,
+    search_queries_json TEXT NOT NULL DEFAULT '[]',
+    sources_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    agent_findings_json TEXT NOT NULL DEFAULT '[]',
+    synthesis_json TEXT,
+    final_report_json TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_research_pipeline_runs_user
+    ON research_pipeline_runs(user_id, updated_at DESC);
+`);
+
+export interface DbResearchPipelineRun {
+  id: string;
+  userId: string;
+  question: string;
+  region: string;
+  disciplinaryLens: string;
+  seedUrls: string[];
+  status: 'running' | 'completed' | 'failed';
+  currentStage: number;
+  errorMessage: string | null;
+  tokensCharged: number;
+  stages: any[];
+  plan: any | null;
+  searchQueriesExecuted: string[];
+  sources: any[];
+  evidence: any[];
+  agentFindings: any[];
+  synthesis: any | null;
+  finalReport: any | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function mapResearchPipelineRow(row: any): DbResearchPipelineRun {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    question: row.question,
+    region: row.region,
+    disciplinaryLens: row.disciplinary_lens,
+    seedUrls: safeJsonParse<string[]>(row.seed_urls_json, []),
+    status: row.status,
+    currentStage: Number(row.current_stage || 1),
+    errorMessage: row.error_message || null,
+    tokensCharged: Number(row.tokens_charged || 0),
+    stages: safeJsonParse<any[]>(row.stages_json, []),
+    plan: safeJsonParse<any | null>(row.plan_json, null),
+    searchQueriesExecuted: safeJsonParse<string[]>(row.search_queries_json, []),
+    sources: safeJsonParse<any[]>(row.sources_json, []),
+    evidence: safeJsonParse<any[]>(row.evidence_json, []),
+    agentFindings: safeJsonParse<any[]>(row.agent_findings_json, []),
+    synthesis: safeJsonParse<any | null>(row.synthesis_json, null),
+    finalReport: safeJsonParse<any | null>(row.final_report_json, null),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function saveResearchPipelineRun(run: DbResearchPipelineRun): DbResearchPipelineRun {
+  const nowIso = run.updatedAt || new Date().toISOString();
+  const createdAt = run.createdAt || nowIso;
+  db.prepare(
+    `INSERT INTO research_pipeline_runs (
+      id, user_id, question, region, disciplinary_lens, seed_urls_json,
+      status, current_stage, error_message, tokens_charged, stages_json,
+      plan_json, search_queries_json, sources_json, evidence_json,
+      agent_findings_json, synthesis_json, final_report_json, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      status = excluded.status,
+      current_stage = excluded.current_stage,
+      error_message = excluded.error_message,
+      tokens_charged = excluded.tokens_charged,
+      stages_json = excluded.stages_json,
+      plan_json = excluded.plan_json,
+      search_queries_json = excluded.search_queries_json,
+      sources_json = excluded.sources_json,
+      evidence_json = excluded.evidence_json,
+      agent_findings_json = excluded.agent_findings_json,
+      synthesis_json = excluded.synthesis_json,
+      final_report_json = excluded.final_report_json,
+      updated_at = excluded.updated_at`
+  ).run(
+    run.id,
+    run.userId,
+    run.question,
+    run.region,
+    run.disciplinaryLens,
+    JSON.stringify(run.seedUrls || []),
+    run.status,
+    run.currentStage,
+    run.errorMessage || null,
+    Number(run.tokensCharged || 0),
+    JSON.stringify(run.stages || []),
+    run.plan ? JSON.stringify(run.plan) : null,
+    JSON.stringify(run.searchQueriesExecuted || []),
+    JSON.stringify(run.sources || []),
+    JSON.stringify(run.evidence || []),
+    JSON.stringify(run.agentFindings || []),
+    run.synthesis ? JSON.stringify(run.synthesis) : null,
+    run.finalReport ? JSON.stringify(run.finalReport) : null,
+    createdAt,
+    nowIso
+  );
+  return getResearchPipelineRunById(run.userId, run.id) || run;
+}
+
+export function listUserResearchPipelineRuns(userId: string, limit = 25): DbResearchPipelineRun[] {
+  const rows = db
+    .prepare('SELECT * FROM research_pipeline_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
+    .all(userId, limit) as any[];
+  return rows.map(mapResearchPipelineRow);
+}
+
+export function getResearchPipelineRunById(userId: string, id: string): DbResearchPipelineRun | null {
+  const row = db
+    .prepare('SELECT * FROM research_pipeline_runs WHERE id = ? AND user_id = ?')
+    .get(id, userId) as any;
+  return row ? mapResearchPipelineRow(row) : null;
+}
+
+export function deleteResearchPipelineRun(userId: string, id: string): boolean {
+  const res = db
+    .prepare('DELETE FROM research_pipeline_runs WHERE id = ? AND user_id = ?')
+    .run(id, userId);
+  return res.changes > 0;
+}
+
+
+
 

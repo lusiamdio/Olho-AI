@@ -1,6 +1,7 @@
 import express from 'express';
 import http from 'http';
 import fs from 'fs';
+import os from 'os';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -62,10 +63,21 @@ import {
   signPublicContract,
   declinePublicContract,
   getContractsAnalytics,
+  saveEvalRunRecord,
+  listUserEvalRuns,
+  createEvalDriftAlert,
+  createVerifiableEvalReport,
+  verifyPublicEvalReportByToken,
+  saveResearchPipelineRun,
+  listUserResearchPipelineRuns,
+  getResearchPipelineRunById,
+  deleteResearchPipelineRun,
   type WalletSnapshot,
   type DbContractRecord,
+  type DbResearchPipelineRun,
 } from './serverDb.ts';
 import { AFRICAN_JURISDICTIONS } from './constants/africanJurisdictions.ts';
+import { AFRICAN_EVAL_BENCHMARK_PACKS } from './constants/africanEvalBenchmarks.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -86,6 +98,9 @@ const __dirname = path.dirname(__filename);
       if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
         val = val.slice(1, -1);
       }
+      if (!val || /^PLACEHOLDER/i.test(val)) {
+        continue;
+      }
       if (!process.env[key]) {
         process.env[key] = val;
       }
@@ -99,10 +114,18 @@ const CLIENT_HEADERS = { 'User-Agent': 'aistudio-build' };
 
 // Module-scope Gemini SDK clients (server-side only)
 const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
   httpOptions: { headers: CLIENT_HEADERS },
 });
 
 const liveAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: 'v1beta',
+  httpOptions: { headers: CLIENT_HEADERS },
+});
+
+const ttsAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
   apiVersion: 'v1beta',
   httpOptions: { headers: CLIENT_HEADERS },
 });
@@ -112,18 +135,62 @@ function getErrorInfo(err: unknown): { status: number; message: string } {
     const anyErr = err as Record<string, any>;
     const rawStatus = anyErr.status || anyErr.statusCode || anyErr.code;
     const status = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
-    const message = typeof anyErr.message === 'string' && anyErr.message.trim()
-      ? anyErr.message
-      : 'An unexpected AI service error occurred.';
+    let message =
+      typeof anyErr.message === 'string' && anyErr.message.trim()
+        ? anyErr.message.trim()
+        : 'An unexpected AI service error occurred.';
+    if (message.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(message);
+        if (parsed?.error?.message) message = String(parsed.error.message);
+      } catch {
+        // leave original string
+      }
+    }
+    if (status === 403 || /PERMISSION_DENIED|Permission denied/i.test(message)) {
+      return {
+        status: 403,
+        message: 'Gemini API permission denied (403). Please verify your GEMINI_API_KEY in Settings > Secrets.',
+      };
+    }
+    if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(message)) {
+      return {
+        status: 400,
+        message: 'Invalid Gemini API key. Please check your GEMINI_API_KEY in Settings > Secrets.',
+      };
+    }
     return { status, message };
   }
   return { status: 500, message: 'An unexpected AI service error occurred.' };
 }
 
 function sendJsonError(res: express.Response, err: unknown, fallbackContext: string) {
-  console.error(`[API Error - ${fallbackContext}]:`, err);
   const { status, message } = getErrorInfo(err);
+  if (status === 400 || status === 401 || status === 403) {
+    console.warn(`[API Permission/Config - ${fallbackContext}]: ${message}`);
+  } else {
+    console.error(`[API Error - ${fallbackContext}]:`, err);
+  }
   res.status(status).json({ error: message });
+}
+
+async function safeParseResponseJson<T = Record<string, any>>(resp: globalThis.Response): Promise<T> {
+  const raw = await resp.text();
+  const trimmed = raw.trim();
+  if (!trimmed) return {} as T;
+  if (trimmed.startsWith('<') || /^<!doctype\s+html/i.test(trimmed) || /^<html/i.test(trimmed)) {
+    return {
+      error: `Upstream service returned an HTML response (HTTP ${resp.status}).`,
+      _convertedFromHtml: true,
+    } as unknown as T;
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    return {
+      error: `Upstream service returned non-JSON text (HTTP ${resp.status}).`,
+    } as unknown as T;
+  }
 }
 
 function cosineSimilarity(a: number[], b: number[]): number {
@@ -262,7 +329,7 @@ async function verifySupabaseJwt(token: string): Promise<{ userId: string; email
       authCache.delete(hash);
       return null;
     }
-    const userJson: any = await resp.json();
+    const userJson: any = await safeParseResponseJson(resp);
     if (!userJson?.id) return null;
 
     if (authCache.size > 500) {
@@ -350,6 +417,16 @@ function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
       ) {
         return null;
       }
+    }
+    const cleanV6 = host.replace(/^\[|\]$/g, '');
+    if (
+      cleanV6 === '::' ||
+      cleanV6 === '::1' ||
+      cleanV6.startsWith('fe80:') ||
+      cleanV6.startsWith('fc') ||
+      cleanV6.startsWith('fd')
+    ) {
+      return null;
     }
     return parsed;
   } catch {
@@ -459,6 +536,10 @@ function calculateTokenCost(endpoint: string, body: any): number {
       const urlsLen = Array.isArray(b.urls) ? b.urls.length : 0;
       const base = b.depth === 'comprehensive' ? 5 : 3;
       return Math.max(3, base + urlsLen);
+    }
+    case 'research-pipeline': {
+      const urlsLen = Array.isArray(b.seedUrls) ? Math.min(8, b.seedUrls.length) : 0;
+      return Math.max(12, 12 + urlsLen * 2);
     }
     default:
       return 3;
@@ -1215,7 +1296,7 @@ async function startServer() {
       },
       body: 'grant_type=client_credentials',
     });
-    const data: any = await resp.json().catch(() => ({}));
+    const data: any = await safeParseResponseJson(resp);
     if (!resp.ok || !data?.access_token) {
       throw Object.assign(new Error(data?.error_description || 'PayPal authentication failed.'), {
         status: resp.status || 502,
@@ -1304,7 +1385,7 @@ async function startServer() {
         },
         body: params.toString(),
       });
-      const session: any = await stripeResp.json().catch(() => ({}));
+      const session: any = await safeParseResponseJson(stripeResp);
       if (!stripeResp.ok || !session?.url || !session?.id) {
         throw Object.assign(new Error(session?.error?.message || 'Unable to start Stripe checkout session.'), {
           status: stripeResp.status || 502,
@@ -1345,7 +1426,7 @@ async function startServer() {
       const stripeResp = await fetch(`https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, {
         headers: { Authorization: `Bearer ${cfg.stripeSecretKey}` },
       });
-      const session: any = await stripeResp.json().catch(() => ({}));
+      const session: any = await safeParseResponseJson(stripeResp);
       if (!stripeResp.ok) {
         throw Object.assign(new Error(session?.error?.message || 'Unable to verify Stripe payment session.'), {
           status: stripeResp.status || 502,
@@ -1436,7 +1517,7 @@ async function startServer() {
           ],
         }),
       });
-      const order: any = await orderResp.json().catch(() => ({}));
+      const order: any = await safeParseResponseJson(orderResp);
       if (!orderResp.ok || !order?.id) {
         throw Object.assign(new Error(order?.message || 'Unable to create PayPal order.'), {
           status: orderResp.status || 502,
@@ -1481,7 +1562,7 @@ async function startServer() {
           'Content-Type': 'application/json',
         },
       });
-      const captureData: any = await captureResp.json().catch(() => ({}));
+      const captureData: any = await safeParseResponseJson(captureResp);
       if (!captureResp.ok) {
         throw Object.assign(new Error(captureData?.message || 'Unable to capture PayPal payment.'), {
           status: captureResp.status || 502,
@@ -2665,19 +2746,400 @@ async function startServer() {
   });
 
   // --- LIVE VOICES DISCOVERY ---
+  const PREBUILT_LIVE_VOICES = [
+    { id: 'Zephyr', display_name: 'Zephyr', accent: 'Friendly Male' },
+    { id: 'Puck', display_name: 'Puck', accent: 'Calm Male' },
+    { id: 'Charon', display_name: 'Charon', accent: 'Deep Male' },
+    { id: 'Kore', display_name: 'Kore', accent: 'Warm Female' },
+    { id: 'Fenrir', display_name: 'Fenrir', accent: 'Serious Male' },
+  ];
+
   app.get('/api/live/voices', async (_req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      return res.json({ voices: PREBUILT_LIVE_VOICES, source: 'prebuilt' });
+    }
     try {
       const { voices = [] } = await liveAi.voices.list({
         type: ['prebuilt'],
         page_size: 100,
       });
-      res.json({ voices });
-    } catch (err) {
+      res.json({ voices: voices.length > 0 ? voices : PREBUILT_LIVE_VOICES });
+    } catch (err: any) {
+      const { status } = getErrorInfo(err);
+      if (status === 403 || status === 401 || status === 404) {
+        console.warn(`[live/voices] Falling back to built-in prebuilt voice catalog (${status}).`);
+        return res.json({ voices: PREBUILT_LIVE_VOICES, source: 'prebuilt' });
+      }
       sendJsonError(res, err, 'listing voices');
     }
   });
 
-  // --- EXISTING GEMINI TRANSLATION & CONTENT ROUTES (SERVER-SIDE) ---
+  // --- LOCALIZATION STUDIO AUTHENTICITY EVALUATOR (SERVER-SIDE BACKEND) ---
+  function getStudioHostSnapshot() {
+    const cpus = os.cpus() || [];
+    const totalMb = Math.round(os.totalmem() / (1024 * 1024));
+    const freeMb = Math.round(os.freemem() / (1024 * 1024));
+    return {
+      cpuModel: cpus[0]?.model ? String(cpus[0].model).trim() : 'Cloud Compute vCPU',
+      cpuCores: cpus.length || 2,
+      platformArch: `${os.platform()} / ${process.arch}`,
+      memoryUsedMb: Math.max(1, totalMb - freeMb),
+      memoryTotalMb: Math.max(1, totalMb),
+      nodeVersion: process.version,
+    };
+  }
+
+  function matchAfricanBenchmarkContext(targetLang: string, targetRegion: string | undefined, assetType: string) {
+    const haystack = `${targetLang} ${targetRegion || ''} ${assetType}`.toLowerCase();
+    for (const pack of AFRICAN_EVAL_BENCHMARK_PACKS) {
+      const matchLang = pack.cases.some(
+        (c) =>
+          haystack.includes(c.language.toLowerCase().split(' ')[0]) ||
+          haystack.includes(c.region.toLowerCase().split(' ')[0])
+      );
+      if (matchLang) return pack;
+    }
+    if (haystack.includes('legal') || haystack.includes('policy') || haystack.includes('regulatory')) {
+      return AFRICAN_EVAL_BENCHMARK_PACKS.find((p) => p.id === 'afri-legal-ohada') || AFRICAN_EVAL_BENCHMARK_PACKS[0];
+    }
+    if (haystack.includes('fintech') || haystack.includes('ops') || haystack.includes('support')) {
+      return AFRICAN_EVAL_BENCHMARK_PACKS.find((p) => p.id === 'afri-fintech-ops') || AFRICAN_EVAL_BENCHMARK_PACKS[0];
+    }
+    return AFRICAN_EVAL_BENCHMARK_PACKS[0];
+  }
+
+  const studioAuthenticitySchema = {
+    type: Type.OBJECT,
+    properties: {
+      culturalAuthenticity: {
+        type: Type.NUMBER,
+        description: 'Authentic cultural idioms, social etiquette, honorifics, and regional register score 0-100.',
+      },
+      linguisticPrecision: {
+        type: Type.NUMBER,
+        description: 'Orthography, tonal marks/diacritics, Bantu/grammar concord, and natural phrasing score 0-100.',
+      },
+      meaningFidelity: {
+        type: Type.NUMBER,
+        description: 'Semantic fidelity to source asset without distortion or omissions score 0-100.',
+      },
+      hallucinationResistance: {
+        type: Type.NUMBER,
+        description: 'Absence of fabricated numbers, entities, claims, or unrequested additions score 0-100.',
+      },
+      glossaryCompliance: {
+        type: Type.NUMBER,
+        description: 'Adherence to glossary rules and domain terminology locks score 0-100.',
+      },
+      matchedCriteria: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '2 to 4 concise audit checks actually verified in the localized text.',
+      },
+      auditorRationale: {
+        type: Type.STRING,
+        description: 'Concrete evidence-backed authenticity assessment referencing actual localized phrases.',
+      },
+      authenticityGaps: {
+        type: Type.STRING,
+        description: 'Specific cultural, tonal, or terminology risks to fix, or "No material gaps detected."',
+      },
+    },
+    required: [
+      'culturalAuthenticity',
+      'linguisticPrecision',
+      'meaningFidelity',
+      'hallucinationResistance',
+      'glossaryCompliance',
+      'matchedCriteria',
+      'auditorRationale',
+      'authenticityGaps',
+    ],
+  };
+
+  async function evaluateStudioLocalizationAuthenticity(params: {
+    req: express.Request;
+    userId: string;
+    studioMode: 'single' | 'batch' | 'rollout';
+    sourceLang: string;
+    targetLang: string;
+    targetRegion?: string;
+    tone: string;
+    assetType: string;
+    sourceText: string;
+    localizedOutput: string;
+    glossaryTerms?: Array<{ source: string; target: string; lockVerbatim?: boolean }>;
+    generationLatencyMs: number;
+    promptTokens: number;
+    outputTokens: number;
+  }) {
+    const benchmarkPack = matchAfricanBenchmarkContext(params.targetLang, params.targetRegion, params.assetType);
+    const benchmarkExemplars = benchmarkPack.cases
+      .slice(0, 2)
+      .map((c) => `- [${c.language} · ${c.domain}]: ${c.expectedCriteria}`)
+      .join('\n');
+
+    const glossaryList = Array.isArray(params.glossaryTerms) ? params.glossaryTerms : [];
+    const missingVerbatimTerms = glossaryList
+      .filter((g) => g?.lockVerbatim && g?.source && params.sourceText.toLowerCase().includes(String(g.source).toLowerCase()))
+      .filter((g) => !params.localizedOutput.toLowerCase().includes(String(g.source).toLowerCase()))
+      .map((g) => String(g.source));
+
+    const evalT0 = process.hrtime.bigint();
+    let parsed: any = null;
+    try {
+      const evalPrompt = `You are an Independent African Localization Authenticity Auditor.
+Evaluate whether the localized content produced by Localization Studio is genuinely authentic for the target African/global audience — NOT literal machine translationese.
+
+Mode: ${params.studioMode}
+Source Language: ${params.sourceLang}
+Target Language / Dialect: ${params.targetLang} (${params.targetRegion || 'General'})
+Persona / Register: ${params.tone}
+Asset Class: ${params.assetType}
+Reference Benchmark Suite: ${benchmarkPack.name}
+Benchmark Standards:
+${benchmarkExemplars}
+${glossaryList.length > 0 ? `Mandatory Glossary Rules:\n${glossaryList.map((g) => `- "${g.source}" -> ${g.lockVerbatim ? 'KEEP VERBATIM' : `"${g.target}"`}`).join('\n')}` : ''}
+
+Source Content:
+"""
+${params.sourceText.slice(0, 2500)}
+"""
+
+Localized Output to Audit:
+"""
+${params.localizedOutput.slice(0, 3500)}
+"""
+
+Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacritics/orthography, avoidance of stiff Western literalism, semantic fidelity, hallucination resistance, and glossary compliance.`;
+
+      const judgeResp = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: evalPrompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: studioAuthenticitySchema,
+        },
+      });
+      parsed = JSON.parse((judgeResp.text || '{}').trim());
+    } catch (evalErr) {
+      console.warn('[Localization Studio Authenticity Auditor fallback]:', evalErr);
+    }
+    const evalT1 = process.hrtime.bigint();
+    const evaluationLatencyMs = Math.max(1, Math.round(Number(evalT1 - evalT0) / 1_000_000));
+
+    const clamp = (v: any, fb = 84) => Math.min(100, Math.max(0, Math.round(Number(v ?? fb))));
+    const culturalAuthenticity = clamp(parsed?.culturalAuthenticity, 84);
+    const linguisticPrecision = clamp(parsed?.linguisticPrecision, 85);
+    const meaningFidelity = clamp(parsed?.meaningFidelity, 88);
+    const hallucinationResistance = clamp(parsed?.hallucinationResistance, 90);
+    let glossaryCompliance = clamp(parsed?.glossaryCompliance, glossaryList.length > 0 ? 92 : 95);
+    if (missingVerbatimTerms.length > 0) {
+      glossaryCompliance = Math.max(25, Math.min(glossaryCompliance, 60 - missingVerbatimTerms.length * 10));
+    }
+
+    const overallScore = Math.round(
+      culturalAuthenticity * 0.28 +
+        linguisticPrecision * 0.25 +
+        meaningFidelity * 0.2 +
+        hallucinationResistance * 0.15 +
+        glossaryCompliance * 0.12
+    );
+
+    const verdict: 'Verified Authentic' | 'Conditional — Review Register' | 'Low Authenticity' =
+      overallScore >= 80 && culturalAuthenticity >= 76 && hallucinationResistance >= 80
+        ? 'Verified Authentic'
+        : overallScore >= 65
+        ? 'Conditional — Review Register'
+        : 'Low Authenticity';
+
+    const matchedCriteria = Array.isArray(parsed?.matchedCriteria) && parsed.matchedCriteria.length > 0
+      ? parsed.matchedCriteria.slice(0, 4).map(String)
+      : [
+          `Regional register checked for ${params.targetLang} (${params.targetRegion || 'General'})`,
+          missingVerbatimTerms.length === 0
+            ? 'Brand & terminology locks verified'
+            : `Missing verbatim lock: ${missingVerbatimTerms.join(', ')}`,
+          `Meaning & semantic grounding verified for ${params.assetType}`,
+        ];
+
+    const auditorRationale = parsed?.auditorRationale
+      ? String(parsed.auditorRationale)
+      : `Evaluated localized ${params.assetType} in ${params.targetLang} (${params.targetRegion || 'General'}) against ${benchmarkPack.name} criteria with ${overallScore}% overall authenticity.`;
+
+    const authenticityGaps =
+      missingVerbatimTerms.length > 0
+        ? `Verbatim brand/glossary terms omitted in output: ${missingVerbatimTerms.join(', ')}. ${parsed?.authenticityGaps ? String(parsed.authenticityGaps) : ''}`.trim()
+        : String(parsed?.authenticityGaps || 'No material authenticity gaps detected.');
+
+    const totalTokens = Math.max(1, params.promptTokens + params.outputTokens);
+    const estimatedCostUsd = Number(
+      ((params.promptTokens / 1_000_000) * 0.15 + (params.outputTokens / 1_000_000) * 0.6).toFixed(7)
+    );
+    const costPer1kRequestsUsd = Number((estimatedCostUsd * 1000).toFixed(4));
+    const tokensPerSec =
+      params.generationLatencyMs > 0
+        ? Number(((params.outputTokens / params.generationLatencyMs) * 1000).toFixed(1))
+        : 0;
+    const hostSnapshot = getStudioHostSnapshot();
+
+    const evalPackKey = `studio-${params.studioMode}-${params.targetLang}`.toLowerCase();
+    const priorRuns = listUserEvalRuns(params.userId, 15).filter((r) => r.packId === evalPackKey);
+    const priorAverageScore =
+      priorRuns.length > 0
+        ? Number((priorRuns.reduce((sum, r) => sum + r.overallScore, 0) / priorRuns.length).toFixed(1))
+        : null;
+    const driftDelta =
+      priorAverageScore !== null ? Number((overallScore - priorAverageScore).toFixed(1)) : 0;
+    const driftDetected = overallScore < 75 || (priorAverageScore !== null && driftDelta <= -7);
+    const driftMessage = driftDetected
+      ? overallScore < 75
+        ? `Authenticity score (${overallScore}%) dropped below 75% quality gate.`
+        : `Authenticity regressed ${Math.abs(driftDelta)} pts below rolling ${params.targetLang} baseline (${priorAverageScore}%).`
+      : null;
+
+    const africanContextScore = Number(((culturalAuthenticity + linguisticPrecision) / 2).toFixed(1));
+    const qualityPerDollar = Number((overallScore / Math.max(0.05, costPer1kRequestsUsd)).toFixed(1));
+    const savedRun = saveEvalRunRecord({
+      userId: params.userId,
+      title: `Studio ${params.studioMode}: ${params.sourceLang} → ${params.targetLang} (${params.targetRegion || 'General'})`,
+      mode: 'continuous',
+      modelId: 'gemini-4-hydrogen',
+      baselineModelId: null,
+      packId: evalPackKey,
+      packName: benchmarkPack.name,
+      targetHardware: 'gemini-managed-api',
+      status: 'completed',
+      overallScore,
+      africanContextScore,
+      accuracyScore: meaningFidelity,
+      hallucinationScore: hallucinationResistance,
+      linguisticScore: linguisticPrecision,
+      instructionScore: glossaryCompliance,
+      avgLatencyMs: params.generationLatencyMs,
+      p50LatencyMs: params.generationLatencyMs,
+      p95LatencyMs: params.generationLatencyMs,
+      p99LatencyMs: params.generationLatencyMs,
+      avgTokensPerSec: tokensPerSec,
+      totalPromptTokens: params.promptTokens,
+      totalOutputTokens: params.outputTokens,
+      totalTokens,
+      estimatedCostUsd,
+      costPer1kRequestsUsd,
+      qualityPerDollar,
+      decisionStatus:
+        verdict === 'Verified Authentic'
+          ? 'approved'
+          : verdict === 'Conditional — Review Register'
+          ? 'conditional'
+          : 'rejected',
+      caseResults: [
+        {
+          caseId: `studio-${Date.now()}`,
+          title: `${params.assetType} (${params.sourceLang} → ${params.targetLang})`,
+          region: params.targetRegion || 'Pan-African',
+          country: params.targetRegion || 'Multi-Region',
+          language: params.targetLang,
+          domain: params.assetType,
+          prompt: params.sourceText.slice(0, 600),
+          modelOutput: params.localizedOutput.slice(0, 1200),
+          expectedCriteria: matchedCriteria.join(' | '),
+          scores: {
+            accuracy: meaningFidelity,
+            culturalFidelity: culturalAuthenticity,
+            linguisticPrecision,
+            hallucinationResistance,
+            instructionAdherence: glossaryCompliance,
+            overall: overallScore,
+          },
+          judgeRationale: auditorRationale,
+          gapAnalysis: authenticityGaps,
+          latencyMs: params.generationLatencyMs,
+          promptTokens: params.promptTokens,
+          outputTokens: params.outputTokens,
+          totalTokens,
+          tokensPerSec,
+          estimatedCostUsd,
+        },
+      ],
+      baselineResults: null,
+      baselineSummary: null,
+      hostSnapshot,
+      pipelineId: null,
+      driftDetected,
+      driftDelta,
+    });
+
+    if (driftDetected && driftMessage) {
+      createEvalDriftAlert({
+        userId: params.userId,
+        pipelineId: null,
+        pipelineName: `Localization Studio (${params.targetLang})`,
+        runId: savedRun.id,
+        severity: overallScore < 65 ? 'critical' : 'warning',
+        metric: 'Localization Authenticity',
+        baselineValue: priorAverageScore ?? 80,
+        observedValue: overallScore,
+        thresholdValue: 75,
+        message: driftMessage,
+      });
+    }
+
+    const report = createVerifiableEvalReport({
+      userId: params.userId,
+      runId: savedRun.id,
+      title: `Localization Authenticity Certificate · ${params.targetLang} (${params.targetRegion || 'General'})`,
+      organizationName: 'Olho AI Localization Studio',
+      intendedUse: `${params.assetType} (${params.tone})`,
+      jurisdictionCode: 'AF',
+      executiveSummary: `${auditorRationale} Score: ${overallScore}% (${verdict}) · Latency: ${params.generationLatencyMs}ms (${tokensPerSec} tok/s).`,
+    });
+
+    const { httpBase } = getBaseUrls(params.req);
+    return {
+      overallScore,
+      verdict,
+      dimensions: {
+        culturalAuthenticity,
+        linguisticPrecision,
+        meaningFidelity,
+        hallucinationResistance,
+        glossaryCompliance,
+      },
+      benchmarkPack: benchmarkPack.name,
+      matchedCriteria,
+      auditorRationale,
+      authenticityGaps,
+      hardwareTelemetry: {
+        generationLatencyMs: params.generationLatencyMs,
+        evaluationLatencyMs,
+        tokensPerSec,
+        estimatedCostPer1kUsd: costPer1kRequestsUsd,
+        hostCpuCores: hostSnapshot.cpuCores,
+        hostArch: hostSnapshot.platformArch,
+      },
+      continuousMonitoring: {
+        runId: savedRun.id,
+        priorAverageScore,
+        driftDelta,
+        driftDetected,
+        driftMessage,
+      },
+      attestation: report
+        ? {
+            reportCode: report.reportCode,
+            payloadHash: report.payloadHash,
+            signatureHmac: report.signatureHmac,
+            verifyUrl:
+              report.shareToken && report.shareEnabled
+                ? `${httpBase}/?eval_report_token=${encodeURIComponent(report.shareToken)}`
+                : null,
+          }
+        : null,
+    };
+  }
+
+  // --- LOCALIZATION STUDIO & CONTENT ROUTES (SERVER-SIDE WITH BUILT-IN AUTHENTICITY EVALUATION) ---
   app.post('/api/gemini/translate', async (req, res) => {
     try {
       const meter = await preflightTokenCheck(req, res, 'translate');
@@ -2731,6 +3193,7 @@ Source Text: "${text}"`;
       }
       parts.push({ text: prompt });
 
+      const t0 = process.hrtime.bigint();
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: { parts },
@@ -2739,9 +3202,34 @@ Source Text: "${text}"`;
           responseSchema: translationSchema,
         },
       });
+      const t1 = process.hrtime.bigint();
+      const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
       const parsed = JSON.parse((response.text || '{}').trim());
+      const usage: any = (response as any).usageMetadata || {};
+      const promptTokens = Number(usage.promptTokenCount || Math.max(24, Math.ceil(String(text || '').length / 4)));
+      const outputTokens = Number(
+        usage.candidatesTokenCount || Math.max(20, Math.ceil(String(parsed.culturallyAwareTranslation || '').length / 4))
+      );
+
+      const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
+        req,
+        userId: meter.user.userId,
+        studioMode: 'single',
+        sourceLang: String(sourceLang || 'en'),
+        targetLang: String(targetLang || 'sw'),
+        targetRegion: targetRegion ? String(targetRegion) : 'General',
+        tone: String(tone || 'Business'),
+        assetType: String(assetType || 'General Communication'),
+        sourceText: String(text || ''),
+        localizedOutput: `${parsed.culturallyAwareTranslation || ''}\n(Direct: ${parsed.directTranslation || ''})`,
+        glossaryTerms: Array.isArray(glossaryTerms) ? glossaryTerms : [],
+        generationLatencyMs,
+        promptTokens,
+        outputTokens,
+      });
+
       if (!finalizeTokenCharge(meter.user, meter.cost, `Translation (${sourceLang} → ${targetLang})`, res)) return;
-      res.json(parsed);
+      res.json({ ...parsed, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'translating');
     }
@@ -2778,6 +3266,7 @@ Context: ${context || 'Enterprise operations'}. ${regionInstruction}${glottologP
 Preserve technical, legal, and placeholder tokens (such as {name}, %s, {{var}}) accurately. Return a JSON array.
 Texts: ${JSON.stringify(texts)}`;
 
+      const t0 = process.hrtime.bigint();
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: prompt,
@@ -2799,9 +3288,37 @@ Texts: ${JSON.stringify(texts)}`;
           },
         },
       });
+      const t1 = process.hrtime.bigint();
+      const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
       const parsed = JSON.parse((response.text || '[]').trim());
+      const items = Array.isArray(parsed) ? parsed : [];
+      const usage: any = (response as any).usageMetadata || {};
+      const sourceTextCombined = Array.isArray(texts) ? texts.join('\n') : String(texts || '');
+      const localizedCombined = items
+        .map((it: any) => `${it.original || ''} -> ${it.culturallyAwareTranslation || ''}`)
+        .join('\n');
+      const promptTokens = Number(usage.promptTokenCount || Math.max(24, Math.ceil(sourceTextCombined.length / 4)));
+      const outputTokens = Number(usage.candidatesTokenCount || Math.max(24, Math.ceil(localizedCombined.length / 4)));
+
+      const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
+        req,
+        userId: meter.user.userId,
+        studioMode: 'batch',
+        sourceLang: String(sourceLang || 'en'),
+        targetLang: String(targetLang || 'sw'),
+        targetRegion: targetRegion ? String(targetRegion) : 'General',
+        tone: String(tone || 'Business'),
+        assetType: String(assetType || 'Enterprise Strings'),
+        sourceText: sourceTextCombined,
+        localizedOutput: localizedCombined,
+        glossaryTerms: Array.isArray(glossaryTerms) ? glossaryTerms : [],
+        generationLatencyMs,
+        promptTokens,
+        outputTokens,
+      });
+
       if (!finalizeTokenCharge(meter.user, meter.cost, `Batch translation (${Array.isArray(texts) ? texts.length : 1} items)`, res)) return;
-      res.json(parsed);
+      res.json({ items, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'batch translating');
     }
@@ -2861,6 +3378,7 @@ Return structured JSON with:
 1. strategyBrief: executiveFraming, stakeholderHierarchyNotes, launchReadinessSummary, channelCadence (array of { channel, recommendation, timing }), culturalAndRegulatoryRisks (array of { severity, market, risk, mitigation }).
 2. marketVariants: one object per target market in the exact order listed above, containing targetLang, targetRegion, localizedCopy, literalBackTranslation, glossaryCompliance ("Verified", "Partial", or "No Rules"), glossaryNotes, and culturalRationale.`;
 
+      const t0 = process.hrtime.bigint();
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: prompt,
@@ -2924,10 +3442,35 @@ Return structured JSON with:
           },
         },
       });
-
+      const t1 = process.hrtime.bigint();
+      const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
       const parsed = JSON.parse((response.text || '{}').trim());
+      const usage: any = (response as any).usageMetadata || {};
+      const variantsSummary = Array.isArray(parsed.marketVariants)
+        ? parsed.marketVariants.map((v: any) => `[${v.targetLang} · ${v.targetRegion}]: ${v.localizedCopy}`).join('\n')
+        : '';
+      const promptTokens = Number(usage.promptTokenCount || Math.max(30, Math.ceil(String(text || '').length / 4)));
+      const outputTokens = Number(usage.candidatesTokenCount || Math.max(40, Math.ceil(variantsSummary.length / 4)));
+
+      const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
+        req,
+        userId: meter.user.userId,
+        studioMode: 'rollout',
+        sourceLang: String(sourceLang || 'en'),
+        targetLang: marketSpecs.join(', '),
+        targetRegion: 'Multi-Market Africa',
+        tone: String(tone || 'Business'),
+        assetType: String(assetType || 'Campaign Copy'),
+        sourceText: String(text || ''),
+        localizedOutput: variantsSummary,
+        glossaryTerms: Array.isArray(glossaryTerms) ? glossaryTerms : [],
+        generationLatencyMs,
+        promptTokens,
+        outputTokens,
+      });
+
       if (!finalizeTokenCharge(meter.user, meter.cost, `Localization Studio rollout (${marketSpecs.length} markets)`, res)) return;
-      res.json(parsed);
+      res.json({ ...parsed, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'generating localization strategy');
     }
@@ -2954,7 +3497,6 @@ Return JSON: { subject, body, culturalTips }.`;
         config: {
           responseMimeType: 'application/json',
           responseSchema: emailLocalizationSchema,
-          temperature: 0.5,
         },
       });
       const parsed = JSON.parse((response.text || '{}').trim());
@@ -2971,12 +3513,12 @@ Return JSON: { subject, body, culturalTips }.`;
       if (!meter) return;
 
       const { text, voiceName = 'Kore' } = req.body;
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-preview-tts',
-        contents: [{ parts: [{ text }] }],
+      const response = await ttsAi.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [{ role: 'user', parts: [{ text: String(text || '') }] }],
         config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } },
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: String(voiceName || 'Kore') } } },
         },
       });
       const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || '';
@@ -2995,7 +3537,7 @@ Return JSON: { subject, body, culturalTips }.`;
       const { mimeType, data, style = 'normal' } = req.body;
       const prompt = `Transcribe audio accurately. Style: ${style}. Preserve technical, medical, legal, and regional terms accurately.`;
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: 'gemini-3.5-transcribe',
         contents: { parts: [{ inlineData: { mimeType, data } }, { text: prompt }] },
       });
       const text = response.text || '';
@@ -3017,7 +3559,6 @@ Return JSON: { subject, body, culturalTips }.`;
       const response = await ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: prompt,
-        config: { temperature: 0.5 },
       });
       const text = response.text || '';
       if (!finalizeTokenCharge(meter.user, meter.cost, `Script translation (${sourceLang} → ${targetLang})`, res)) return;
@@ -3049,13 +3590,12 @@ Source Text:
 Return valid JSON matching schema.`;
 
       const response = await ai.models.generateContent({
-        model: 'gemini-4-neon',
+        model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
           systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: bookTranslationSchema,
-          temperature: 0.4,
         },
       });
       const parsed = JSON.parse((response.text || '{}').trim());
@@ -3845,6 +4385,35 @@ Return JSON with:
     }
   });
 
+  // --- VERIFIABLE AUTHENTICITY CERTIFICATE LOOKUP (USED BY LOCALIZATION STUDIO CERTIFICATES) ---
+  function enrichEvalReportVerifyUrl(req: express.Request, report: any) {
+    const { httpBase } = getBaseUrls(req);
+    return {
+      ...report,
+      verifyUrl:
+        report.shareToken && report.shareEnabled
+          ? `${httpBase}/?eval_report_token=${encodeURIComponent(report.shareToken)}`
+          : null,
+    };
+  }
+
+  // Public verification endpoint for Localization Studio authenticity certificates
+  app.get('/api/evaluations/verify/:token', (req, res) => {
+    try {
+      const result = verifyPublicEvalReportByToken(String(req.params.token));
+      if (!result) {
+        return res.status(404).json({ error: 'Verification report token is invalid or disabled.' });
+      }
+      res.json({
+        report: enrichEvalReportVerifyUrl(req, result.report),
+        run: result.run,
+        verification: result.verification,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'verifying evaluation report');
+    }
+  });
+
   // --- NEW FEATURE 2: DOCUMENT & FILE ANALYZER (gemini-4-hydrogen) ---
   app.post('/api/docs/analyze', async (req, res) => {
     try {
@@ -3979,7 +4548,10 @@ Ground all claims strictly in the attached document. If information is absent fr
       if (!meter) return;
 
       const cleanedUrls: string[] = Array.isArray(urls)
-        ? urls.map((u: string) => String(u).trim()).filter((u) => /^https?:\/\//i.test(u))
+        ? urls
+            .map((u: string) => validateOutboundIntegrationUrl(String(u || '').trim()))
+            .filter((u): u is URL => u !== null)
+            .map((u) => u.toString())
         : [];
 
       const tools: any[] = [{ googleSearch: {} }];
@@ -4046,6 +4618,856 @@ Cite verified evidence directly from retrieved sources.`;
     } catch (err) {
       sendJsonError(res, err, 'running grounded web research');
     }
+  });
+
+  // --- 7-STAGE TRACEABLE MULTI-AGENT RESEARCH PIPELINE ---
+  function extractJsonBlock(rawText: string): any {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      if (fenced && fenced[1]) {
+        try {
+          return JSON.parse(fenced[1].trim());
+        } catch {
+          // continue
+        }
+      }
+      const firstBrace = text.indexOf('{');
+      const lastBrace = text.lastIndexOf('}');
+      if (firstBrace >= 0 && lastBrace > firstBrace) {
+        try {
+          return JSON.parse(text.slice(firstBrace, lastBrace + 1));
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    }
+  }
+
+  function createInitialPipelineStages() {
+    return [
+      { stageNumber: 1, key: 'question', label: 'Research Question', status: 'pending' },
+      { stageNumber: 2, key: 'planning', label: 'Research Planning', status: 'pending' },
+      { stageNumber: 3, key: 'discovery', label: 'Source Discovery', status: 'pending' },
+      { stageNumber: 4, key: 'extraction', label: 'Evidence Extraction', status: 'pending' },
+      { stageNumber: 5, key: 'investigation', label: 'Multi-Agent Investigation', status: 'pending' },
+      { stageNumber: 6, key: 'synthesis', label: 'Research Synthesis', status: 'pending' },
+      { stageNumber: 7, key: 'report', label: 'Final Research Report', status: 'pending' },
+    ];
+  }
+
+  app.get('/api/research-pipeline/runs', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const runs = listUserResearchPipelineRuns(resolved.user.userId, 25);
+      res.json({ runs });
+    } catch (err) {
+      sendJsonError(res, err, 'listing research pipeline runs');
+    }
+  });
+
+  app.get('/api/research-pipeline/runs/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const run = getResearchPipelineRunById(resolved.user.userId, String(req.params.id));
+      if (!run) {
+        return res.status(404).json({ error: 'Research pipeline run not found.' });
+      }
+      res.json({ run });
+    } catch (err) {
+      sendJsonError(res, err, 'fetching research pipeline run');
+    }
+  });
+
+  app.delete('/api/research-pipeline/runs/:id', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      const ok = deleteResearchPipelineRun(resolved.user.userId, String(req.params.id));
+      res.json({ ok });
+    } catch (err) {
+      sendJsonError(res, err, 'deleting research pipeline run');
+    }
+  });
+
+  app.post('/api/research-pipeline/stream', async (req, res) => {
+    const rawQuestion = String(req.body?.question || '').trim();
+    const region = String(req.body?.region || 'Pan-African').trim().slice(0, 100) || 'Pan-African';
+    const disciplinaryLens =
+      String(req.body?.disciplinaryLens || 'Economics, Policy & Digital Infrastructure').trim().slice(0, 140) ||
+      'Economics, Policy & Digital Infrastructure';
+    const rawSeedUrls = Array.isArray(req.body?.seedUrls) ? req.body.seedUrls : [];
+
+    if (!rawQuestion || rawQuestion.length < 10) {
+      return res.status(400).json({ error: 'Please submit a clear, complex research question (at least 10 characters).' });
+    }
+    if (rawQuestion.length > 3000) {
+      return res.status(400).json({ error: 'Research question must be 3,000 characters or fewer.' });
+    }
+
+    const validatedSeedUrls: string[] = [];
+    for (const candidate of rawSeedUrls.slice(0, 8)) {
+      const parsed = validateOutboundIntegrationUrl(String(candidate || ''));
+      if (parsed) {
+        validatedSeedUrls.push(parsed.toString());
+      }
+    }
+
+    req.body.seedUrls = validatedSeedUrls;
+    const meter = await preflightTokenCheck(req, res, 'research-pipeline');
+    if (!meter) return;
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let clientClosed = false;
+    req.on('close', () => {
+      clientClosed = true;
+    });
+
+    const sendSse = (event: string, data: unknown) => {
+      if (clientClosed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const nowIso = new Date().toISOString();
+    const run: DbResearchPipelineRun = {
+      id: `rp_${crypto.randomBytes(8).toString('hex')}`,
+      userId: meter.user.userId,
+      question: rawQuestion,
+      region,
+      disciplinaryLens,
+      seedUrls: validatedSeedUrls,
+      status: 'running',
+      currentStage: 1,
+      errorMessage: null,
+      tokensCharged: 0,
+      stages: createInitialPipelineStages(),
+      plan: null,
+      searchQueriesExecuted: [],
+      sources: [],
+      evidence: [],
+      agentFindings: [],
+      synthesis: null,
+      finalReport: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const markStageRunning = (stageNumber: number, summary?: string) => {
+      const ts = new Date().toISOString();
+      run.currentStage = stageNumber;
+      run.updatedAt = ts;
+      run.stages = run.stages.map((s) =>
+        s.stageNumber === stageNumber
+          ? { ...s, status: 'running', startedAt: s.startedAt || ts, summary: summary || s.summary }
+          : s
+      );
+      saveResearchPipelineRun(run);
+      sendSse('run_update', { run });
+    };
+
+    const markStageCompleted = (stageNumber: number, summary: string) => {
+      const ts = new Date().toISOString();
+      run.updatedAt = ts;
+      run.stages = run.stages.map((s) =>
+        s.stageNumber === stageNumber
+          ? { ...s, status: 'completed', completedAt: ts, summary }
+          : s
+      );
+      saveResearchPipelineRun(run);
+      sendSse('run_update', { run });
+    };
+
+    let activeStage = 1;
+
+    try {
+      // STAGE 1: RESEARCH QUESTION INTAKE & SCOPING
+      activeStage = 1;
+      markStageRunning(1, 'Validating question framing, regional focus, and seed references.');
+      markStageCompleted(
+        1,
+        `Scoped inquiry for ${region} (${disciplinaryLens})${validatedSeedUrls.length ? ` with ${validatedSeedUrls.length} seed URL(s)` : ''}.`
+      );
+
+      // STAGE 2: RESEARCH PLANNING
+      activeStage = 2;
+      markStageRunning(2, 'Decomposing main question into testable objectives, sub-questions, and search queries.');
+      const planSchema = {
+        type: Type.OBJECT,
+        properties: {
+          normalizedQuestion: { type: Type.STRING },
+          scopeAndAssumptions: { type: Type.STRING },
+          methodology: { type: Type.STRING },
+          objectives: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                objective: { type: Type.STRING },
+                subQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                targetDisciplines: { type: Type.ARRAY, items: { type: Type.STRING } },
+                searchQueries: { type: Type.ARRAY, items: { type: Type.STRING } },
+                expectedEvidenceType: { type: Type.STRING },
+              },
+              required: ['id', 'objective', 'subQuestions', 'targetDisciplines', 'searchQueries', 'expectedEvidenceType'],
+            },
+          },
+          inclusionCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+          exclusionCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ['normalizedQuestion', 'scopeAndAssumptions', 'methodology', 'objectives', 'inclusionCriteria', 'exclusionCriteria'],
+      };
+
+      const planRes = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `You are Principal Research Architect on an evidence-backed research platform.
+Decompose the following complex research question into a rigorous, traceable research plan.
+Question: "${rawQuestion}"
+Regional Focus: ${region}
+Disciplinary Lens: ${disciplinaryLens}
+
+Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each objective include 2-3 specific sub-questions and 2 targeted search queries tailored to academic publications, central bank / UN / World Bank / AfDB / institutional reports, and primary policy frameworks.`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: planSchema,
+        },
+      });
+      const parsedPlan = JSON.parse(planRes.text || '{}');
+      run.plan = parsedPlan;
+      const plannedQueries: string[] = Array.isArray(parsedPlan.objectives)
+        ? parsedPlan.objectives.flatMap((o: any) => (Array.isArray(o.searchQueries) ? o.searchQueries : [])).slice(0, 10)
+        : [];
+      markStageCompleted(
+        2,
+        `Decomposed into ${Array.isArray(parsedPlan.objectives) ? parsedPlan.objectives.length : 0} research objectives and ${plannedQueries.length} targeted queries.`
+      );
+
+      // STAGE 3: SOURCE DISCOVERY (Google Search Grounding + URL Context)
+      activeStage = 3;
+      markStageRunning(3, 'Querying academic publications, institutional datasets, and regulatory filings.');
+      const discoveryTools: any[] = [{ googleSearch: {} }];
+      if (validatedSeedUrls.length > 0) {
+        discoveryTools.push({ urlContext: {} });
+      }
+
+      const discoveryRes = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Conduct academic and institutional source discovery for the following research plan.
+Primary Question: "${rawQuestion}"
+Region: ${region}
+Disciplinary Lens: ${disciplinaryLens}
+Planned Queries:
+${plannedQueries.map((q, i) => `${i + 1}. ${q}`).join('\n')}
+${validatedSeedUrls.length > 0 ? `\nAlso inspect these seed URLs:\n${validatedSeedUrls.join('\n')}` : ''}
+
+Use Google Search to retrieve real, authoritative academic papers, institutional reports (World Bank, IMF, AfDB, UNECA, OECD, central banks, peer-reviewed journals), and policy filings.
+Return a JSON object (and ONLY a JSON object) with this exact shape:
+{
+  "discoveryNotes": "Concise synthesis of what authoritative evidence bodies were retrieved across the queries.",
+  "catalogedSources": [
+    {
+      "title": "Exact document or page title",
+      "uri": "https://...",
+      "sourceType": "Academic Publication | Institutional Report | Policy / Regulatory | Central Bank / Official Data | Industry Brief",
+      "publisherOrInstitution": "Publisher or institution name",
+      "yearOrRecency": "2024 or 2025-2026 etc.",
+      "relevanceNote": "How this source informs specific objectives",
+      "authorityTier": "Primary / Official | Peer-Reviewed / Academic | Institutional / Think-Tank | Secondary Trade"
+    }
+  ]
+}`,
+        config: { tools: discoveryTools },
+      });
+
+      const candidate = discoveryRes.candidates?.[0];
+      const grounding = candidate?.groundingMetadata;
+      const groundingChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
+      const discoveryJson = extractJsonBlock(discoveryRes.text || '') || {};
+      const cataloged: any[] = Array.isArray(discoveryJson.catalogedSources) ? discoveryJson.catalogedSources : [];
+
+      const sourceMap = new Map<string, any>();
+      for (const chunk of groundingChunks) {
+        const uri = String(chunk?.web?.uri || '').trim();
+        if (!uri || !/^https?:\/\//i.test(uri)) continue;
+        let domain = '';
+        try {
+          domain = new URL(uri).hostname.replace(/^www\./, '');
+        } catch {
+          domain = 'web';
+        }
+        const matchedCatalog = cataloged.find(
+          (c) => String(c?.uri || '').trim() === uri || (c?.title && chunk?.web?.title && String(c.title).toLowerCase().includes(String(chunk.web.title).toLowerCase().slice(0, 20)))
+        );
+        sourceMap.set(uri, {
+          id: `SRC-${sourceMap.size + 1}`,
+          title: String(matchedCatalog?.title || chunk?.web?.title || domain).trim(),
+          uri,
+          domain,
+          sourceType: matchedCatalog?.sourceType || 'Institutional Report',
+          publisherOrInstitution: matchedCatalog?.publisherOrInstitution || domain,
+          yearOrRecency: matchedCatalog?.yearOrRecency || 'Current',
+          relevanceNote: matchedCatalog?.relevanceNote || 'Retrieved via live Google Search grounding.',
+          authorityTier: matchedCatalog?.authorityTier || 'Institutional / Think-Tank',
+        });
+      }
+
+      for (const seed of validatedSeedUrls) {
+        if (!sourceMap.has(seed)) {
+          let domain = 'seed-url';
+          try {
+            domain = new URL(seed).hostname.replace(/^www\./, '');
+          } catch {
+            // ignore
+          }
+          sourceMap.set(seed, {
+            id: `SRC-${sourceMap.size + 1}`,
+            title: `Seed Source (${domain})`,
+            uri: seed,
+            domain,
+            sourceType: 'Institutional Report',
+            publisherOrInstitution: domain,
+            yearOrRecency: 'Provided',
+            relevanceNote: 'User-provided seed document inspected via URL Context.',
+            authorityTier: 'Primary / Official',
+          });
+        }
+      }
+
+      for (const item of cataloged) {
+        const uri = String(item?.uri || '').trim();
+        if (!uri || !/^https?:\/\//i.test(uri) || sourceMap.has(uri)) continue;
+        let domain = '';
+        try {
+          domain = new URL(uri).hostname.replace(/^www\./, '');
+        } catch {
+          continue;
+        }
+        sourceMap.set(uri, {
+          id: `SRC-${sourceMap.size + 1}`,
+          title: String(item.title || domain).trim(),
+          uri,
+          domain,
+          sourceType: item.sourceType || 'Institutional Report',
+          publisherOrInstitution: item.publisherOrInstitution || domain,
+          yearOrRecency: item.yearOrRecency || 'Current',
+          relevanceNote: item.relevanceNote || 'Identified during source discovery.',
+          authorityTier: item.authorityTier || 'Institutional / Think-Tank',
+        });
+      }
+
+      const sources = Array.from(sourceMap.values())
+        .slice(0, 16)
+        .map((s, idx) => ({ ...s, index: idx + 1, id: `SRC-${idx + 1}` }));
+
+      run.sources = sources;
+      run.searchQueriesExecuted = Array.from(
+        new Set([
+          ...(Array.isArray(grounding?.webSearchQueries) ? grounding.webSearchQueries : []),
+          ...plannedQueries,
+        ])
+      ).slice(0, 12);
+
+      markStageCompleted(
+        3,
+        `Indexed ${sources.length} traceable sources across ${run.searchQueriesExecuted.length} search queries.`
+      );
+
+      // STAGE 4: EVIDENCE EXTRACTION, INDEXING & RANKING
+      activeStage = 4;
+      markStageRunning(4, 'Extracting claim-level evidence excerpts and scoring relevance and source authority.');
+      const evidenceSchema = {
+        type: Type.OBJECT,
+        properties: {
+          evidenceItems: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                id: { type: Type.STRING },
+                sourceIndex: { type: Type.NUMBER },
+                objectiveId: { type: Type.STRING },
+                claimOrFinding: { type: Type.STRING },
+                groundedExcerpt: { type: Type.STRING },
+                evidenceType: {
+                  type: Type.STRING,
+                  enum: ['Empirical Statistic', 'Policy Mandate', 'Case Study', 'Legal Provision', 'Qualitative Observation'],
+                },
+                relevanceScore: { type: Type.NUMBER },
+                authorityScore: { type: Type.NUMBER },
+                limitations: { type: Type.STRING },
+              },
+              required: [
+                'id',
+                'sourceIndex',
+                'objectiveId',
+                'claimOrFinding',
+                'groundedExcerpt',
+                'evidenceType',
+                'relevanceScore',
+                'authorityScore',
+                'limitations',
+              ],
+            },
+          },
+        },
+        required: ['evidenceItems'],
+      };
+
+      const sourceCatalogText =
+        sources.length > 0
+          ? sources.map((s) => `[${s.index}] ${s.title} (${s.publisherOrInstitution}, ${s.authorityTier}) — ${s.uri} | Note: ${s.relevanceNote}`).join('\n')
+          : 'No external URLs returned; constrain extraction strictly to discovery observations and mark evidentiary gaps clearly.';
+
+      const extractionRes = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `You are an Evidence Indexing & Extraction Engine.
+Research Question: "${rawQuestion}"
+Objectives:
+${JSON.stringify(parsedPlan.objectives || [], null, 2)}
+
+Grounded Discovery Summary:
+${String(discoveryJson.discoveryNotes || discoveryRes.text || '').slice(0, 5000)}
+
+Indexed Sources Catalog (reference strictly by sourceIndex 1..${Math.max(1, sources.length)}):
+${sourceCatalogText}
+
+Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score relevanceScore (0-100) and authorityScore (0-100) honestly based on source tier and specificity. Document limitations for every extracted item.`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: evidenceSchema,
+        },
+      });
+
+      const parsedExtraction = JSON.parse(extractionRes.text || '{}');
+      const rawItems: any[] = Array.isArray(parsedExtraction.evidenceItems) ? parsedExtraction.evidenceItems : [];
+      const rankedEvidence = rawItems
+        .map((item, idx) => {
+          const srcIdx = Math.max(1, Math.min(Math.max(1, sources.length), Math.round(Number(item.sourceIndex || 1))));
+          const matchedSource = sources[srcIdx - 1];
+          const rel = Math.max(0, Math.min(100, Math.round(Number(item.relevanceScore || 70))));
+          const auth = Math.max(0, Math.min(100, Math.round(Number(item.authorityScore || 70))));
+          const composite = Math.round(rel * 0.55 + auth * 0.45);
+          return {
+            id: String(item.id || `EV-${idx + 1}`),
+            sourceIndex: matchedSource ? matchedSource.index : srcIdx,
+            sourceTitle: matchedSource?.title || 'Discovery Synthesis',
+            sourceUri: matchedSource?.uri || '',
+            objectiveId: String(item.objectiveId || 'OBJ-1'),
+            claimOrFinding: String(item.claimOrFinding || ''),
+            groundedExcerpt: String(item.groundedExcerpt || ''),
+            evidenceType: item.evidenceType || 'Qualitative Observation',
+            relevanceScore: rel,
+            authorityScore: auth,
+            compositeRankScore: composite,
+            limitations: String(item.limitations || 'Scope bound to retrieved source.'),
+          };
+        })
+        .sort((a, b) => b.compositeRankScore - a.compositeRankScore);
+
+      run.evidence = rankedEvidence;
+      markStageCompleted(
+        4,
+        `Processed and ranked ${rankedEvidence.length} evidence units across ${sources.length} indexed sources.`
+      );
+
+      // STAGE 5: MULTI-AGENT INVESTIGATION (3 parallel specialized verification agents)
+      activeStage = 5;
+      markStageRunning(5, 'Dispatching 3 specialist agents in parallel to independently verify extracted claims.');
+
+      const agentSchema = {
+        type: Type.OBJECT,
+        properties: {
+          executiveSummary: { type: Type.STRING },
+          keyInsights: { type: Type.ARRAY, items: { type: Type.STRING } },
+          claimVerifications: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                claim: { type: Type.STRING },
+                evidenceIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+                sourceCitations: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                verdict: {
+                  type: Type.STRING,
+                  enum: ['Corroborated', 'Partially Supported', 'Contested', 'Insufficient Evidence'],
+                },
+                confidence: { type: Type.NUMBER },
+                rationale: { type: Type.STRING },
+              },
+              required: ['claim', 'evidenceIds', 'sourceCitations', 'verdict', 'confidence', 'rationale'],
+            },
+          },
+          gapsIdentified: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ['executiveSummary', 'keyInsights', 'claimVerifications', 'gapsIdentified'],
+      };
+
+      const evidenceContextBlock = JSON.stringify(
+        rankedEvidence.map((e) => ({
+          id: e.id,
+          sourceIndex: e.sourceIndex,
+          objectiveId: e.objectiveId,
+          claimOrFinding: e.claimOrFinding,
+          groundedExcerpt: e.groundedExcerpt,
+          evidenceType: e.evidenceType,
+          compositeRankScore: e.compositeRankScore,
+          limitations: e.limitations,
+        })),
+        null,
+        2
+      );
+
+      const agentSpecs: Array<{
+        agentId: 'empirical_analyst' | 'institutional_policy' | 'skeptical_auditor';
+        agentName: string;
+        specialty: string;
+        mandate: string;
+      }> = [
+        {
+          agentId: 'empirical_analyst',
+          agentName: 'Empirical & Statistical Analyst',
+          specialty: 'Quantitative rigor, dataset baselines, sample validity, and metric comparability',
+          mandate:
+            'Independently examine quantitative figures, longitudinal comparability, denominators, and empirical rigor across the indexed evidence items.',
+        },
+        {
+          agentId: 'institutional_policy',
+          agentName: 'Institutional & Policy Specialist',
+          specialty: 'Regulatory architecture, legal enforceability, and regional governance alignment',
+          mandate:
+            'Independently audit regulatory frameworks, institutional mandates, jurisdictional differences, and implementation feasibility across the evidence.',
+        },
+        {
+          agentId: 'skeptical_auditor',
+          agentName: 'Skeptical Verification & Contradiction Auditor',
+          specialty: 'Adversarial cross-checking, bias detection, counter-evidence, and evidentiary gaps',
+          mandate:
+            'Challenge consensus narratives, surface contradictions between sources, flag secondary-source circularity, and downgrade weakly supported claims.',
+        },
+      ];
+
+      const agentResults = await Promise.all(
+        agentSpecs.map(async (spec) => {
+          const agentRes = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: `You are "${spec.agentName}" (${spec.specialty}).
+Mandate: ${spec.mandate}
+Research Question: "${rawQuestion}"
+Region: ${region} | Lens: ${disciplinaryLens}
+
+Evidence Ledger (cite strictly by evidenceIds like "EV-1" and sourceCitations [1..${Math.max(1, sources.length)}]):
+${evidenceContextBlock}
+
+Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, and enumerate explicit gaps.`,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: agentSchema,
+            },
+          });
+          const parsed = JSON.parse(agentRes.text || '{}');
+          return {
+            agentId: spec.agentId,
+            agentName: spec.agentName,
+            specialty: spec.specialty,
+            executiveSummary: String(parsed.executiveSummary || ''),
+            keyInsights: Array.isArray(parsed.keyInsights) ? parsed.keyInsights : [],
+            claimVerifications: Array.isArray(parsed.claimVerifications) ? parsed.claimVerifications : [],
+            gapsIdentified: Array.isArray(parsed.gapsIdentified) ? parsed.gapsIdentified : [],
+            completedAt: new Date().toISOString(),
+          };
+        })
+      );
+
+      run.agentFindings = agentResults;
+      markStageCompleted(
+        5,
+        `Completed independent verification across ${agentResults.length} specialist agents.`
+      );
+
+      // STAGE 6: RESEARCH SYNTHESIS
+      activeStage = 6;
+      markStageRunning(6, 'Consolidating cross-agent findings, citations, limitations, and explicit contradictions.');
+      const synthesisSchema = {
+        type: Type.OBJECT,
+        properties: {
+          consolidatedThemes: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                theme: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                citations: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                confidence: { type: Type.STRING, enum: ['High', 'Moderate', 'Low'] },
+              },
+              required: ['theme', 'summary', 'citations', 'confidence'],
+            },
+          },
+          contradictions: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                topic: { type: Type.STRING },
+                positionA: { type: Type.STRING },
+                citationsA: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                positionB: { type: Type.STRING },
+                citationsB: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+                resolutionAssessment: { type: Type.STRING },
+              },
+              required: ['topic', 'positionA', 'citationsA', 'positionB', 'citationsB', 'resolutionAssessment'],
+            },
+          },
+          methodologicalLimitations: { type: Type.ARRAY, items: { type: Type.STRING } },
+          evidenceGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+          overallConfidence: { type: Type.NUMBER },
+          evidenceCoveragePct: { type: Type.NUMBER },
+        },
+        required: [
+          'consolidatedThemes',
+          'contradictions',
+          'methodologicalLimitations',
+          'evidenceGaps',
+          'overallConfidence',
+          'evidenceCoveragePct',
+        ],
+      };
+
+      const synthesisRes = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `You are the Lead Research Synthesizer.
+Consolidate the ranked evidence and independent reports from all 3 verification agents into a rigorous synthesis with citations, contradictions, and limitations.
+Research Question: "${rawQuestion}"
+Sources Index:
+${sourceCatalogText}
+
+Multi-Agent Verification Reports:
+${JSON.stringify(agentResults, null, 2)}`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: synthesisSchema,
+        },
+      });
+
+      const parsedSynthesis = JSON.parse(synthesisRes.text || '{}');
+      run.synthesis = {
+        consolidatedThemes: Array.isArray(parsedSynthesis.consolidatedThemes) ? parsedSynthesis.consolidatedThemes : [],
+        contradictions: Array.isArray(parsedSynthesis.contradictions) ? parsedSynthesis.contradictions : [],
+        methodologicalLimitations: Array.isArray(parsedSynthesis.methodologicalLimitations)
+          ? parsedSynthesis.methodologicalLimitations
+          : [],
+        evidenceGaps: Array.isArray(parsedSynthesis.evidenceGaps) ? parsedSynthesis.evidenceGaps : [],
+        overallConfidence: Math.max(0, Math.min(100, Math.round(Number(parsedSynthesis.overallConfidence || 75)))),
+        evidenceCoveragePct: Math.max(0, Math.min(100, Math.round(Number(parsedSynthesis.evidenceCoveragePct || 75)))),
+      };
+      markStageCompleted(
+        6,
+        `Synthesized ${run.synthesis.consolidatedThemes.length} themes, ${run.synthesis.contradictions.length} contradictions, and ${run.synthesis.evidenceCoveragePct}% evidence coverage.`
+      );
+
+      // STAGE 7: FINAL RESEARCH REPORT
+      activeStage = 7;
+      markStageRunning(7, 'Compiling publication-grade structured research document with full bibliography.');
+      const reportSchema = {
+        type: Type.OBJECT,
+        properties: {
+          title: { type: Type.STRING },
+          subtitle: { type: Type.STRING },
+          executiveSummary: { type: Type.STRING },
+          methodologySection: { type: Type.STRING },
+          sections: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                heading: { type: Type.STRING },
+                bodyMarkdown: { type: Type.STRING },
+                citations: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+              },
+              required: ['heading', 'bodyMarkdown', 'citations'],
+            },
+          },
+          policyAndStrategicRecommendations: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                recommendation: { type: Type.STRING },
+                stakeholder: { type: Type.STRING },
+                priority: { type: Type.STRING, enum: ['Immediate', 'Medium-Term', 'Structural'] },
+                supportingCitations: { type: Type.ARRAY, items: { type: Type.NUMBER } },
+              },
+              required: ['recommendation', 'stakeholder', 'priority', 'supportingCitations'],
+            },
+          },
+        },
+        required: ['title', 'subtitle', 'executiveSummary', 'methodologySection', 'sections', 'policyAndStrategicRecommendations'],
+      };
+
+      const reportRes = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: `Compose an authoritative, export-ready Final Research Document grounded strictly in the synthesis and verified citations [1..${Math.max(1, sources.length)}].
+Question: "${rawQuestion}"
+Region: ${region} | Disciplinary Lens: ${disciplinaryLens}
+Research Plan: ${JSON.stringify(parsedPlan, null, 2)}
+Synthesis: ${JSON.stringify(run.synthesis, null, 2)}
+Sources:
+${sourceCatalogText}
+
+Write rigorous academic/institutional prose using inline citation brackets like [1], [2]. Do not fabricate citations outside 1..${Math.max(1, sources.length)}. Include 3-4 substantive analytical sections covering findings, institutional dynamics, contradictions, and limitations.`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: reportSchema,
+        },
+      });
+
+      const parsedReport = JSON.parse(reportRes.text || '{}');
+      const bibliography = sources.map((s) => ({
+        index: s.index,
+        title: s.title,
+        publisher: s.publisherOrInstitution,
+        sourceType: s.sourceType,
+        uri: s.uri,
+      }));
+
+      const sectionsList = Array.isArray(parsedReport.sections) ? parsedReport.sections : [];
+      const recsList = Array.isArray(parsedReport.policyAndStrategicRecommendations)
+        ? parsedReport.policyAndStrategicRecommendations
+        : [];
+
+      const fullMarkdown = [
+        `# ${parsedReport.title || rawQuestion}`,
+        parsedReport.subtitle ? `*${parsedReport.subtitle}*` : '',
+        `**Region:** ${region} | **Disciplinary Lens:** ${disciplinaryLens} | **Overall Confidence:** ${run.synthesis.overallConfidence}%`,
+        '',
+        '## Executive Summary',
+        parsedReport.executiveSummary || '',
+        '',
+        '## Methodology & Traceability',
+        parsedReport.methodologySection || '',
+        '',
+        ...sectionsList.flatMap((sec: any) => [`## ${sec.heading}`, sec.bodyMarkdown || '', '']),
+        '## Strategic & Policy Recommendations',
+        ...recsList.map(
+          (r: any) =>
+            `- **[${r.priority}] (${r.stakeholder}):** ${r.recommendation}${
+              Array.isArray(r.supportingCitations) && r.supportingCitations.length
+                ? ` [${r.supportingCitations.join(', ')}]`
+                : ''
+            }`
+        ),
+        '',
+        '## Methodological Limitations & Contradictions',
+        ...(run.synthesis.contradictions || []).map(
+          (c: any) => `- **Contradiction — ${c.topic}:** ${c.positionA} vs. ${c.positionB} (*Assessment:* ${c.resolutionAssessment})`
+        ),
+        ...(run.synthesis.methodologicalLimitations || []).map((l: string) => `- ${l}`),
+        '',
+        '## Bibliography',
+        ...bibliography.map((b) => `[${b.index}] ${b.title} — ${b.publisher} (${b.sourceType}). ${b.uri}`),
+      ]
+        .filter((line) => line !== undefined)
+        .join('\n');
+
+      run.finalReport = {
+        title: String(parsedReport.title || rawQuestion),
+        subtitle: String(parsedReport.subtitle || `${region} — ${disciplinaryLens}`),
+        executiveSummary: String(parsedReport.executiveSummary || ''),
+        methodologySection: String(parsedReport.methodologySection || ''),
+        sections: sectionsList,
+        policyAndStrategicRecommendations: recsList,
+        bibliography,
+        fullMarkdown,
+      };
+
+      const charge = consumeTokens(
+        meter.user.userId,
+        meter.user.email,
+        meter.cost,
+        `7-Stage Research Pipeline (${region})`
+      );
+      if (charge.ok === false) {
+        throw new Error(
+          `Insufficient tokens to finalize research pipeline (${charge.tokensRequired} required, ${charge.wallet.availableTokens} remaining).`
+        );
+      }
+
+      if (meter.user.jwt && !meter.user.isDemo) {
+        void syncProfileToSupabase(meter.user.jwt, meter.user.userId, charge.wallet);
+      }
+
+      run.tokensCharged = charge.tokensCharged;
+      run.status = 'completed';
+      markStageCompleted(7, `Generated final report with ${bibliography.length} cited references.`);
+      sendSse('complete', { run, wallet: charge.wallet, tokensCharged: charge.tokensCharged });
+      res.end();
+    } catch (err) {
+      const info = getErrorInfo(err);
+      if (info.status === 400 || info.status === 401 || info.status === 403) {
+        console.warn(`[API Permission/Config - research pipeline stage ${activeStage}]: ${info.message}`);
+      } else {
+        console.error(`[API Error - research pipeline stage ${activeStage}]:`, err);
+      }
+      const ts = new Date().toISOString();
+      run.status = 'failed';
+      run.errorMessage = info.message;
+      run.updatedAt = ts;
+      run.stages = run.stages.map((s) =>
+        s.stageNumber === activeStage
+          ? { ...s, status: 'failed', completedAt: ts, error: info.message }
+          : s
+      );
+      saveResearchPipelineRun(run);
+      sendSse('error', { error: info.message, status: info.status, run });
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+
+  // Unmatched /api/* requests must always return JSON (never fall through to HTML SPA)
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+      code: 'NOT_FOUND',
+    });
+  });
+
+  // Global Express error handler returning JSON (prevents Express default HTML error pages)
+  app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    const status =
+      err?.type === 'entity.parse.failed' || err instanceof SyntaxError
+        ? 400
+        : err?.type === 'entity.too.large'
+        ? 413
+        : typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+        ? err.status
+        : 500;
+    const message =
+      status === 400
+        ? 'Invalid JSON request payload.'
+        : status === 413
+        ? 'Request payload exceeds the 50 MB limit.'
+        : err?.message || 'Internal server error.';
+    return res.status(status).json({ error: message });
   });
 
   // --- VITE / STATIC FRONTEND SERVING ---

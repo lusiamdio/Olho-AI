@@ -1,5 +1,11 @@
 import { supabase } from '../supabaseClient';
-import type { BillingConfig, TokenTransaction, TokenWallet } from '../types';
+import type {
+  BillingConfig,
+  TokenTransaction,
+  TokenWallet,
+  EvalRunRecord,
+  EvalVerifiableReport,
+} from '../types';
 
 let cachedAccessToken: string | null = null;
 let sessionInitialized = false;
@@ -108,6 +114,31 @@ export async function getWsAuthQueryParams(): Promise<string> {
   return '';
 }
 
+export async function safeParseJson<T = Record<string, any>>(resp: Response): Promise<T> {
+  const raw = await resp.text();
+  const trimmed = raw.trim();
+  if (!trimmed) return {} as T;
+  if (trimmed.startsWith('<') || /^<!doctype\s+html/i.test(trimmed) || /^<html/i.test(trimmed)) {
+    const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const h1Match = trimmed.match(/<h1[^>]*>([^<]+)<\/h1>/i);
+    const detail = (h1Match?.[1] || titleMatch?.[1] || '').trim();
+    return {
+      error: detail
+        ? `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}: ${detail}).`
+        : `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}). Please retry or refresh.`,
+      _convertedFromHtml: true,
+    } as unknown as T;
+  }
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    return {
+      error: `Invalid JSON response from server (HTTP ${resp.status || 502}).`,
+      rawPreview: trimmed.slice(0, 160),
+    } as unknown as T;
+  }
+}
+
 export async function authorizedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const authHeaders = await getAuthHeaders();
   const mergedHeaders = new Headers(init.headers || {});
@@ -128,7 +159,7 @@ export async function authorizedFetch(input: RequestInfo | URL, init: RequestIni
 
   if (response.status === 402) {
     try {
-      const data = await response.clone().json();
+      const data = await safeParseJson<any>(response.clone());
       emitInsufficientTokens({
         message: data?.error || 'Insufficient tokens. Purchase more tokens ($0.89 per 100 tokens) to continue.',
         tokensRequired: data?.tokensRequired,
@@ -151,7 +182,7 @@ export function estimateTranslationTokens(charLength: number, attachmentsCount =
 
 export async function fetchBillingConfig(): Promise<BillingConfig> {
   const resp = await fetch('/api/billing/config');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Failed to load billing configuration.');
   }
@@ -160,7 +191,7 @@ export async function fetchBillingConfig(): Promise<BillingConfig> {
 
 export async function fetchWallet(limit = 50): Promise<{ wallet: TokenWallet; transactions: TokenTransaction[] }> {
   const resp = await authorizedFetch(`/api/billing/wallet?limit=${encodeURIComponent(String(limit))}`);
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Failed to load token wallet.');
   }
@@ -179,7 +210,7 @@ export async function createStripeCheckout(packs: number): Promise<{
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ packs }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to start Stripe checkout.');
   }
@@ -197,7 +228,7 @@ export async function verifyStripeSession(sessionId: string): Promise<{
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to verify Stripe payment.');
   }
@@ -216,7 +247,7 @@ export async function createPayPalOrder(packs: number): Promise<{
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ packs }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to create PayPal order.');
   }
@@ -234,7 +265,7 @@ export async function capturePayPalOrder(orderId: string): Promise<{
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orderId }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to capture PayPal payment.');
   }
@@ -259,7 +290,7 @@ import type {
 
 export async function fetchProfilePreferences(): Promise<{ preferences: UserPreferences; glossary: UserGlossaryTerm[] }> {
   const resp = await authorizedFetch('/api/profile/preferences');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load preferences.');
   return data;
 }
@@ -272,7 +303,7 @@ export async function saveProfilePreferences(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to save preferences.');
   return data.preferences;
 }
@@ -288,20 +319,20 @@ export async function addProfileGlossaryTerm(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to add glossary term.');
   return data.term;
 }
 
 export async function deleteProfileGlossaryTerm(id: string): Promise<void> {
   const resp = await authorizedFetch(`/api/profile/glossary/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to delete glossary term.');
 }
 
 export async function exportProfileAccountData(): Promise<any> {
   const resp = await authorizedFetch('/api/profile/export');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to export account data.');
   return data;
 }
@@ -309,7 +340,7 @@ export async function exportProfileAccountData(): Promise<any> {
 // --- Enriched Library Workspace ---
 export async function fetchLibraryWorkspace(): Promise<{ bookmarks: string[]; customItems: CustomLibraryEntry[] }> {
   const resp = await authorizedFetch('/api/library/workspace');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load library workspace.');
   return data;
 }
@@ -320,7 +351,7 @@ export async function toggleLibraryBookmark(itemKey: string): Promise<{ saved: b
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ itemKey }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to update bookmark.');
   return data;
 }
@@ -339,14 +370,14 @@ export async function createCustomLibraryEntry(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to save custom library item.');
   return data.item;
 }
 
 export async function deleteCustomLibraryEntry(id: string): Promise<void> {
   const resp = await authorizedFetch(`/api/library/custom/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to remove custom library item.');
 }
 
@@ -369,7 +400,7 @@ export interface IntegrationsOverviewResponse {
 
 export async function fetchIntegrationsOverview(): Promise<IntegrationsOverviewResponse> {
   const resp = await authorizedFetch('/api/integrations/overview');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load integrations.');
   return data;
 }
@@ -383,14 +414,14 @@ export async function createIntegrationApiKey(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, scopes }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to create API key.');
   return data;
 }
 
 export async function revokeIntegrationApiKey(id: string): Promise<void> {
   const resp = await authorizedFetch(`/api/integrations/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to revoke API key.');
 }
 
@@ -404,7 +435,7 @@ export async function createIntegrationWebhook(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to create webhook.');
   return data;
 }
@@ -415,13 +446,13 @@ export async function toggleIntegrationWebhook(id: string, enabled: boolean): Pr
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled }),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to toggle webhook.');
 }
 
 export async function deleteIntegrationWebhook(id: string): Promise<void> {
   const resp = await authorizedFetch(`/api/integrations/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to delete webhook.');
 }
 
@@ -435,7 +466,7 @@ export async function testIntegrationWebhook(id: string): Promise<{
   const resp = await authorizedFetch(`/api/integrations/webhooks/${encodeURIComponent(id)}/test`, {
     method: 'POST',
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Webhook test failed.');
   return data;
 }
@@ -455,7 +486,7 @@ export async function saveIntegrationConnector(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to save connector.');
   return data.connector;
 }
@@ -470,7 +501,7 @@ export async function testIntegrationConnector(provider: string): Promise<{
   const resp = await authorizedFetch(`/api/integrations/connectors/${encodeURIComponent(provider)}/test`, {
     method: 'POST',
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Connector test failed.');
   return data;
 }
@@ -487,7 +518,7 @@ export async function fetchContracts(params?: {
   if (params?.jurisdiction) sp.set('jurisdiction', params.jurisdiction);
   const qs = sp.toString();
   const resp = await authorizedFetch(`/api/contracts${qs ? `?${qs}` : ''}`);
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load contracts.');
   return data.contracts || [];
 }
@@ -497,7 +528,7 @@ export async function fetchContractDetail(id: string): Promise<{
   events: ContractInteractionEvent[];
 }> {
   const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}`);
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load contract details.');
   return data;
 }
@@ -521,7 +552,7 @@ export async function createContractRecord(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to save contract.');
   return data.contract;
 }
@@ -543,7 +574,7 @@ export async function generateAiContract(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to generate contract.');
   return data.contract;
 }
@@ -574,14 +605,14 @@ export async function updateContractRecord(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to save contract edits.');
   return data.contract;
 }
 
 export async function deleteContractRecord(id: string): Promise<void> {
   const resp = await authorizedFetch(`/api/contracts/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to delete contract.');
 }
 
@@ -598,7 +629,7 @@ export async function localizeContract(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to localize contract.');
   return data;
 }
@@ -612,7 +643,7 @@ export async function generateContractLink(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(options || {}),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to update signing link.');
   return data;
 }
@@ -626,7 +657,7 @@ export async function sendContractToRecipient(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to send contract.');
   return data;
 }
@@ -641,21 +672,21 @@ export async function receiveInboundContract(input: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to receive contract.');
   return data.contract;
 }
 
 export async function fetchContractsAnalytics(): Promise<ContractAnalyticsResponse> {
   const resp = await authorizedFetch('/api/contracts/analytics/summary');
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to load contract analytics.');
   return data;
 }
 
 export async function fetchPublicContract(token: string): Promise<ContractRecord> {
   const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}`);
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Contract link is invalid or unavailable.');
   return data.contract;
 }
@@ -680,7 +711,7 @@ export async function signPublicContract(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to execute digital signature.');
   return data.contract;
 }
@@ -694,9 +725,128 @@ export async function declinePublicContract(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await resp.json().catch(() => ({}));
+  const data = await safeParseJson<any>(resp);
   if (!resp.ok) throw new Error(data?.error || 'Failed to decline contract.');
   return data.contract;
 }
+
+// --- Localization Studio Verifiable Authenticity Certificate Lookup --- //
+
+export async function verifyPublicEvalReport(token: string): Promise<{
+  report: EvalVerifiableReport;
+  run: EvalRunRecord | null;
+  verification: {
+    integrityVerified: boolean;
+    hashMatches: boolean;
+    signatureMatches: boolean;
+    algorithm: string;
+    recomputedHash: string;
+    verifiedAt: string;
+  };
+}> {
+  const resp = await fetch(`/api/evaluations/verify/${encodeURIComponent(token)}`);
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) throw new Error(data?.error || 'Verification token invalid or disabled.');
+  return data;
+}
+
+// --- 7-Stage Traceable Research Pipeline --- //
+import type { ResearchPipelineRun } from '../types';
+
+export async function fetchResearchPipelineRuns(): Promise<ResearchPipelineRun[]> {
+  const resp = await authorizedFetch('/api/research-pipeline/runs');
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) throw new Error(data?.error || 'Failed to load research pipeline runs.');
+  return data.runs || [];
+}
+
+export async function deleteResearchPipelineRunRecord(id: string): Promise<void> {
+  const resp = await authorizedFetch(`/api/research-pipeline/runs/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) throw new Error(data?.error || 'Failed to delete research pipeline run.');
+}
+
+export async function streamResearchPipeline(
+  input: {
+    question: string;
+    region: string;
+    disciplinaryLens: string;
+    seedUrls: string[];
+  },
+  callbacks: {
+    onRunUpdate: (run: ResearchPipelineRun) => void;
+    onComplete: (run: ResearchPipelineRun) => void;
+    onError: (message: string, partialRun?: ResearchPipelineRun) => void;
+  },
+  signal?: AbortSignal
+): Promise<void> {
+  const resp = await authorizedFetch('/api/research-pipeline/stream', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal,
+  });
+
+  if (!resp.ok) {
+    const errData = await safeParseJson<any>(resp);
+    throw new Error(errData?.error || `Research pipeline failed (${resp.status}).`);
+  }
+
+  if (!resp.body) {
+    throw new Error('Streaming response body is unavailable.');
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const dispatchBlock = (block: string) => {
+    const lines = block.split(/\r?\n/);
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join('\n');
+    try {
+      const payload = JSON.parse(rawData);
+      if (eventName === 'run_update' && payload.run) {
+        callbacks.onRunUpdate(payload.run);
+      } else if (eventName === 'complete' && payload.run) {
+        notifyWalletChanged();
+        callbacks.onComplete(payload.run);
+      } else if (eventName === 'error') {
+        callbacks.onError(payload.error || 'Research pipeline stage failed.', payload.run);
+      }
+    } catch {
+      // ignore malformed SSE chunk
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let sepIdx = buffer.indexOf('\n\n');
+    while (sepIdx !== -1) {
+      const block = buffer.slice(0, sepIdx);
+      buffer = buffer.slice(sepIdx + 2);
+      if (block.trim()) dispatchBlock(block);
+      sepIdx = buffer.indexOf('\n\n');
+    }
+  }
+  if (buffer.trim()) {
+    dispatchBlock(buffer);
+  }
+}
+
+
 
 

@@ -32,6 +32,7 @@ import LiveConversation from './components/LiveConversation';
 import LiveTranslator from './components/LiveTranslator';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import WebResearch from './components/WebResearch';
+import ResearchPipeline from './components/ResearchPipeline';
 import AudioTranscriber from './components/AudioTranscriber';
 import DemoSection from './components/DemoSection';
 import AboutPage from './components/AboutPage';
@@ -44,6 +45,7 @@ import EmailTranslator from './components/EmailTranslator';
 import IntegrationsHub from './components/IntegrationsHub';
 import ContractsWorkspace from './components/ContractsWorkspace';
 import ContractSigningPortal from './components/ContractSigningPortal';
+import EvalReportPortal from './components/EvalReportPortal';
 import { LANGUAGES } from './constants';
 
 const DEMO_USER: User = {
@@ -448,6 +450,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         if (currentView === 'docAnalyzer') return <DocumentAnalyzer />;
         if (currentView === 'contracts') return <ContractsWorkspace />;
         if (currentView === 'research') return <WebResearch />;
+        if (currentView === 'researchPipeline') return <ResearchPipeline />;
         if (currentView === 'about') return <AboutPage />;
         if (currentView === 'useCases') return <UseCasesPage />;
         if (currentView === 'testimonials') return <TestimonialsPage />;
@@ -489,7 +492,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     // Identify views that manage their own full-height layout and internal scrolling (App-like behavior)
     // vs views that act like traditional web pages (Page-like behavior)
     const fullHeightViews: (View | TranslationMode)[] = [
-        'live', 'liveTranslate', 'docAnalyzer', 'contracts', 'research', 'chat', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
+        'live', 'liveTranslate', 'docAnalyzer', 'contracts', 'research', 'researchPipeline', 'chat', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
     ];
     const isFullHeightView = fullHeightViews.includes(currentView) || fullHeightViews.includes(currentMode);
 
@@ -579,6 +582,10 @@ const App: React.FC = () => {
         if (typeof window === 'undefined') return null;
         return new URLSearchParams(window.location.search).get('contract_token');
     });
+    const [evalReportToken, setEvalReportToken] = useState<string | null>(() => {
+        if (typeof window === 'undefined') return null;
+        return new URLSearchParams(window.location.search).get('eval_report_token');
+    });
     const [appState, setAppState] = useState<{ show: boolean; initialView?: View; wasSignup?: boolean; authMode?: 'signin' | 'signup' }>({ show: false });
     const [isDemoMode, setIsDemoMode] = useState(false);
     const [session, setSession] = useState<any>(null);
@@ -605,6 +612,18 @@ const App: React.FC = () => {
                 token={contractToken}
                 onExit={() => {
                     setContractToken(null);
+                    window.history.replaceState({}, '', window.location.pathname);
+                }}
+            />
+        );
+    }
+
+    if (evalReportToken) {
+        return (
+            <EvalReportPortal
+                token={evalReportToken}
+                onExit={() => {
+                    setEvalReportToken(null);
                     window.history.replaceState({}, '', window.location.pathname);
                 }}
             />
