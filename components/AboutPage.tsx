@@ -11,13 +11,13 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
     <div className={`${containerClasses} space-y-24`}>
       {/* Mission Header */}
       <ScrollReveal className="text-center max-w-3xl mx-auto space-y-5">
-        <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8]">
+        <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82]">
           About Olho AI
         </p>
-        <h1 className="text-4xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+        <h1 className="text-4xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
           Beyond artificial intelligence. Towards cultural intelligence.
         </h1>
-        <p className="text-base sm:text-lg text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+        <p className="text-base sm:text-lg text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
           Olho AI is the next-generation evolution of AfriTranslate Studio—building the cultural and linguistic intelligence layer that enables organizations to understand Africa, connect authentically, and scale across 54 countries.
         </p>
       </ScrollReveal>
@@ -25,18 +25,18 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
       {/* Visual Context Split */}
       <ScrollReveal className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <div className="lg:col-span-6 space-y-5">
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
             Closing the Cultural Context Gap
           </h2>
-          <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
             Conventional language engines process words in isolation, stripping away regional idioms, age and status honorifics, and social context. Olho AI models cultural nuance alongside linguistic structure so global enterprises and African organizations communicate with clarity and respect.
           </p>
           <div className="space-y-3 pt-2">
-            <div className="text-sm text-[#475569] dark:text-[#A7B0C0]">
-              <strong className="text-[#0B1424] dark:text-[#F5F7FA]">Literal Systems:</strong> Flat word-for-word substitution that overlooks regional nuance.
+            <div className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
+              <strong className="text-[#171B1C] dark:text-[#F2EFE8]">Literal Systems:</strong> Flat word-for-word substitution that overlooks regional nuance.
             </div>
-            <div className="text-sm text-[#0891B2] dark:text-[#4DE4E8]">
-              <strong className="text-[#0B1424] dark:text-[#F5F7FA]">Olho AI Infrastructure:</strong> Context, social register, and market relevance unified in one layer.
+            <div className="text-sm text-[#896A39] dark:text-[#DDBB82]">
+              <strong className="text-[#171B1C] dark:text-[#F2EFE8]">Olho AI Infrastructure:</strong> Context, social register, and market relevance unified in one layer.
             </div>
           </div>
         </div>
@@ -48,13 +48,13 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#080B12]/90 via-transparent to-transparent" />
-          <div className="absolute bottom-5 left-5 right-5 flex items-center justify-between text-xs text-[#F5F7FA]">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#171B1C]/90 via-transparent to-transparent" />
+          <div className="absolute bottom-5 left-5 right-5 flex items-center justify-between text-xs text-[#F2EFE8]">
             <span className="font-semibold flex items-center gap-2">
-              <Brain className="w-4 h-4 text-[#4DE4E8]" />
+              <Brain className="w-4 h-4 text-[#DDBB82]" />
               Cultural Intelligence Layer
             </span>
-            <span className="font-mono-tabular text-[#4DE4E8]">54 Countries</span>
+            <span className="font-mono-tabular text-[#DDBB82]">54 Countries</span>
           </div>
         </div>
       </ScrollReveal>
@@ -62,35 +62,35 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
       {/* Three Core Pillars */}
       <div className="space-y-10">
         <ScrollReveal>
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA] text-center">
+          <h2 className="text-2xl sm:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8] text-center">
             Architectural Pillars
           </h2>
         </ScrollReveal>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
           <ScrollReveal delay={0.04} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#896A39] dark:text-[#DDBB82] flex items-center justify-center">
               <Globe className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Linguistic Depth</h3>
-            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+            <h3 className="text-lg font-bold text-[#171B1C] dark:text-[#F2EFE8]">Linguistic Depth</h3>
+            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
               Indexed across 2,000+ languages and dialects, preserving tonality, morphology, and regional idioms beyond colonial lingua francas.
             </p>
           </ScrollReveal>
           <ScrollReveal delay={0.1} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#896A39] dark:text-[#DDBB82] flex items-center justify-center">
               <Zap className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Adaptive Operations</h3>
-            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+            <h3 className="text-lg font-bold text-[#171B1C] dark:text-[#F2EFE8]">Adaptive Operations</h3>
+            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
               Built to unify marketing transcreation, customer engagement, and executive localization within a single enterprise workspace.
             </p>
           </ScrollReveal>
           <ScrollReveal delay={0.16} className="space-y-3">
-            <div className="w-10 h-10 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-lg text-[#896A39] dark:text-[#DDBB82] flex items-center justify-center">
               <Users className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">Human-Centered Alignment</h3>
-            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+            <h3 className="text-lg font-bold text-[#171B1C] dark:text-[#F2EFE8]">Human-Centered Alignment</h3>
+            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
               Grounded in ethical cultural representation—respecting local communities, oral traditions, and authentic commercial voices.
             </p>
           </ScrollReveal>
@@ -99,7 +99,7 @@ const AboutPage: React.FC<{ isLandingSection?: boolean }> = ({ isLandingSection 
 
       {!isLandingSection && (
         <ScrollReveal className="pt-4">
-          <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#0B1424] dark:text-[#F5F7FA] mb-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#171B1C] dark:text-[#F2EFE8] mb-6">
             Test the Cultural Nuance Engine
           </h2>
           <DemoSection />

@@ -131,11 +131,11 @@ const AudioTranscriber: React.FC = () => {
     if (!audioFile) {
         return (
             <div className="flex flex-col items-center justify-center h-full text-center animate-fade-in p-4">
-                <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 text-[#2563EB] dark:text-[#4DE4E8]">
+                <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5 text-[#896A39] dark:text-[#DDBB82]">
                     <MicrophoneIcon className="w-7 h-7" />
                 </div>
-                <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">Audio Transcriber</h1>
-                <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2 max-w-2xl">
+                <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">Audio Transcriber</h1>
+                <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-2 max-w-2xl">
                     Upload an audio recording for accurate multilingual speech-to-text transcription.
                 </p>
                 <div
@@ -143,13 +143,13 @@ const AudioTranscriber: React.FC = () => {
                     onDragOver={onDragOver}
                     className="mt-8 w-full max-w-2xl h-64 rounded-2xl flex flex-col items-center justify-center transition-colors"
                 >
-                    <p className="text-[#0B1424] dark:text-[#F5F7FA] font-medium text-sm">Drag & drop your audio file here</p>
-                    <p className="text-[#475569] dark:text-[#A7B0C0] my-2 text-xs">or</p>
-                    <label className="bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold px-5 py-2.5 rounded-xl cursor-pointer hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors text-xs">
+                    <p className="text-[#171B1C] dark:text-[#F2EFE8] font-medium text-sm">Drag & drop your audio file here</p>
+                    <p className="text-[#5C5447] dark:text-[#B5AEA0] my-2 text-xs">or</p>
+                    <label className="bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold px-5 py-2.5 rounded-xl cursor-pointer hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors text-xs">
                         Click to upload
                         <input type="file" className="hidden" onChange={handleFileSelect} accept="audio/*" />
                     </label>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-4">Supports .mp3, .wav, .webm, .m4a, and more.</p>
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-4">Supports .mp3, .wav, .webm, .m4a, and more.</p>
                 </div>
                 {error && <p className="text-red-500 dark:text-red-400 text-center mt-4 text-xs px-3 py-2 rounded-xl animate-fade-in">{error}</p>}
             </div>
@@ -161,47 +161,47 @@ const AudioTranscriber: React.FC = () => {
             <div className="flex-shrink-0 pb-4 mb-4">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                        <div className="p-2.5 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
+                        <div className="p-2.5 rounded-xl text-[#896A39] dark:text-[#DDBB82]">
                             <MicrophoneIcon className="w-6 h-6" />
                         </div>
                         <div>
-                            <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Audio Transcriber</h1>
-                            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] truncate max-w-xs sm:max-w-md font-mono-tabular">
+                            <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Audio Transcriber</h1>
+                            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] truncate max-w-xs sm:max-w-md font-mono-tabular">
                                 {audioFile.name}
                             </p>
                         </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                         {!transcript && (
-                            <button onClick={handleTranscribe} disabled={isLoading} className="px-5 py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold text-xs rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            <button onClick={handleTranscribe} disabled={isLoading} className="px-5 py-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold text-xs rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
                                 {isLoading ? 'Transcribing...' : 'Transcribe Audio'}
                             </button>
                         )}
                         {transcript && (
                             <>
-                                <button onClick={handleCopy} className="flex items-center gap-2 px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl transition-colors">
+                                <button onClick={handleCopy} className="flex items-center gap-2 px-4 py-2 text-[#171B1C] dark:text-[#F2EFE8] font-semibold text-xs rounded-xl transition-colors">
                                     {isCopied ? <CheckIcon className="w-4 h-4 text-emerald-500" /> : <CopyIcon />} {isCopied ? 'Copied!' : 'Copy'}
                                 </button>
-                                <button onClick={handleExportWord} className="flex items-center gap-2 px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl transition-colors">
+                                <button onClick={handleExportWord} className="flex items-center gap-2 px-4 py-2 text-[#171B1C] dark:text-[#F2EFE8] font-semibold text-xs rounded-xl transition-colors">
                                     <WordIcon className="w-4 h-4" /> Export Word
                                 </button>
-                                <button onClick={handleExportPDF} className="flex items-center gap-2 px-4 py-2 text-[#0B1424] dark:text-[#F5F7FA] font-semibold text-xs rounded-xl transition-colors">
+                                <button onClick={handleExportPDF} className="flex items-center gap-2 px-4 py-2 text-[#171B1C] dark:text-[#F2EFE8] font-semibold text-xs rounded-xl transition-colors">
                                     <PdfIcon className="w-4 h-4" /> Export PDF
                                 </button>
                             </>
                         )}
-                        <button onClick={handleReset} className="px-4 py-2 text-[#475569] dark:text-[#A7B0C0] font-semibold text-xs rounded-xl hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors">Start Over</button>
+                        <button onClick={handleReset} className="px-4 py-2 text-[#5C5447] dark:text-[#B5AEA0] font-semibold text-xs rounded-xl hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors">Start Over</button>
                     </div>
                 </div>
 
                 {!transcript && !isLoading && (
                     <div className="mt-5 max-w-sm">
-                        <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] uppercase tracking-wider mb-2">Transcription Style</label>
+                        <label className="block text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] uppercase tracking-wider mb-2">Transcription Style</label>
                         <div className="flex rounded-xl p-1 gap-1">
-                            <button onClick={() => setTranscriptionStyle('normal')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'normal' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}>
+                            <button onClick={() => setTranscriptionStyle('normal')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'normal' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}>
                                 Normal Style
                             </button>
-                            <button onClick={() => setTranscriptionStyle('interview')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'interview' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}>
+                            <button onClick={() => setTranscriptionStyle('interview')} className={`w-1/2 py-2 rounded-lg text-xs font-semibold transition-colors ${transcriptionStyle === 'interview' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}>
                                 Interview Style
                             </button>
                         </div>
@@ -215,14 +215,14 @@ const AudioTranscriber: React.FC = () => {
                 {isLoading && (
                     <div className="flex items-center justify-center h-full">
                         <div className="flex flex-col items-center">
-                            <div className="w-12 h-12 border-2 border-[#2563EB] dark:border-[#397BFF] border-t-transparent rounded-full animate-spin mb-4"></div>
-                            <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">Analyzing audio, please wait...</p>
+                            <div className="w-12 h-12 border-2 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin mb-4"></div>
+                            <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8]">Analyzing audio, please wait...</p>
                         </div>
                     </div>
                 )}
                 {transcript && (
                     <div className="p-6 rounded-2xl">
-                        <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] whitespace-pre-wrap leading-relaxed">{transcript}</p>
+                        <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] whitespace-pre-wrap leading-relaxed">{transcript}</p>
                     </div>
                 )}
             </div>

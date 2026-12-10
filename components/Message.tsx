@@ -36,13 +36,13 @@ const RegenerateIcon = () => (
 );
 
 const ThumbsUpIcon = ({ filled }: { filled: boolean }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-4 h-4 ${filled ? 'fill-current text-[#2563EB] dark:text-[#4DE4E8]' : 'fill-none'}`}>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-4 h-4 ${filled ? 'fill-current text-[#896A39] dark:text-[#DDBB82]' : 'fill-none'}`}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M6.633 10.5c.806 0 1.533-.422 2.031-1.08a9.041 9.041 0 012.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.498 4.498 0 00.322-1.672V3a.75.75 0 01.75-.75A2.25 2.25 0 0116.5 4.5c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 01-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.904M6.633 10.5v-1.86m0 1.86c-.43.032-.848.113-1.228.265A4.501 4.501 0 004.21 12H4.5c.828 0 1.5.672 1.5 1.5v3.75c0 .828-.672 1.5-1.5 1.5H2.25a.75.75 0 01-.75-.75v-6a.75.75 0 01.75-.75h2.25c.43 0 .848.113 1.228.265z" />
   </svg>
 );
 
 const ThumbsDownIcon = ({ filled }: { filled: boolean }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-4 h-4 ${filled ? 'fill-current text-[#475569] dark:text-[#A7B0C0]' : 'fill-none'}`}>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-4 h-4 ${filled ? 'fill-current text-[#5C5447] dark:text-[#B5AEA0]' : 'fill-none'}`}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M7.477 13.917c-.806 0-1.533.422-2.031 1.08a9.04 9.04 0 00-2.86 2.4c-.723.384-1.35.956-1.653 1.715a4.498 4.498 0 00-.322 1.672V21a.75.75 0 00.75.75c.75 0 1.5-.224 2.176-.642a4.5 4.5 0 001.28-.678 4.5 4.5 0 001.28.678c.676.418 1.426.642 2.176.642a.75.75 0 00.75-.75v-1.313c0-.693-.257-1.355-.723-1.848-.266-.558.107-1.282.725-1.282h3.126c1.026 0 1.945-.694 2.054-1.715.045-.422.068.85.068-1.285a11.95 11.95 0 00-2.649-7.521c-.388-.482-.987.729-1.605-.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.501 4.501 0 00-1.423-.23H5.904M7.477 13.917v1.86m0-1.86c.43-.032.848-.113 1.228-.265A4.501 4.501 0 0110.79 12H11.25c.828 0 1.5-.672 1.5-1.5v-3.75c0-.828-.672-1.5-1.5-1.5H8.25a.75.75 0 00-.75.75v6c0 .414.336.75.75.75h2.25c.43 0 .848.113 1.228.265z" />
   </svg>
 );
@@ -57,7 +57,7 @@ const LinguisticInsights: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
   if (!analysis) return null;
   return (
     <details className="group/linguistics mt-4 pt-2">
-      <summary className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5 cursor-pointer hover:underline list-none mb-2 transition-colors">
+      <summary className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1.5 cursor-pointer hover:underline list-none mb-2 transition-colors">
         <ThinkingIcon className="w-4 h-4" />
         <span>Deep Linguistic Analysis</span>
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3 transition-transform group-open/linguistics:rotate-90 ml-auto">
@@ -66,27 +66,27 @@ const LinguisticInsights: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
       </summary>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2 animate-fade-in p-4 rounded-xl">
         <div className="space-y-2">
-          <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Structural Features</h5>
+          <h5 className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Structural Features</h5>
           {analysis.structural?.tonality && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Tonality:</span> {analysis.structural.tonality}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Tonality:</span> {analysis.structural.tonality}</div>
           )}
           {analysis.structural?.nounClasses && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Class Systems:</span> {analysis.structural.nounClasses}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Class Systems:</span> {analysis.structural.nounClasses}</div>
           )}
           {analysis.structural?.phonetics && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Phonetics:</span> {analysis.structural.phonetics}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Phonetics:</span> {analysis.structural.phonetics}</div>
           )}
         </div>
         <div className="space-y-2">
-          <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Sociolinguistic Context</h5>
+          <h5 className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Sociolinguistic Context</h5>
           {analysis.sociolinguistic?.intellectualization && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Intellectualization:</span> {analysis.sociolinguistic.intellectualization}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Intellectualization:</span> {analysis.sociolinguistic.intellectualization}</div>
           )}
           {analysis.sociolinguistic?.translanguaging && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Translanguaging:</span> {analysis.sociolinguistic.translanguaging}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Translanguaging:</span> {analysis.sociolinguistic.translanguaging}</div>
           )}
           {analysis.sociolinguistic?.culturalContext && (
-            <div className="text-xs text-[#0B1424] dark:text-[#F5F7FA]"><span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Cultural Context:</span> {analysis.sociolinguistic.culturalContext}</div>
+            <div className="text-xs text-[#171B1C] dark:text-[#F2EFE8]"><span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Cultural Context:</span> {analysis.sociolinguistic.culturalContext}</div>
           )}
         </div>
       </div>
@@ -96,7 +96,7 @@ const LinguisticInsights: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
 
 const GroundingSources: React.FC<{ sources: GroundingSource[] }> = ({ sources }) => (
   <details className="group/sources mt-4 pt-2">
-    <summary className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1.5 cursor-pointer hover:text-[#0B1424] dark:hover:text-[#F5F7FA] list-none mb-2 transition-colors">
+    <summary className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1.5 cursor-pointer hover:text-[#171B1C] dark:hover:text-[#F2EFE8] list-none mb-2 transition-colors">
       <GlobeIcon className="w-4 h-4" />
       <span>Sources ({sources.length})</span>
       <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3 transition-transform group-open/sources:rotate-90 ml-auto">
@@ -112,10 +112,10 @@ const GroundingSources: React.FC<{ sources: GroundingSource[] }> = ({ sources })
           rel="noopener noreferrer"
           className="flex flex-col px-3 py-2 rounded-lg transition-all group/link"
         >
-          <span className="text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] group-hover/link:text-[#2563EB] dark:group-hover/link:text-[#4DE4E8] truncate transition-colors">
+          <span className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] group-hover/link:text-[#896A39] dark:group-hover/link:text-[#DDBB82] truncate transition-colors">
             {source.title || 'Web Source'}
           </span>
-          <span className="text-[10px] text-[#475569] dark:text-[#A7B0C0] truncate font-mono opacity-80">
+          <span className="text-[10px] text-[#5C5447] dark:text-[#B5AEA0] truncate font-mono opacity-80">
             {source.uri}
           </span>
         </a>
@@ -140,19 +140,19 @@ const UserMessage: React.FC<{
   return (
     <div className="flex justify-end animate-fade-in">
       <div className="group relative max-w-xl">
-        <div className="bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] p-3.5 rounded-2xl rounded-br-sm">
+        <div className="bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] p-3.5 rounded-2xl rounded-br-sm">
           {isEditing ? (
             <div>
               <textarea
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
-                className="w-full p-2 rounded-md focus:ring-2 focus:ring-white/50 outline-none text-sm text-[#F5F7FA]"
+                className="w-full p-2 rounded-md focus:ring-2 focus:ring-current/40 outline-none text-sm text-[#F2EFE8] dark:text-[#171B1C]"
                 rows={3}
                 autoFocus
               />
               <div className="flex justify-end gap-2 mt-2">
                 <button onClick={() => onSetEditing(null)} className="text-xs px-2.5 py-1 rounded">Cancel</button>
-                <button onClick={handleSave} className="text-xs px-2.5 py-1 rounded text-[#2563EB] font-semibold">Save</button>
+                <button onClick={handleSave} className="text-xs px-2.5 py-1 rounded text-[#F2EFE8] dark:text-[#171B1C] font-semibold">Save</button>
               </div>
             </div>
           ) : (
@@ -161,7 +161,7 @@ const UserMessage: React.FC<{
           {message.attachments && message.attachments.length > 0 && (
             <ul className="mt-2 pt-2 space-y-1">
               {message.attachments.map((file, index) => (
-                <li key={index} className="flex items-center gap-2 text-xs text-white/85">
+                <li key={index} className="flex items-center gap-2 text-xs text-[#F2EFE8]/85 dark:text-[#171B1C]/85">
                   <AttachmentIcon className="w-3.5 h-3.5" />
                   <span>{file.name}</span>
                 </li>
@@ -169,7 +169,7 @@ const UserMessage: React.FC<{
             </ul>
           )}
           {message.originalAudioFileName && (
-            <div className="mt-2 pt-2 flex items-center gap-2 text-xs text-white/85">
+            <div className="mt-2 pt-2 flex items-center gap-2 text-xs text-[#F2EFE8]/85 dark:text-[#171B1C]/85">
               <MicrophoneIcon className="w-3.5 h-3.5" />
               <span>
                 Transcribed from: <em className="italic">{message.originalAudioFileName}</em>
@@ -181,7 +181,7 @@ const UserMessage: React.FC<{
           <div className="mt-1 flex justify-end md:absolute md:left-[-36px] md:top-1/2 md:-translate-y-1/2 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
             <button
               onClick={() => onSetEditing(message.id)}
-              className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-full transition-colors"
+              className="p-2 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-full transition-colors"
               title="Edit"
             >
               <EditIcon className="w-4 h-4" />
@@ -206,9 +206,9 @@ const AIMessage: React.FC<{
   return (
     <div className="flex justify-start animate-fade-in">
       <div className="group relative max-w-2xl">
-        <div className="text-[#0B1424] dark:text-[#F5F7FA] py-2">
+        <div className="text-[#171B1C] dark:text-[#F2EFE8] py-2">
           {message.isOfflineTranslation && (
-            <div className="flex items-center gap-2 text-xs text-[#0891B2] dark:text-[#4DE4E8] mb-2">
+            <div className="flex items-center gap-2 text-xs text-[#896A39] dark:text-[#DDBB82] mb-2">
               <WifiOffIcon className="w-4 h-4" />
               <span>Basic Offline Translation</span>
             </div>
@@ -216,20 +216,20 @@ const AIMessage: React.FC<{
           {message.translation ? (
             <div className="space-y-4">
               <div>
-                <h3 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-1.5">
+                <h3 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-1.5">
                   Culturally Adapted Translation
                 </h3>
-                <div className="text-[#0B1424] dark:text-[#F5F7FA]">
+                <div className="text-[#171B1C] dark:text-[#F2EFE8]">
                   <MarkdownRenderer content={message.translation.culturallyAwareTranslation} />
                 </div>
 
                 {message.translation.pronunciation && (
                   <div className="mt-3">
-                    <h4 className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1 flex items-center gap-1.5">
+                    <h4 className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-1 flex items-center gap-1.5">
                       <PronunciationIcon className="w-4 h-4" />
                       Pronunciation Guide
                     </h4>
-                    <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] font-mono-tabular">
+                    <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] font-mono-tabular">
                       {message.translation.pronunciation}
                     </p>
                   </div>
@@ -241,7 +241,7 @@ const AIMessage: React.FC<{
               )}
 
               <details className="group/details">
-                <summary className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] cursor-pointer hover:text-[#0B1424] dark:hover:text-[#F5F7FA] list-none flex items-center mt-2">
+                <summary className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] cursor-pointer hover:text-[#171B1C] dark:hover:text-[#F2EFE8] list-none flex items-center mt-2">
                   View Translation Details
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5 ml-1.5 transition-transform group-open/details:rotate-90">
                     <path strokeLinecap="round" strokeLinejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
@@ -249,14 +249,14 @@ const AIMessage: React.FC<{
                 </summary>
                 <div className="mt-3 space-y-3 animate-fade-in">
                   <div>
-                    <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">Direct Translation</h4>
-                    <div className="text-sm text-[#475569] dark:text-[#A7B0C0] italic">
+                    <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">Direct Translation</h4>
+                    <div className="text-sm text-[#5C5447] dark:text-[#B5AEA0] italic">
                       <MarkdownRenderer content={message.translation.directTranslation} />
                     </div>
                   </div>
                   <div>
-                    <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">Explanation of Nuances</h4>
-                    <div className="text-sm text-[#475569] dark:text-[#A7B0C0]">
+                    <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">Explanation of Nuances</h4>
+                    <div className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
                       <MarkdownRenderer content={message.translation.explanation} />
                     </div>
                   </div>
@@ -274,19 +274,19 @@ const AIMessage: React.FC<{
 
           {/* Action Bar */}
           <div className="mt-3 flex items-center gap-2 flex-wrap">
-            <button onClick={() => handleCopy(textToPlay)} className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg transition-colors" title="Copy">
+            <button onClick={() => handleCopy(textToPlay)} className="p-2 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-lg transition-colors" title="Copy">
               <CopyIcon />
             </button>
-            <button onClick={() => onRegenerate(message.id)} disabled={isOffline} className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg disabled:opacity-40 transition-colors" title={isOffline ? 'Unavailable offline' : 'Regenerate'}>
+            <button onClick={() => onRegenerate(message.id)} disabled={isOffline} className="p-2 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-lg disabled:opacity-40 transition-colors" title={isOffline ? 'Unavailable offline' : 'Regenerate'}>
               <RegenerateIcon />
             </button>
-            <button onClick={() => onPlayTTS(textToPlay)} disabled={isOffline} className="p-2 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg disabled:opacity-40 transition-colors" title={isOffline ? 'Unavailable offline' : 'Listen'}>
+            <button onClick={() => onPlayTTS(textToPlay)} disabled={isOffline} className="p-2 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-lg disabled:opacity-40 transition-colors" title={isOffline ? 'Unavailable offline' : 'Listen'}>
               <VolumeUpIcon className="w-4 h-4" />
             </button>
-            <button onClick={() => onRate(message.id, 'good')} className={`p-2 rounded-lg transition-colors ${message.rating === 'good' ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`} title="Good">
+            <button onClick={() => onRate(message.id, 'good')} className={`p-2 rounded-lg transition-colors ${message.rating === 'good' ? 'text-[#896A39] dark:text-[#DDBB82]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`} title="Good">
               <ThumbsUpIcon filled={message.rating === 'good'} />
             </button>
-            <button onClick={() => onRate(message.id, 'bad')} className="p-2 rounded-lg text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] transition-colors" title="Bad">
+            <button onClick={() => onRate(message.id, 'bad')} className="p-2 rounded-lg text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors" title="Bad">
               <ThumbsDownIcon filled={message.rating === 'bad'} />
             </button>
           </div>
@@ -300,11 +300,11 @@ const LoadingMessage: React.FC = () => (
   <div className="flex justify-start animate-fade-in">
     <div className="py-3 flex flex-col gap-2">
       <div className="flex items-center space-x-1.5">
-        <span className="h-2 w-2 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce [animation-delay:-0.3s]" />
-        <span className="h-2 w-2 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce [animation-delay:-0.15s]" />
-        <span className="h-2 w-2 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full animate-bounce" />
+        <span className="h-2 w-2 bg-[#896A39] dark:bg-[#DDBB82] rounded-full animate-bounce [animation-delay:-0.3s]" />
+        <span className="h-2 w-2 bg-[#896A39] dark:bg-[#DDBB82] rounded-full animate-bounce [animation-delay:-0.15s]" />
+        <span className="h-2 w-2 bg-[#896A39] dark:bg-[#DDBB82] rounded-full animate-bounce" />
       </div>
-      <p className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0]">Olho AI is synthesizing...</p>
+      <p className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0]">Olho AI is synthesizing...</p>
     </div>
   </div>
 );

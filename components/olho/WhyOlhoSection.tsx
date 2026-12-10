@@ -49,13 +49,13 @@ const WhyOlhoSection: React.FC = () => {
           {/* Left 5 Cols: Editorial Thesis & Grounded Scope Figures */}
           <ScrollReveal className="lg:col-span-5 lg:sticky lg:top-24 space-y-10">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+              <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
                 Why Olho AI
               </p>
-              <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+              <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
                 Beyond artificial intelligence. Towards cultural intelligence.
               </h2>
-              <p className="mt-5 text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+              <p className="mt-5 text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                 Generic language models optimize for statistical probability across global English text. Olho AI is architected to understand cultural context, regional diversity, and human nuance across the African continent.
               </p>
             </div>
@@ -63,10 +63,10 @@ const WhyOlhoSection: React.FC = () => {
             <div className="grid grid-cols-2 gap-6 pt-2">
               {ARCHITECTURAL_SCOPE.map((item) => (
                 <div key={item.label}>
-                  <p className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA] font-mono-tabular">
+                  <p className="text-2xl sm:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8] font-mono-tabular">
                     {item.value}
                   </p>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1 leading-snug">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1 leading-snug">
                     {item.label}
                   </p>
                 </div>
@@ -82,14 +82,14 @@ const WhyOlhoSection: React.FC = () => {
                 delay={idx * 0.05}
                 className="grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-baseline"
               >
-                <div className="sm:col-span-1 text-xs font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8] font-semibold">
+                <div className="sm:col-span-1 text-xs font-mono-tabular text-[#896A39] dark:text-[#DDBB82] font-semibold">
                   {item.num}
                 </div>
                 <div className="sm:col-span-11 space-y-1.5">
-                  <h3 className="text-lg sm:text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h3 className="text-lg sm:text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                     {item.title}
                   </h3>
-                  <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                  <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                     {item.desc}
                   </p>
                 </div>

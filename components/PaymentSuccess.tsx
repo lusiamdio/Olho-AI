@@ -22,10 +22,10 @@ const PaymentSuccess: React.FC<PaymentSuccessProps> = ({ tokensAdded, wallet, on
           <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
         </svg>
       </div>
-      <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-3">
+      <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#171B1C] dark:text-[#F2EFE8] mb-3">
         Payment Verified
       </h1>
-      <p className="text-base text-[#475569] dark:text-[#A7B0C0] max-w-md">
+      <p className="text-base text-[#5C5447] dark:text-[#B5AEA0] max-w-md">
         {tokensAdded > 0
           ? `${tokensAdded.toLocaleString()} tokens have been verified and added to your account.`
           : 'Your token purchase has been verified and synced to your account.'}
@@ -34,20 +34,20 @@ const PaymentSuccess: React.FC<PaymentSuccessProps> = ({ tokensAdded, wallet, on
       {wallet && (
         <div className="mt-6 px-6 py-4 rounded-2xl flex items-center gap-6">
           <div className="text-left">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A7B0C0]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C5447] dark:text-[#B5AEA0]">
               Available Balance
             </p>
-            <p className="text-2xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">
+            <p className="text-2xl font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
               {wallet.availableTokens.toLocaleString()} tokens
             </p>
           </div>
           <div className="h-8 w-px" />
-          <div className="text-left text-xs text-[#475569] dark:text-[#A7B0C0] space-y-0.5">
+          <div className="text-left text-xs text-[#5C5447] dark:text-[#B5AEA0] space-y-0.5">
             <p>
-              Monthly Free: <strong className="font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">{wallet.monthlyFreeRemaining.toLocaleString()}</strong>
+              Monthly Free: <strong className="font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">{wallet.monthlyFreeRemaining.toLocaleString()}</strong>
             </p>
             <p>
-              Purchased: <strong className="font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">{wallet.purchasedTokens.toLocaleString()}</strong>
+              Purchased: <strong className="font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">{wallet.purchasedTokens.toLocaleString()}</strong>
             </p>
           </div>
         </div>
@@ -55,7 +55,7 @@ const PaymentSuccess: React.FC<PaymentSuccessProps> = ({ tokensAdded, wallet, on
 
       <button
         onClick={onGoToDashboard}
-        className="mt-8 px-6 py-3 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-sm font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors"
+        className="mt-8 px-6 py-3 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-sm font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors"
       >
         Open Olho Studio
       </button>

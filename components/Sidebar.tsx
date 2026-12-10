@@ -50,11 +50,11 @@ const NavButton: React.FC<{
     onClick={onClick}
     className={`flex items-center gap-3 w-full px-3 py-2 rounded-lg text-[13px] font-medium transition-colors group relative ${
       isActive
-        ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+        ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
     } ${disabled ? 'opacity-30 cursor-not-allowed' : ''}`}
   >
-    <div className={`transition-colors ${isActive ? 'text-[#2563EB] dark:text-[#4DE4E8]' : 'text-[#475569] dark:text-[#A7B0C0] group-hover:text-[#0B1424] dark:group-hover:text-[#F5F7FA]'}`}>
+    <div className={`transition-colors ${isActive ? 'text-[#896A39] dark:text-[#DDBB82]' : 'text-[#5C5447] dark:text-[#B5AEA0] group-hover:text-[#171B1C] dark:group-hover:text-[#F2EFE8]'}`}>
       {icon}
     </div>
     <span className="flex-1 text-left truncate">{label}</span>
@@ -107,7 +107,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     <aside
       className={`
         fixed md:relative inset-y-0 left-0 z-50 w-64
-        bg-[#F6F8FC] dark:bg-[#080B12] md:bg-transparent md:dark:bg-transparent
+        bg-[#F2EFE8] dark:bg-[#171B1C] md:bg-transparent md:dark:bg-transparent
         flex flex-col transform transition-all duration-300 ease-in-out
         ${isOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 h-screen overflow-hidden
       `}
@@ -118,7 +118,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           <OlhoLogo size="sm" />
           <button
             onClick={() => setIsOpen(false)}
-            className="md:hidden p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]"
+            className="md:hidden p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
             aria-label="Close sidebar"
           >
             <CloseIcon className="w-5 h-5" />
@@ -130,20 +130,20 @@ const Sidebar: React.FC<SidebarProps> = ({
             onNewChat();
             setIsOpen(false);
           }}
-          className="w-full h-10 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+          className="w-full h-10 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
         >
           <PlusIcon />
           <span>New Localization Brief</span>
         </button>
 
         <div className="relative group">
-          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
           <input
             type="text"
             placeholder="Filter workspace tools..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-9 pl-8 pr-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 transition-all"
+            className="w-full h-9 pl-8 pr-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 transition-all"
           />
         </div>
       </div>
@@ -151,7 +151,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       {/* Main Navigation Sections */}
       <div className="flex-1 overflow-y-auto px-3 space-y-6 custom-scrollbar pb-6">
         <div>
-          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Operations & Studio</h4>
+          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Operations & Studio</h4>
           <div className="space-y-0.5">
             {navMatchesSearch('Localization Studio') && (
               <NavButton
@@ -183,16 +183,13 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div>
-          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Intelligence</h4>
+          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Intelligence</h4>
           <div className="space-y-0.5">
             {navMatchesSearch('Live Translation') && (
               <NavButton label="Live Translation" icon={<TranslateIcon className="w-4 h-4" />} isActive={currentView === 'liveTranslate'} onClick={() => { onSetView('liveTranslate'); setIsOpen(false); }} disabled={isOffline} />
             )}
             {navMatchesSearch('Document Analyzer') && (
               <NavButton label="Document Analyzer" icon={<DocIcon className="w-4 h-4" />} isActive={currentView === 'docAnalyzer'} onClick={() => { onSetView('docAnalyzer'); setIsOpen(false); }} disabled={isOffline} />
-            )}
-            {navMatchesSearch('Web Research') && (
-              <NavButton label="Web Research" icon={<GlobeIcon className="w-4 h-4" />} isActive={currentView === 'research'} onClick={() => { onSetView('research'); setIsOpen(false); }} disabled={isOffline} />
             )}
             {navMatchesSearch('Research Pipeline') && (
               <NavButton label="Research Pipeline" icon={<GitBranch className="w-4 h-4" />} isActive={currentView === 'researchPipeline'} onClick={() => { onSetView('researchPipeline'); setIsOpen(false); }} disabled={isOffline} />
@@ -201,7 +198,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div>
-          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Professional</h4>
+          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Professional</h4>
           <div className="space-y-0.5">
             {navMatchesSearch('Contracts') && (
               <NavButton label="Contracts" icon={<FileSignature className="w-4 h-4" />} isActive={currentView === 'contracts'} onClick={() => { onSetView('contracts'); setIsOpen(false); }} disabled={isOffline} />
@@ -225,14 +222,14 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="mt-2 px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
           <div className="flex flex-col min-w-0">
-            <span className="text-[10px] text-[#475569] dark:text-[#A7B0C0] font-medium">Available Tokens</span>
-            <span className="text-xs font-bold font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+            <span className="text-[10px] text-[#5C5447] dark:text-[#B5AEA0] font-medium">Available Tokens</span>
+            <span className="text-xs font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
               {availableTokens.toLocaleString()} left
             </span>
           </div>
           <button
             onClick={onUpgrade}
-            className="text-[10px] font-semibold text-[#F5F7FA] bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
+            className="text-[10px] font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap"
           >
             Buy Tokens
           </button>

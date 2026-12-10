@@ -19,7 +19,7 @@ type EstimatorMode =
   | 'doc'
   | 'contractGen'
   | 'contractLoc'
-  | 'research'
+  | 'researchPipeline'
   | 'meeting';
 
 const ESTIMATOR_OPERATIONS: { id: EstimatorMode; label: string; unitLabel: string; min: number; max: number; step: number; defaultVal: number }[] = [
@@ -29,7 +29,7 @@ const ESTIMATOR_OPERATIONS: { id: EstimatorMode; label: string; unitLabel: strin
   { id: 'contractGen', label: 'Contract Generation (54 Jurisdictions)', unitLabel: 'Clauses & Scope', min: 4, max: 20, step: 1, defaultVal: 8 },
   { id: 'contractLoc', label: 'Contract Legal Localization', unitLabel: 'Contract Characters', min: 500, max: 12000, step: 500, defaultVal: 2500 },
   { id: 'doc', label: 'Document Analyzer', unitLabel: 'Document KB', min: 5, max: 800, step: 15, defaultVal: 60 },
-  { id: 'research', label: 'Grounded Web Research', unitLabel: 'Query Depth (chars)', min: 40, max: 1200, step: 40, defaultVal: 160 },
+  { id: 'researchPipeline', label: '7-Stage Research Pipeline', unitLabel: 'Seed URLs', min: 0, max: 8, step: 1, defaultVal: 2 },
   { id: 'meeting', label: 'Meeting Insights & Live Agent', unitLabel: 'Minutes', min: 5, max: 180, step: 5, defaultVal: 45 },
 ];
 
@@ -47,8 +47,8 @@ function computeEstimatedCost(mode: EstimatorMode, val: number): number {
       return Math.max(3, 3 + Math.floor(val / 1000));
     case 'doc':
       return Math.max(3, 4 + Math.floor(val / 25));
-    case 'research':
-      return Math.max(3, 4 + Math.floor(val / 350));
+    case 'researchPipeline':
+      return Math.max(12, 12 + Math.min(8, Math.max(0, val)) * 2);
     case 'meeting':
       return 0;
   }
@@ -136,14 +136,14 @@ const Pricing: React.FC<PricingProps> = ({
   };
 
   return (
-    <div className="animate-fade-in text-[#0B1424] dark:text-[#F5F7FA] max-w-6xl mx-auto py-4 px-4 space-y-8">
+    <div className="animate-fade-in text-[#171B1C] dark:text-[#F2EFE8] max-w-6xl mx-auto py-4 px-4 space-y-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5">
         <div>
-          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
             Tokens &amp; Billing
           </h1>
-          <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-2xl">
+          <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-2xl">
             Free forever with 1,000 monthly tokens and zero-token Meeting Insights. Top up anytime at $0.89 USD per 100 non-expiring tokens.
           </p>
         </div>
@@ -151,7 +151,7 @@ const Pricing: React.FC<PricingProps> = ({
         <button
           type="button"
           onClick={() => onChoosePacks(selectedPacks)}
-          className="px-4 py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          className="px-4 py-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
         >
           <Bolt className="w-3.5 h-3.5" />
           <span>Buy {(selectedPacks * 100).toLocaleString()} Tokens (${(selectedPacks * 0.89).toFixed(2)})</span>
@@ -161,9 +161,9 @@ const Pricing: React.FC<PricingProps> = ({
       {/* 4-Column Metric Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-5 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Total Available Balance</p>
-          <p className="text-2xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8] mt-1">
-            {available.toLocaleString()} <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">tokens</span>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Total Available Balance</p>
+          <p className="text-2xl font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82] mt-1">
+            {available.toLocaleString()} <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">tokens</span>
           </p>
           <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1">
             Meeting Insights · 0 tokens forever
@@ -172,31 +172,31 @@ const Pricing: React.FC<PricingProps> = ({
 
         <div className="p-5 rounded-xl space-y-2">
           <div className="flex justify-between items-center text-xs">
-            <span className="text-[#475569] dark:text-[#A7B0C0]">Monthly Free Allowance</span>
-            <span className="font-mono-tabular text-[11px] text-[#475569] dark:text-[#A7B0C0]">Resets in {daysUntilReset}d</span>
+            <span className="text-[#5C5447] dark:text-[#B5AEA0]">Monthly Free Allowance</span>
+            <span className="font-mono-tabular text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Resets in {daysUntilReset}d</span>
           </div>
           <p className="text-2xl font-bold font-mono-tabular">
-            {freeRem.toLocaleString()} <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">/ {freeTotal.toLocaleString()}</span>
+            {freeRem.toLocaleString()} <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">/ {freeTotal.toLocaleString()}</span>
           </p>
-          <div className="h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
-            <div className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] transition-all duration-300" style={{ width: `${freePct}%` }} />
+          <div className="h-1.5 rounded-full bg-[#171B1C]/10 dark:bg-[#F2EFE8]/10 overflow-hidden">
+            <div className="h-full bg-[#896A39] dark:bg-[#C9A66B] transition-all duration-300" style={{ width: `${freePct}%` }} />
           </div>
         </div>
 
         <div className="p-5 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Purchased Reserve</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Purchased Reserve</p>
           <p className="text-2xl font-bold font-mono-tabular mt-1">
-            {purchased.toLocaleString()} <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">tokens</span>
+            {purchased.toLocaleString()} <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">tokens</span>
           </p>
-          <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1">Non-expiring · Consumed after free quota</p>
+          <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1">Non-expiring · Consumed after free quota</p>
         </div>
 
         <div className="p-5 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Lifetime Activity</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Lifetime Activity</p>
           <p className="text-2xl font-bold font-mono-tabular mt-1">
-            {totalConsumed.toLocaleString()} <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">used</span>
+            {totalConsumed.toLocaleString()} <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">used</span>
           </p>
-          <p className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] mt-1">
+          <p className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] mt-1">
             Across {totalRequests.toLocaleString()} metered requests
           </p>
         </div>
@@ -209,11 +209,11 @@ const Pricing: React.FC<PricingProps> = ({
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
               <h2 className="font-brand text-base font-bold">Instant Token Top-Up</h2>
-              <span className="text-xs font-mono-tabular font-semibold text-[#2563EB] dark:text-[#4DE4E8]">
+              <span className="text-xs font-mono-tabular font-semibold text-[#896A39] dark:text-[#DDBB82]">
                 $0.89 USD / 100 tokens
               </span>
             </div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
               Select a bundle or custom pack count. Verified checkout credits your balance immediately via Stripe Card or PayPal.
             </p>
           </div>
@@ -231,12 +231,12 @@ const Pricing: React.FC<PricingProps> = ({
                 onClick={() => setSelectedPacks(b.packs)}
                 className={`p-3 rounded-xl text-left transition-colors ${
                   selectedPacks === b.packs
-                    ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                    : 'text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8]'
+                    ? 'text-[#896A39] dark:text-[#DDBB82]'
+                    : 'text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82]'
                 }`}
               >
                 <p className="text-xs font-bold font-mono-tabular">{b.label}</p>
-                <p className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                <p className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                   ${(b.packs * 0.89).toFixed(2)} USD
                 </p>
               </button>
@@ -245,7 +245,7 @@ const Pricing: React.FC<PricingProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-3">
             <div className="flex items-center gap-2.5">
-              <label className="text-xs text-[#475569] dark:text-[#A7B0C0]">Custom Packs (×100):</label>
+              <label className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Custom Packs (×100):</label>
               <input
                 type="number"
                 min={1}
@@ -258,13 +258,13 @@ const Pricing: React.FC<PricingProps> = ({
 
             <div className="flex items-center gap-4">
               <div className="text-right">
-                <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Total Due</p>
+                <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Total Due</p>
                 <p className="text-lg font-bold font-mono-tabular">${(selectedPacks * 0.89).toFixed(2)} USD</p>
               </div>
               <button
                 type="button"
                 onClick={() => onChoosePacks(selectedPacks)}
-                className="px-4 py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+                className="px-4 py-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors flex items-center gap-1.5 whitespace-nowrap"
               >
                 <span>Proceed to Checkout</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
@@ -277,15 +277,15 @@ const Pricing: React.FC<PricingProps> = ({
         <div className="lg:col-span-5 p-6 rounded-xl flex flex-col justify-between space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-brand text-base font-bold flex items-center gap-2">
-              <Calculator className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+              <Calculator className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
               <span>Token Cost Estimator</span>
             </h2>
-            <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">3+ tokens/req</span>
+            <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">3+ tokens/req</span>
           </div>
 
           <div className="space-y-3">
             <div className="space-y-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Tool / Operation</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Tool / Operation</label>
               <select
                 value={estMode}
                 onChange={(e) => {
@@ -297,7 +297,7 @@ const Pricing: React.FC<PricingProps> = ({
                 className="w-full px-3 py-2 rounded-lg text-xs outline-none"
               >
                 {ESTIMATOR_OPERATIONS.map((op) => (
-                  <option key={op.id} value={op.id}>
+                  <option key={op.id} value={op.id} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                     {op.label}
                   </option>
                 ))}
@@ -306,7 +306,7 @@ const Pricing: React.FC<PricingProps> = ({
 
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">{currentEstimatorSpec.unitLabel}</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">{currentEstimatorSpec.unitLabel}</span>
                 <span className="font-mono-tabular font-semibold">{estVal.toLocaleString()}</span>
               </div>
               <input
@@ -316,19 +316,19 @@ const Pricing: React.FC<PricingProps> = ({
                 step={currentEstimatorSpec.step}
                 value={estVal}
                 onChange={(e) => setEstVal(Number(e.target.value))}
-                className="w-full accent-[#2563EB]"
+                className="w-full accent-[#896A39] dark:accent-[#C9A66B]"
               />
             </div>
           </div>
 
           <div className="pt-3 flex items-center justify-between">
             <div>
-              <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Estimated Charge</p>
-              <p className="text-xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">
+              <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Estimated Charge</p>
+              <p className="text-xl font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
                 {estimatedTokens === 0 ? '0 tokens (Free)' : `${estimatedTokens} tokens`}
               </p>
             </div>
-            <div className="text-right text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+            <div className="text-right text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
               {estimatedTokens === 0 ? (
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Unlimited</span>
               ) : (
@@ -358,30 +358,30 @@ const Pricing: React.FC<PricingProps> = ({
                 <h3 className="font-brand text-base font-bold">{model.name}</h3>
                 <span
                   className={`text-[11px] font-semibold ${
-                    isFreeTier ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#2563EB] dark:text-[#4DE4E8]'
+                    isFreeTier ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#896A39] dark:text-[#DDBB82]'
                   }`}
                 >
                   {isFreeTier ? 'Included' : 'Non-Expiring'}
                 </span>
               </div>
               <p className="text-xl font-bold font-mono-tabular my-2">{model.price}</p>
-              <ul className="space-y-2 text-xs text-[#0B1424]/85 dark:text-[#F5F7FA]/85 mb-6 flex-grow mt-2">
+              <ul className="space-y-2 text-xs text-[#171B1C]/85 dark:text-[#F2EFE8]/85 mb-6 flex-grow mt-2">
                 {model.features?.map((feature) => (
                   <li key={feature} className="flex items-start gap-2">
-                    <Check className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8] shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-[#896A39] dark:text-[#DDBB82] shrink-0 mt-0.5" />
                     <span>{feature}</span>
                   </li>
                 ))}
               </ul>
               {isFreeTier ? (
-                <div className="w-full py-2 text-center text-xs font-semibold rounded-lg text-[#475569] dark:text-[#A7B0C0]">
+                <div className="w-full py-2 text-center text-xs font-semibold rounded-lg text-[#5C5447] dark:text-[#B5AEA0]">
                   Active · {freeRem.toLocaleString()} left this month
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => onChoosePacks(selectedPacks)}
-                  className="w-full py-2 text-xs font-semibold rounded-lg bg-[#2563EB] dark:bg-[#397BFF] text-white hover:bg-[#1D4ED8] transition-colors"
+                  className="w-full py-2 text-xs font-semibold rounded-lg bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors"
                 >
                   Top Up at $0.89 / 100
                 </button>
@@ -394,15 +394,15 @@ const Pricing: React.FC<PricingProps> = ({
           <div className="p-6 rounded-xl flex flex-col">
             <div className="flex items-center justify-between mb-1">
               <h3 className="font-brand text-base font-bold">Enterprise Volume</h3>
-              <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">
+              <span className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
                 {currentUserPlan === 'Entreprise' ? 'Active' : 'Custom SLA'}
               </span>
             </div>
             <p className="text-xl font-bold font-mono-tabular my-2">{enterpriseModel.price}</p>
-            <ul className="space-y-2 text-xs text-[#0B1424]/85 dark:text-[#F5F7FA]/85 mb-6 flex-grow mt-2">
+            <ul className="space-y-2 text-xs text-[#171B1C]/85 dark:text-[#F2EFE8]/85 mb-6 flex-grow mt-2">
               {enterpriseModel.features?.map((feature) => (
                 <li key={feature} className="flex items-start gap-2">
-                  <Check className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8] shrink-0 mt-0.5" />
+                  <Check className="w-3.5 h-3.5 text-[#896A39] dark:text-[#DDBB82] shrink-0 mt-0.5" />
                   <span>{feature}</span>
                 </li>
               ))}
@@ -432,12 +432,12 @@ const Pricing: React.FC<PricingProps> = ({
               >
                 <div>
                   <h4 className="font-semibold text-sm">{addon.name}</h4>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">{addon.description}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">{addon.description}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onChoosePacks(packCount)}
-                  className="px-3.5 py-2 rounded-lg hover:bg-[#2563EB] hover:text-white text-xs font-mono-tabular font-semibold transition-colors whitespace-nowrap shrink-0"
+                  className="px-3.5 py-2 rounded-lg hover:bg-[#896A39] dark:hover:bg-[#C9A66B] hover:text-[#F2EFE8] dark:hover:text-[#171B1C] text-xs font-mono-tabular font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
                   {addon.price}
                 </button>
@@ -452,7 +452,7 @@ const Pricing: React.FC<PricingProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="font-brand text-base font-bold">Token Audit Ledger</h2>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
               Server-verified debits, monthly grants, and Stripe / PayPal top-up credits.
             </p>
           </div>
@@ -473,8 +473,8 @@ const Pricing: React.FC<PricingProps> = ({
                   onClick={() => setLedgerFilter(tab.id)}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
                     ledgerFilter === tab.id
-                      ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                      : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                      ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                   }`}
                 >
                   {tab.label}
@@ -483,7 +483,7 @@ const Pricing: React.FC<PricingProps> = ({
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#475569] dark:text-[#A7B0C0]" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]" />
               <input
                 type="text"
                 value={ledgerSearch}
@@ -506,13 +506,13 @@ const Pricing: React.FC<PricingProps> = ({
         </div>
 
         {filteredTransactions.length === 0 ? (
-          <div className="py-10 text-center rounded-xl text-xs text-[#475569] dark:text-[#A7B0C0]">
+          <div className="py-10 text-center rounded-xl text-xs text-[#5C5447] dark:text-[#B5AEA0]">
             No ledger transactions match the selected filter.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl">
             <table className="w-full text-left text-xs">
-              <thead className="text-[#475569] dark:text-[#A7B0C0]">
+              <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                 <tr>
                   <th className="py-2.5 px-4 font-semibold">Description</th>
                   <th className="py-2.5 px-4 font-semibold">Category</th>
@@ -525,18 +525,18 @@ const Pricing: React.FC<PricingProps> = ({
                 {filteredTransactions.slice(0, 50).map((tx) => (
                   <tr key={tx.id} className="">
                     <td className="py-2.5 px-4 font-medium">{tx.description}</td>
-                    <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">
+                    <td className="py-2.5 px-4 text-[#5C5447] dark:text-[#B5AEA0]">
                       {tx.kind === 'topup' ? 'Purchase' : tx.kind === 'monthly_grant' ? 'Monthly Allowance' : 'AI Usage'}
                     </td>
-                    <td className="py-2.5 px-4 font-mono-tabular text-[#475569] dark:text-[#A7B0C0] uppercase text-[11px]">
+                    <td className="py-2.5 px-4 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] uppercase text-[11px]">
                       {tx.provider}
                     </td>
-                    <td className="py-2.5 px-4 font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                    <td className="py-2.5 px-4 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                       {new Date(tx.createdAt).toLocaleString()}
                     </td>
                     <td
                       className={`py-2.5 px-4 text-right font-mono-tabular font-semibold ${
-                        tx.tokensDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#0B1424] dark:text-[#F5F7FA]'
+                        tx.tokensDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#171B1C] dark:text-[#F2EFE8]'
                       }`}
                     >
                       {tx.tokensDelta >= 0 ? `+${tx.tokensDelta.toLocaleString()}` : tx.tokensDelta.toLocaleString()}

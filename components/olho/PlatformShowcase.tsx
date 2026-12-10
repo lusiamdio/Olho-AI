@@ -142,15 +142,15 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <ScrollReveal className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+            <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
               Experience the Platform
             </p>
-            <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+            <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
               See what intelligent expansion looks like.
             </h2>
           </div>
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0] max-w-sm leading-relaxed">
-            Interactive previews below show <strong className="text-[#0B1424] dark:text-[#F5F7FA]">illustrative demonstrations</strong> of cultural adaptation across four African markets, distinct from validated market research or live production API outputs.
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] max-w-sm leading-relaxed">
+            Interactive previews below show <strong className="text-[#171B1C] dark:text-[#F2EFE8]">illustrative demonstrations</strong> of cultural adaptation across four African markets, distinct from validated market research or live production API outputs.
           </p>
         </ScrollReveal>
 
@@ -164,8 +164,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                 onClick={() => setActiveTab('marketing')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'marketing'
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 <Megaphone className="w-3.5 h-3.5" />
@@ -177,8 +177,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                 onClick={() => setActiveTab('support')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'support'
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
@@ -190,8 +190,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                 onClick={() => setActiveTab('conversation')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === 'conversation'
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 <Globe2 className="w-3.5 h-3.5" />
@@ -200,7 +200,7 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-[#475569] dark:text-[#A7B0C0] mr-1">Target Market:</span>
+              <span className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mr-1">Target Market:</span>
               {(['angola', 'nigeria', 'south-africa', 'kenya'] as MarketKey[]).map((key) => {
                 const active = selectedMarket === key;
                 return (
@@ -209,8 +209,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                     onClick={() => setSelectedMarket(key)}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                       active
-                        ? 'text-[#0891B2] dark:text-[#4DE4E8] underline underline-offset-4'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        ? 'text-[#896A39] dark:text-[#DDBB82] underline underline-offset-4'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     {MARKET_DATA[key].name}
@@ -225,10 +225,10 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
             <div className="lg:col-span-5 space-y-5">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label htmlFor="showcase-input" className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <label htmlFor="showcase-input" className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     Source Message (Global English)
                   </label>
-                  <span className="text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+                  <span className="text-xs text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
                     {market.hub}
                   </span>
                 </div>
@@ -237,13 +237,13 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   rows={3}
-                  className="w-full p-4 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder-[#475569]/60 dark:placeholder-[#A7B0C0]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#397BFF] transition-colors resize-none"
+                  className="w-full p-4 rounded-xl text-sm text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C9A66B] transition-colors resize-none"
                   placeholder="Enter a campaign message or customer prompt..."
                 />
               </div>
 
               <div className="space-y-1.5">
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Sample prompts:</p>
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Sample prompts:</p>
                 <div className="flex flex-col gap-1">
                   {QUICK_INPUTS.map((sample) => (
                     <button
@@ -252,8 +252,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                       onClick={() => setInputText(sample)}
                       className={`text-left text-xs py-1.5 transition-colors ${
                         inputText === sample
-                          ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                          : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                          ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                          : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                       }`}
                     >
                       "{sample}"
@@ -267,7 +267,7 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                   type="button"
                   onClick={handleRunLiveAI}
                   disabled={isSynthesizing}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-60 text-xs font-semibold text-[#F5F7FA] transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-60 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>{isSynthesizing ? 'Synthesizing...' : 'Run Live AI Synthesis'}</span>
@@ -275,14 +275,14 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                 <button
                   type="button"
                   onClick={onLaunchStudio}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors"
                 >
                   <span>Open Full Studio</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
               {synthError && (
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{synthError}</p>
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{synthError}</p>
               )}
             </div>
 
@@ -297,25 +297,25 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                   transition={{ duration: 0.2 }}
                   className="space-y-6"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     <div className="flex items-center gap-2">
-                      <span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">{market.name}</span>
+                      <span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">{market.name}</span>
                       <span aria-hidden="true">·</span>
                       <span>{market.languageLabel}</span>
                       <span aria-hidden="true">·</span>
                       <span>{market.register}</span>
                     </div>
-                    <span className="font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+                    <span className="font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">
                       {showLiveResult ? 'Live AI Output' : 'Illustrative Demonstration'}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-2">
-                      <p className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]">
+                      <p className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
                         Literal Translation
                       </p>
-                      <p className="text-sm text-[#475569] dark:text-[#A7B0C0]/90 leading-relaxed italic">
+                      <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]/90 leading-relaxed italic">
                         "{showLiveResult
                           ? liveResult.direct
                           : isDefaultPrompt
@@ -325,10 +325,10 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
                     </div>
 
                     <div className="space-y-2">
-                      <p className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
+                      <p className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82]">
                         Culturally Adapted Communication
                       </p>
-                      <p className="text-base font-medium text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                      <p className="text-base font-medium text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                         "{showLiveResult
                           ? liveResult.adapted
                           : activeTab === 'support'
@@ -340,23 +340,23 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
 
                   <div className="space-y-4 pt-2">
                     <div>
-                      <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">
+                      <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">
                         Cultural Adaptation Context
                       </h4>
-                      <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                         {showLiveResult ? liveResult.explanation : market.culturalRationale}
                       </p>
                     </div>
 
                     {activeTab === 'marketing' && (
                       <div className="pt-2">
-                        <p className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-1">
+                        <p className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-1">
                           Market-Specific Campaign Preview ({market.name})
                         </p>
-                        <p className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <p className="text-lg font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                           {market.marketingHeadline}
                         </p>
-                        <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A7B0C0] mt-1 leading-relaxed">
+                        <p className="text-xs sm:text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1 leading-relaxed">
                           {market.marketingBody}
                         </p>
                       </div>

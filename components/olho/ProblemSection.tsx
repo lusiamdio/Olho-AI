@@ -38,10 +38,10 @@ const ProblemSection: React.FC = () => {
     <section className="py-24 sm:py-32 relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <ScrollReveal className="max-w-3xl mb-16">
-          <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+          <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
             The Context Gap
           </p>
-          <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+          <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
             Speaking the language isn't enough.
           </h2>
         </ScrollReveal>
@@ -60,32 +60,32 @@ const ProblemSection: React.FC = () => {
                   }`}
                 >
                   <div className="space-y-4">
-                    <span className="inline-block text-xs font-mono-tabular font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
+                    <span className="inline-block text-xs font-mono-tabular font-semibold text-[#896A39] dark:text-[#DDBB82]">
                       {item.number}
                     </span>
                     <h3
                       className={`text-xl sm:text-2xl font-bold transition-colors ${
                         isActive
-                          ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                          : 'text-[#0B1424] dark:text-[#F5F7FA]'
+                          ? 'text-[#896A39] dark:text-[#DDBB82]'
+                          : 'text-[#171B1C] dark:text-[#F2EFE8]'
                       }`}
                     >
                       {item.title}
                     </h3>
-                    <p className="text-sm font-medium text-[#0B1424]/90 dark:text-[#F5F7FA]/90 leading-relaxed">
+                    <p className="text-sm font-medium text-[#171B1C]/90 dark:text-[#F2EFE8]/90 leading-relaxed">
                       {item.summary}
                     </p>
-                    <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                    <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                       {item.detail}
                     </p>
                   </div>
 
                   <div className="pt-2 space-y-2">
-                    <div className="text-xs text-[#475569] dark:text-[#A7B0C0]">
-                      <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Without context: </span>
+                    <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                      <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Without context: </span>
                       {item.exampleLiteral}
                     </div>
-                    <div className="text-xs text-[#0891B2] dark:text-[#4DE4E8]">
+                    <div className="text-xs text-[#896A39] dark:text-[#DDBB82]">
                       <span className="font-semibold">With cultural AI: </span>
                       {item.exampleCultural}
                     </div>
@@ -101,10 +101,10 @@ const ProblemSection: React.FC = () => {
           delay={0.1}
           className="mt-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
         >
-          <p className="text-xl sm:text-2xl font-brand font-semibold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <p className="text-xl sm:text-2xl font-brand font-semibold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Global expansion requires cultural intelligence.
           </p>
-          <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+          <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
             01 · 02 · 03 Unified in Olho AI
           </span>
         </ScrollReveal>

@@ -421,10 +421,10 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5">
         <div>
-          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Cultural &amp; Operational Library
           </h1>
-          <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-2xl">
+          <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-2xl">
             Curated African proverbs, diplomatic idioms, legal templates, and your team’s approved phrases — ready to inspect or open directly in Localization Studio.
           </p>
         </div>
@@ -442,7 +442,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
           <button
             type="button"
             onClick={() => setIsAddOpen((v) => !v)}
-            className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+            className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors flex items-center gap-1.5 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Workspace Phrase</span>
@@ -461,7 +461,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white"
+              className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -472,11 +472,11 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
               onChange={(e) => setNewType(e.target.value as LibraryItemType)}
               className="px-3 py-2 rounded-lg text-xs outline-none"
             >
-              <option value="Business">Business</option>
-              <option value="Proverb">Proverb</option>
-              <option value="Idiom">Idiom</option>
-              <option value="Legal">Legal</option>
-              <option value="Phrase">Phrase</option>
+              <option value="Business" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Business</option>
+              <option value="Proverb" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Proverb</option>
+              <option value="Idiom" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Idiom</option>
+              <option value="Legal" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Legal</option>
+              <option value="Phrase" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Phrase</option>
             </select>
             <input
               type="text"
@@ -528,14 +528,14 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
             <button
               type="button"
               onClick={() => setIsAddOpen(false)}
-              className="px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]"
+              className="px-3.5 py-2 text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSavingCustom}
-              className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50"
+              className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50"
             >
               {isSavingCustom ? 'Saving...' : 'Save to Library'}
             </button>
@@ -553,8 +553,8 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
               onClick={() => setActiveCategory(cat)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 activeCategory === cat
-                  ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                  ? 'text-[#896A39] dark:text-[#DDBB82]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
               }`}
             >
               {cat === 'Saved' ? `Saved (${bookmarks.length})` : cat}
@@ -564,7 +564,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
             <input
               type="text"
               placeholder="Search phrase, domain, meaning..."
@@ -580,7 +580,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
             className="px-3 py-2 rounded-xl text-xs outline-none"
           >
             {availableLanguages.map((lang) => (
-              <option key={lang} value={lang}>
+              <option key={lang} value={lang} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                 {lang === 'All' ? 'All Languages' : lang}
               </option>
             ))}
@@ -591,9 +591,9 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
             onChange={(e) => setSortBy(e.target.value as 'default' | 'alpha' | 'lang')}
             className="px-3 py-2 rounded-xl text-xs outline-none"
           >
-            <option value="default">Curated Order</option>
-            <option value="alpha">A → Z</option>
-            <option value="lang">By Language</option>
+            <option value="default" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Curated Order</option>
+            <option value="alpha" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">A → Z</option>
+            <option value="lang" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">By Language</option>
           </select>
         </div>
       </div>
@@ -619,9 +619,9 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                 className="p-5 rounded-xl flex flex-col justify-between transition-colors"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mb-2.5">
                     <div className="flex items-center gap-1.5 truncate">
-                      <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{item.type}</span>
+                      <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">{item.type}</span>
                       <span aria-hidden="true">·</span>
                       <span className="truncate">{item.domain || item.tone}</span>
                       {item.isCustom && (
@@ -638,8 +638,8 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                         onClick={() => handleToggleBookmark(item)}
                         className={`p-1 rounded-md transition-colors ${
                           isBookmarked
-                            ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                            ? 'text-[#896A39] dark:text-[#DDBB82]'
+                            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                         }`}
                         title={isBookmarked ? 'Remove bookmark' : 'Save to bookmarks'}
                       >
@@ -649,7 +649,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                         <button
                           type="button"
                           onClick={() => handleDeleteCustom(key)}
-                          className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors"
+                          className="p-1 text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500 transition-colors"
                           title="Delete custom phrase"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -663,24 +663,24 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                     onClick={() => setSelectedDetail(item)}
                     className="text-left w-full group"
                   >
-                    <blockquote className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA] leading-snug group-hover:text-[#2563EB] dark:group-hover:text-[#4DE4E8] transition-colors">
+                    <blockquote className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8] leading-snug group-hover:text-[#896A39] dark:group-hover:text-[#DDBB82] transition-colors">
                       &ldquo;{item.text}&rdquo;
                     </blockquote>
                   </button>
 
                   {item.exampleTranslation && (
-                    <p className="text-xs italic text-[#0B1424]/75 dark:text-[#F5F7FA]/75 mt-1.5">
+                    <p className="text-xs italic text-[#171B1C]/75 dark:text-[#F2EFE8]/75 mt-1.5">
                       {item.exampleTranslation}
                     </p>
                   )}
 
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-2.5 leading-relaxed line-clamp-3">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-2.5 leading-relaxed line-clamp-3">
                     {item.meaning}
                   </p>
                 </div>
 
                 <div className="mt-4 pt-3 flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] truncate">
+                  <div className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] truncate">
                     {item.source} → {item.target}
                     {item.region ? ` · ${item.region}` : ''}
                   </div>
@@ -689,7 +689,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                     <button
                       type="button"
                       onClick={() => handlePlayAudio(item)}
-                      className="p-1.5 text-[#475569] dark:text-[#A7B0C0] rounded-lg hover:text-[#0B1424] dark:hover:text-white transition-colors"
+                      className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] rounded-lg hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors"
                       title="Listen pronunciation"
                     >
                       <Volume2 className="w-3.5 h-3.5" />
@@ -697,7 +697,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                     <button
                       type="button"
                       onClick={() => handleCopy(item)}
-                      className="p-1.5 text-[#475569] dark:text-[#A7B0C0] rounded-lg hover:text-[#0B1424] dark:hover:text-white transition-colors"
+                      className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] rounded-lg hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors"
                       title="Copy phrase"
                     >
                       {copiedId === key ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -705,7 +705,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                     <button
                       type="button"
                       onClick={() => onSelectExample(item)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 text-[#2563EB] dark:text-[#4DE4E8] font-semibold rounded-lg text-xs hover:bg-[#2563EB] hover:text-white dark:hover:bg-[#397BFF] transition-colors whitespace-nowrap"
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[#896A39] dark:text-[#DDBB82] font-semibold rounded-lg text-xs hover:bg-[#896A39] dark:hover:bg-[#C9A66B] hover:text-[#F2EFE8] dark:hover:text-[#171B1C] transition-colors whitespace-nowrap"
                       title="Load into Localization Studio"
                     >
                       <span>Open Studio</span>
@@ -719,10 +719,10 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
         </div>
       ) : (
         <div className="text-center py-14 rounded-xl space-y-3">
-          <BookOpen className="w-7 h-7 mx-auto text-[#475569] dark:text-[#A7B0C0] opacity-60" />
+          <BookOpen className="w-7 h-7 mx-auto text-[#5C5447] dark:text-[#B5AEA0] opacity-60" />
           <div>
-            <p className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">No matching library entries</p>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+            <p className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">No matching library entries</p>
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">
               {activeCategory === 'Saved'
                 ? 'Bookmark any proverb or operational template to build your quick-access vault.'
                 : 'Try adjusting your search query or add a custom phrase for your team.'}
@@ -745,29 +745,29 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
       {/* Detail Inspection Modal */}
       {selectedDetail && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#171B1C]/70 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setSelectedDetail(null)}
         >
           <div
-            className="w-full max-w-xl rounded-2xl p-6 space-y-5"
+            className="w-full max-w-xl bg-[#F2EFE8] dark:bg-[#1B1F20] rounded-2xl p-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 pb-4">
               <div>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
-                  <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{selectedDetail.type}</span>
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                  <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">{selectedDetail.type}</span>
                   {' · '}
                   {selectedDetail.source} → {selectedDetail.target}
                   {selectedDetail.region ? ` · ${selectedDetail.region}` : ''}
                 </p>
-                <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] mt-1.5">
+                <h2 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8] mt-1.5">
                   &ldquo;{selectedDetail.text}&rdquo;
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedDetail(null)}
-                className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white"
+                className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -775,22 +775,22 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
 
             {selectedDetail.exampleTranslation && (
               <div>
-                <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Contextual Rendering</p>
+                <p className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Contextual Rendering</p>
                 <p className="text-sm font-medium mt-1">{selectedDetail.exampleTranslation}</p>
               </div>
             )}
 
             <div>
-              <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Cultural &amp; Operational Usage</p>
-              <p className="text-xs text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed mt-1">
+              <p className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Cultural &amp; Operational Usage</p>
+              <p className="text-xs text-[#171B1C]/85 dark:text-[#F2EFE8]/85 leading-relaxed mt-1">
                 {selectedDetail.meaning}
               </p>
             </div>
 
             {selectedDetail.etymology && (
               <div>
-                <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Linguistic Heritage</p>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] leading-relaxed mt-1">
+                <p className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Linguistic Heritage</p>
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed mt-1">
                   {selectedDetail.etymology}
                 </p>
               </div>
@@ -823,7 +823,7 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
                   setSelectedDetail(null);
                   onSelectExample(target);
                 }}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] flex items-center gap-1.5"
               >
                 <span>Open in Localization Studio</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />

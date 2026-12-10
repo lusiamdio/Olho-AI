@@ -532,11 +532,6 @@ function calculateTokenCost(endpoint: string, body: any): number {
       const len = String(b.sourceText || '').length;
       return Math.max(3, 3 + Math.floor(len / 1000));
     }
-    case 'research-query': {
-      const urlsLen = Array.isArray(b.urls) ? b.urls.length : 0;
-      const base = b.depth === 'comprehensive' ? 5 : 3;
-      return Math.max(3, base + urlsLen);
-    }
     case 'research-pipeline': {
       const urlsLen = Array.isArray(b.seedUrls) ? Math.min(8, b.seedUrls.length) : 0;
       return Math.max(12, 12 + urlsLen * 2);
@@ -4526,97 +4521,6 @@ Ground all claims strictly in the attached document. If information is absent fr
       }
     } catch (err) {
       sendJsonError(res, err, 'analyzing document');
-    }
-  });
-
-  // --- NEW FEATURE 4: GROUNDED WEB RESEARCH (gemini-4-hydrogen + Google Search + URL Context) ---
-  app.post('/api/research/query', async (req, res) => {
-    try {
-      const {
-        query,
-        urls = [],
-        region = 'Pan-African',
-        depth = 'comprehensive',
-        playbook = 'general',
-        followUpContext = '',
-      } = req.body;
-      if (!query || typeof query !== 'string' || !query.trim()) {
-        return res.status(400).json({ error: 'Research query is required.' });
-      }
-
-      const meter = await preflightTokenCheck(req, res, 'research-query');
-      if (!meter) return;
-
-      const cleanedUrls: string[] = Array.isArray(urls)
-        ? urls
-            .map((u: string) => validateOutboundIntegrationUrl(String(u || '').trim()))
-            .filter((u): u is URL => u !== null)
-            .map((u) => u.toString())
-        : [];
-
-      const tools: any[] = [{ googleSearch: {} }];
-      if (cleanedUrls.length > 0) {
-        tools.push({ urlContext: {} });
-      }
-
-      const urlSection = cleanedUrls.length > 0
-        ? `\nInspect and synthesize context from these specific URLs as well:\n${cleanedUrls.join('\n')}`
-        : '';
-
-      const playbookGuidance: Record<string, string> = {
-        market_entry: 'Focus on Market Entry Mechanics, Payment Corridors, Licensing Timelines, and Go-To-Market Operations.',
-        regulatory: 'Focus on Regulatory Directives, Cross-Border Compliance (AfCFTA/CEMAC/ECOWAS/EAC), Data Residency, and Filing Requirements.',
-        competitor_audit: 'Focus on Competitor Presence, Local Language Coverage, Pricing Positioning, and Operational Differentiation.',
-        telecom_reach: 'Focus on Language Demographics, Mobile Penetration, WhatsApp/USSD Channels, and Dialect Distribution.',
-        general: 'Focus on Verified Market Data, Stakeholder Implications, and Actionable Operations.',
-      };
-
-      const contextSection = followUpContext && String(followUpContext).trim()
-        ? `\nPrior Research Context (drill down further without repeating everything verbatim):\n${String(followUpContext).slice(0, 2500)}\n`
-        : '';
-
-      const prompt = `Conduct ${depth} grounded enterprise intelligence research focused on ${region}.
-Operational Lens: ${playbookGuidance[playbook] || playbookGuidance.general}
-Research Question: "${query.trim()}"${urlSection}${contextSection}
-
-Structure the brief clearly in Markdown with:
-1. Executive Overview
-2. Verified Findings & Operational Metrics
-3. Regional, Regulatory & Cultural Nuances across African markets
-4. Operational Action Plan & Risk Matrix (include a Markdown table with Initiative, Owner/Function, Risk Level, and Immediate Next Step)
-
-Cite verified evidence directly from retrieved sources.`;
-
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: { tools },
-      });
-
-      const candidate = response.candidates?.[0];
-      const grounding = candidate?.groundingMetadata;
-      const chunks = grounding?.groundingChunks || [];
-      const sources = chunks
-        .filter((c: any) => c.web?.uri)
-        .map((c: any) => ({
-          uri: c.web.uri,
-          title: c.web.title || c.web.uri,
-        }));
-
-      // Deduplicate sources by URI
-      const uniqueSources = Array.from(
-        new Map(sources.map((s: any) => [s.uri, s])).values()
-      );
-
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Web Research (${region})`, res)) return;
-      res.json({
-        report: response.text || '',
-        sources: uniqueSources,
-        searchQueries: grounding?.webSearchQueries || [],
-        urlMetadata: candidate?.urlContextMetadata?.urlMetadata || [],
-      });
-    } catch (err) {
-      sendJsonError(res, err, 'running grounded web research');
     }
   });
 

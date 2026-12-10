@@ -201,8 +201,8 @@ const Chat: React.FC<ChatProps> = ({
         <div className="flex justify-center">
           <OlhoMark className="w-14 h-14" />
         </div>
-        <h1 className="text-3xl font-brand font-extrabold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">Olho AI</h1>
-        <p className="text-[#475569] dark:text-[#A7B0C0] text-sm leading-relaxed">
+        <h1 className="text-3xl font-brand font-extrabold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">Olho AI</h1>
+        <p className="text-[#5C5447] dark:text-[#B5AEA0] text-sm leading-relaxed">
           Your culturally intelligent partner across 54 African countries. Start a conversation to bridge language and cultural nuance.
         </p>
       </div>
@@ -219,7 +219,7 @@ const Chat: React.FC<ChatProps> = ({
         ) : (
           <div className="max-w-4xl mx-auto space-y-6">
             {messages.length === 0 && conversationId && (
-              <div className="text-center text-[#475569] dark:text-[#A7B0C0] text-sm mt-10 animate-fade-in">
+              <div className="text-center text-[#5C5447] dark:text-[#B5AEA0] text-sm mt-10 animate-fade-in">
                 <p>This conversation is empty.</p>
                 <p className="text-xs mt-1">Type a message below to start.</p>
               </div>
@@ -244,14 +244,14 @@ const Chat: React.FC<ChatProps> = ({
       </div>
 
       {/* Borderless Bottom Composer */}
-      <div className="flex-shrink-0 absolute bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[#F6F8FC] via-[#F6F8FC]/90 dark:from-[#080B12] dark:via-[#080B12]/90 to-transparent z-20 pointer-events-none">
+      <div className="flex-shrink-0 absolute bottom-0 left-0 right-0 p-4 md:p-6 bg-gradient-to-t from-[#F2EFE8] via-[#F2EFE8]/90 dark:from-[#171B1C] dark:via-[#171B1C]/90 to-transparent z-20 pointer-events-none">
         <div className="max-w-4xl mx-auto pointer-events-auto">
           {attachments.length > 0 && (
             <div className="flex flex-wrap gap-2 overflow-x-auto mb-2 px-2">
               {attachments.map((file, index) => (
                 <div key={index} className="px-3 py-1.5 rounded-lg flex items-center gap-2 text-xs animate-fade-in">
-                  <span className="truncate max-w-[150px] text-[#0B1424] dark:text-[#F5F7FA]">{file.name}</span>
-                  <button onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== index))} className="text-[#475569] dark:text-[#A7B0C0] hover:text-red-500">
+                  <span className="truncate max-w-[150px] text-[#171B1C] dark:text-[#F2EFE8]">{file.name}</span>
+                  <button onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== index))} className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500">
                     &times;
                   </button>
                 </div>
@@ -259,13 +259,13 @@ const Chat: React.FC<ChatProps> = ({
             </div>
           )}
 
-          <div className="bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-xl rounded-2xl p-3 flex flex-col gap-3 relative transition-all">
+          <div className="bg-[#F2EFE8]/95 dark:bg-[#171B1C]/95 backdrop-blur-xl rounded-2xl p-3 flex flex-col gap-3 relative transition-all">
             {!isVisualMode && (
               <div className="flex items-center gap-3 px-1 overflow-x-auto no-scrollbar">
                 <div className="min-w-[110px]">
                   <LanguageSelector label="From" languages={LANGUAGES} value={sourceLang} onChange={onSourceLangChange} />
                 </div>
-                <div className="text-[#475569] dark:text-[#A7B0C0] pt-4">→</div>
+                <div className="text-[#5C5447] dark:text-[#B5AEA0] pt-4">→</div>
                 <div className="min-w-[110px]">
                   <LanguageSelector label="To" languages={LANGUAGES} value={targetLang} onChange={onTargetLangChange} />
                 </div>
@@ -278,8 +278,8 @@ const Chat: React.FC<ChatProps> = ({
                     onClick={() => setShowRegionSelect(!showRegionSelect)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold ${
                       targetRegion && targetRegion !== 'General'
-                        ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        ? 'text-[#896A39] dark:text-[#DDBB82]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                     title="Deep Regional Localization"
                   >
@@ -295,13 +295,13 @@ const Chat: React.FC<ChatProps> = ({
             {showRegionSelect && !isVisualMode && (
               <div className="px-1 pb-1 animate-fade-in">
                 <div className="flex justify-between items-center mb-1.5">
-                  <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Specific Regional Variant</label>
+                  <label className="text-[10px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Specific Regional Variant</label>
                   <button
                     onClick={() => {
                       setIsCustomRegion(!isCustomRegion);
                       if (!isCustomRegion) setTargetRegion('');
                     }}
-                    className="text-[11px] font-medium text-[#2563EB] dark:text-[#4DE4E8] hover:underline flex items-center gap-1"
+                    className="text-[11px] font-medium text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
                   >
                     {isCustomRegion ? 'Pick Preset' : 'Enter Manual'} <EditIcon className="w-3 h-3" />
                   </button>
@@ -313,7 +313,7 @@ const Chat: React.FC<ChatProps> = ({
                     value={targetRegion}
                     onChange={(e) => setTargetRegion(e.target.value)}
                     placeholder="Type region (e.g. Nairobi Eastlands - Sheng)"
-                    className="w-full p-2.5 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+                    className="w-full p-2.5 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50"
                     autoFocus
                   />
                 ) : (
@@ -324,8 +324,8 @@ const Chat: React.FC<ChatProps> = ({
                         onClick={() => setTargetRegion(r)}
                         className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
                           targetRegion === r
-                            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                         }`}
                       >
                         {r}
@@ -341,7 +341,7 @@ const Chat: React.FC<ChatProps> = ({
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isLoading}
-                  className="p-2.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-xl transition-colors"
+                  className="p-2.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-xl transition-colors"
                 >
                   <AttachmentIcon className="w-5 h-5" />
                   <input type="file" ref={fileInputRef} onChange={handleFileUpload} className="hidden" multiple />
@@ -361,7 +361,7 @@ const Chat: React.FC<ChatProps> = ({
                   }
                 }}
                 placeholder={isTranscribing ? 'Transcribing...' : isRecording ? 'Recording...' : 'Type your message...'}
-                className="flex-1 bg-transparent py-2.5 max-h-[150px] resize-none outline-none text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 custom-scrollbar"
+                className="flex-1 bg-transparent py-2.5 max-h-[150px] resize-none outline-none text-sm text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 custom-scrollbar"
                 rows={1}
                 disabled={isTranscribing || isLoading}
               />
@@ -373,7 +373,7 @@ const Chat: React.FC<ChatProps> = ({
                   className={`p-2.5 rounded-xl transition-colors ${
                     isRecording
                       ? 'text-red-500'
-                      : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                   }`}
                 >
                   {isRecording ? <StopIcon className="w-5 h-5" /> : <MicrophoneIcon className="w-5 h-5" />}
@@ -383,7 +383,7 @@ const Chat: React.FC<ChatProps> = ({
               <button
                 onClick={handleSendMessage}
                 disabled={isLoading || isTranscribing || (!inputText.trim() && attachments.length === 0)}
-                className="p-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="p-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />

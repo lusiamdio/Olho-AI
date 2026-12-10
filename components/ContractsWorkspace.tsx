@@ -85,13 +85,13 @@ function statusTone(status: ContractStatus): string {
     case 'signed':
       return 'text-emerald-600 dark:text-emerald-400';
     case 'viewed':
-      return 'text-[#0891B2] dark:text-[#4DE4E8]';
+      return 'text-[#896A39] dark:text-[#DDBB82]';
     case 'sent':
-      return 'text-[#2563EB] dark:text-[#397BFF]';
+      return 'text-[#896A39] dark:text-[#C9A66B]';
     case 'declined':
       return 'text-red-600 dark:text-red-400';
     default:
-      return 'text-[#475569] dark:text-[#A7B0C0]';
+      return 'text-[#5C5447] dark:text-[#B5AEA0]';
   }
 }
 
@@ -533,17 +533,17 @@ const ContractsWorkspace: React.FC = () => {
   }
 
   return (
-    <div className="h-full overflow-y-auto custom-scrollbar text-[#0B1424] dark:text-[#F5F7FA] px-4 sm:px-6 lg:px-8 py-5">
+    <div className="h-full overflow-y-auto custom-scrollbar text-[#171B1C] dark:text-[#F2EFE8] px-4 sm:px-6 lg:px-8 py-5">
       <div className="max-w-7xl mx-auto space-y-6">
         {/* Header & Primary Navigation */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8]">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82]">
               <FileSignature className="w-4 h-4" />
               <span>54 African Jurisdictions · Pan-African Contract Operations</span>
             </div>
             <h1 className="font-brand text-2xl md:text-3xl font-bold mt-1">Contracts</h1>
-            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A7B0C0] mt-1">
+            <p className="text-xs sm:text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1">
               Draft jurisdiction-aligned agreements across all 54 African countries, full-edit &amp; localize, send &amp; receive, sign via tracked links, and inspect engagement analytics.
             </p>
           </div>
@@ -563,8 +563,8 @@ const ContractsWorkspace: React.FC = () => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3 py-2 rounded-lg font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white font-semibold'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 {tab.icon}
@@ -591,23 +591,23 @@ const ContractsWorkspace: React.FC = () => {
             <div className="lg:col-span-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-brand text-base font-bold flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Globe className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                   <span>Select Jurisdiction ({AFRICAN_JURISDICTIONS.length} African Nations)</span>
                 </h2>
-                <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                   {filteredJurisdictions.length} shown
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
-                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#475569] dark:text-[#A7B0C0]" />
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={jurQuery}
                     onChange={(e) => setJurQuery(e.target.value)}
                     placeholder="Search country, code, OHADA, Common Law, currency..."
-                    className="w-full pl-8 pr-3 py-2 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full pl-8 pr-3 py-2 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
                 <select
@@ -616,7 +616,7 @@ const ContractsWorkspace: React.FC = () => {
                   className="py-2 px-3 rounded-lg text-xs outline-none"
                 >
                   {REGIONS.map((r) => (
-                    <option key={r} value={r}>
+                    <option key={r} value={r} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                       {r === 'All' ? 'All 5 Regions' : r}
                     </option>
                   ))}
@@ -636,8 +636,8 @@ const ContractsWorkspace: React.FC = () => {
                       }}
                       className={`text-left px-3 py-2 rounded-lg transition-colors ${
                         isSel
-                          ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                          : 'text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8]'
+                          ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                          : 'text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -655,30 +655,30 @@ const ContractsWorkspace: React.FC = () => {
               {/* Selected Jurisdiction Legal Intelligence Brief */}
               <div className="space-y-2.5 pt-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#2563EB] dark:text-[#4DE4E8]">
+                  <span className="text-xs font-bold text-[#896A39] dark:text-[#DDBB82]">
                     {selectedJurisdiction.name} ({selectedJurisdiction.code}) — Statutory Profile
                   </span>
-                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                  <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                     {selectedJurisdiction.currency}
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block">Legal Tradition</span>
+                    <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block">Legal Tradition</span>
                     <span className="font-medium">{selectedJurisdiction.legalSystem}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block">Arbitration Seat</span>
+                    <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block">Arbitration Seat</span>
                     <span className="font-medium">{selectedJurisdiction.arbitrationBody}</span>
                   </div>
                 </div>
                 <div className="text-xs">
-                  <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block">Default Governing Law</span>
+                  <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block">Default Governing Law</span>
                   <span className="font-medium">{selectedJurisdiction.governingLawDefault}</span>
                 </div>
                 <div className="text-xs">
-                  <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block">Local Execution &amp; E-Signature Note</span>
-                  <span className="text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{selectedJurisdiction.executionNote}</span>
+                  <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block">Local Execution &amp; E-Signature Note</span>
+                  <span className="text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">{selectedJurisdiction.executionNote}</span>
                 </div>
               </div>
             </div>
@@ -689,14 +689,14 @@ const ContractsWorkspace: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Contract Template</label>
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Contract Template</label>
                   <select
                     value={contractType}
                     onChange={(e) => setContractType(e.target.value)}
                     className="w-full py-2 px-3 rounded-lg text-xs outline-none"
                   >
                     {CONTRACT_TEMPLATES.map((t) => (
-                      <option key={t} value={t}>
+                      <option key={t} value={t} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {t}
                       </option>
                     ))}
@@ -704,7 +704,7 @@ const ContractsWorkspace: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Drafting Language</label>
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Drafting Language</label>
                   <select
                     value={draftLanguage}
                     onChange={(e) => setDraftLanguage(e.target.value)}
@@ -716,7 +716,7 @@ const ContractsWorkspace: React.FC = () => {
                         ...LANGUAGES.slice(0, 60).map((l) => l.name),
                       ])
                     ).map((lang) => (
-                      <option key={lang} value={lang}>
+                      <option key={lang} value={lang} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {lang}
                       </option>
                     ))}
@@ -726,40 +726,40 @@ const ContractsWorkspace: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Your Entity / Party A</label>
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Your Entity / Party A</label>
                   <input
                     type="text"
                     value={partyAName}
                     onChange={(e) => setPartyAName(e.target.value)}
                     placeholder="e.g. Olho Enterprise Holdings Ltd"
-                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Counterparty / Party B</label>
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Counterparty / Party B</label>
                   <input
                     type="text"
                     value={counterpartyName}
                     onChange={(e) => setCounterpartyName(e.target.value)}
                     placeholder="e.g. Lagos Logistics Group"
-                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-1">
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Counterparty Email</label>
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Counterparty Email</label>
                   <input
                     type="email"
                     value={counterpartyEmail}
                     onChange={(e) => setCounterpartyEmail(e.target.value)}
                     placeholder="counsel@partner.africa"
-                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">
                     Value ({selectedJurisdiction.currency})
                   </label>
                   <input
@@ -767,11 +767,11 @@ const ContractsWorkspace: React.FC = () => {
                     value={contractValue}
                     onChange={(e) => setContractValue(e.target.value)}
                     placeholder="25,000"
-                    className="w-full py-2 px-3 rounded-lg text-xs font-mono-tabular outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full py-2 px-3 rounded-lg text-xs font-mono-tabular outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">
+                  <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">
                     Clauses ({clauseCount})
                   </label>
                   <input
@@ -780,13 +780,13 @@ const ContractsWorkspace: React.FC = () => {
                     max={14}
                     value={clauseCount}
                     onChange={(e) => setClauseCount(Number(e.target.value))}
-                    className="w-full mt-2 accent-[#2563EB]"
+                    className="w-full mt-2 accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">
+                <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">
                   Deal Scope, Payment Schedule &amp; Custom Legal Instructions
                 </label>
                 <textarea
@@ -794,7 +794,7 @@ const ContractsWorkspace: React.FC = () => {
                   onChange={(e) => setScopeNotes(e.target.value)}
                   rows={4}
                   placeholder="Describe deliverables, milestones, IP ownership, confidentiality period, withholding tax, or specific local compliance clauses..."
-                  className="w-full py-2.5 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB] resize-y"
+                  className="w-full py-2.5 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] resize-y"
                 />
               </div>
 
@@ -802,7 +802,7 @@ const ContractsWorkspace: React.FC = () => {
                 <button
                   type="submit"
                   disabled={generating}
-                  className="px-5 py-2.5 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] text-white text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>
@@ -815,7 +815,7 @@ const ContractsWorkspace: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleCreateBlankDraft}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Blank Editable Draft (0 tokens)</span>
@@ -830,13 +830,13 @@ const ContractsWorkspace: React.FC = () => {
           <div className="space-y-6">
             {!activeContract ? (
               <div className="py-12 text-center space-y-3">
-                <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
                   Select a contract from Sent &amp; Received or generate a new one to edit and localize.
                 </p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('create')}
-                  className="px-4 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold"
                 >
                   Draft Contract
                 </button>
@@ -855,7 +855,7 @@ const ContractsWorkspace: React.FC = () => {
                       className="py-1.5 px-2.5 rounded-lg text-xs font-semibold outline-none"
                     >
                       {contracts.map((c) => (
-                        <option key={c.id} value={c.id}>
+                        <option key={c.id} value={c.id} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                           [{c.jurisdictionCode}] {c.title} ({c.status})
                         </option>
                       ))}
@@ -863,7 +863,7 @@ const ContractsWorkspace: React.FC = () => {
                     <span className={`font-semibold uppercase ${statusTone(activeContract.status)}`}>
                       {activeContract.status}
                     </span>
-                    <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                    <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                       · {activeContract.totalViews} views · {activeContract.maxScrollPct}% read
                     </span>
                   </div>
@@ -873,7 +873,7 @@ const ContractsWorkspace: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => copyShareUrl(activeContract.id, activeContract.shareUrl)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#2563EB] dark:text-[#4DE4E8] flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1"
                       >
                         {copiedId === activeContract.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         <span>{copiedId === activeContract.id ? 'Link Copied' : 'Copy Signing Link'}</span>
@@ -883,7 +883,7 @@ const ContractsWorkspace: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setPreviewSignToken(activeContract.shareToken)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Open Signing Portal</span>
@@ -892,7 +892,7 @@ const ContractsWorkspace: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => downloadContractMarkdown(activeContract, false)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1"
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Export .md</span>
@@ -901,7 +901,7 @@ const ContractsWorkspace: React.FC = () => {
                       type="button"
                       onClick={handleSaveFullEdits}
                       disabled={savingEdit}
-                      className="px-4 py-1.5 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold disabled:opacity-50"
+                      className="px-4 py-1.5 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold disabled:opacity-50"
                     >
                       {savingEdit ? 'Saving...' : 'Save Full Edits'}
                     </button>
@@ -911,16 +911,16 @@ const ContractsWorkspace: React.FC = () => {
                 {/* Metadata Full Edit Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div className="md:col-span-2">
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Contract Title</label>
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Contract Title</label>
                     <input
                       type="text"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">African Jurisdiction (54)</label>
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">African Jurisdiction (54)</label>
                     <select
                       value={editJurCode}
                       onChange={(e) => {
@@ -935,14 +935,14 @@ const ContractsWorkspace: React.FC = () => {
                       className="w-full py-2 px-3 rounded-lg text-xs outline-none"
                     >
                       {AFRICAN_JURISDICTIONS.map((j) => (
-                        <option key={j.code} value={j.code}>
+                        <option key={j.code} value={j.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                           {j.name} ({j.code})
                         </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Primary Language</label>
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Primary Language</label>
                     <input
                       type="text"
                       value={editLang}
@@ -951,7 +951,7 @@ const ContractsWorkspace: React.FC = () => {
                     />
                   </div>
                   <div className="md:col-span-2">
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Governing Law</label>
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Governing Law</label>
                     <input
                       type="text"
                       value={editGovLaw}
@@ -960,7 +960,7 @@ const ContractsWorkspace: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">Counterparty Name</label>
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Counterparty Name</label>
                     <input
                       type="text"
                       value={editCpName}
@@ -969,7 +969,7 @@ const ContractsWorkspace: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-[#475569] dark:text-[#A7B0C0] block mb-1">
+                    <label className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] block mb-1">
                       Deal Value ({editCurrency})
                     </label>
                     <div className="flex gap-2">
@@ -1008,7 +1008,7 @@ const ContractsWorkspace: React.FC = () => {
                               },
                             ])
                           }
-                          className="text-[#2563EB] dark:text-[#4DE4E8] font-medium flex items-center gap-1"
+                          className="text-[#896A39] dark:text-[#DDBB82] font-medium flex items-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add Clause</span>
@@ -1016,7 +1016,7 @@ const ContractsWorkspace: React.FC = () => {
                         <button
                           type="button"
                           onClick={handleSyncClausesToMarkdown}
-                          className="text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white"
+                          className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
                         >
                           Sync to Full Text →
                         </button>
@@ -1040,7 +1040,7 @@ const ContractsWorkspace: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setEditClauses((prev) => prev.filter((_, i) => i !== idx))}
-                              className="p-1 text-[#475569] hover:text-red-500"
+                              className="p-1 text-[#5C5447] hover:text-red-500"
                               aria-label="Remove clause"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -1069,14 +1069,14 @@ const ContractsWorkspace: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setEditPreviewMode(false)}
-                          className={!editPreviewMode ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold' : 'text-[#475569] dark:text-[#A7B0C0]'}
+                          className={!editPreviewMode ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold' : 'text-[#5C5447] dark:text-[#B5AEA0]'}
                         >
                           Edit Source
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditPreviewMode(true)}
-                          className={editPreviewMode ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold' : 'text-[#475569] dark:text-[#A7B0C0]'}
+                          className={editPreviewMode ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold' : 'text-[#5C5447] dark:text-[#B5AEA0]'}
                         >
                           Formatted Preview
                         </button>
@@ -1093,7 +1093,7 @@ const ContractsWorkspace: React.FC = () => {
                         value={editBody}
                         onChange={(e) => setEditBody(e.target.value)}
                         rows={17}
-                        className="w-full py-3 px-3 rounded-lg text-xs font-mono leading-relaxed outline-none focus:ring-1 focus:ring-[#2563EB] resize-y"
+                        className="w-full py-3 px-3 rounded-lg text-xs font-mono leading-relaxed outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] resize-y"
                       />
                     )}
                   </div>
@@ -1104,10 +1104,10 @@ const ContractsWorkspace: React.FC = () => {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-brand text-base font-bold flex items-center gap-2">
-                        <Languages className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                        <Languages className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                         <span>Localize Contract</span>
                       </h3>
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                         Adapt clauses, legal register, and statutory expressions into any African or international language while preserving binding obligations.
                       </p>
                     </div>
@@ -1138,7 +1138,7 @@ const ContractsWorkspace: React.FC = () => {
                         ]
                           .filter((v, i, arr) => arr.indexOf(v) === i)
                           .map((lang) => (
-                            <option key={lang} value={lang}>
+                            <option key={lang} value={lang} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                               {lang}
                             </option>
                           ))}
@@ -1149,16 +1149,16 @@ const ContractsWorkspace: React.FC = () => {
                         onChange={(e) => setLocLegalRegister(e.target.value)}
                         className="py-2 px-3 rounded-lg text-xs outline-none"
                       >
-                        <option value="Formal Statutory & Commercial">Formal Statutory &amp; Commercial</option>
-                        <option value="Bilingual Dual-Column Executive">Bilingual Dual-Column Executive</option>
-                        <option value="Plain Commercial SME Register">Plain Commercial SME Register</option>
+                        <option value="Formal Statutory & Commercial" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Formal Statutory &amp; Commercial</option>
+                        <option value="Bilingual Dual-Column Executive" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Bilingual Dual-Column Executive</option>
+                        <option value="Plain Commercial SME Register" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Plain Commercial SME Register</option>
                       </select>
 
                       <button
                         type="button"
                         onClick={handleLocalize}
                         disabled={locLoading}
-                        className="px-4 py-2 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold disabled:opacity-50"
+                        className="px-4 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold disabled:opacity-50"
                       >
                         {locLoading ? 'Localizing...' : `Localize into ${locTargetLang}`}
                       </button>
@@ -1169,13 +1169,13 @@ const ContractsWorkspace: React.FC = () => {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
                       <div className="lg:col-span-8 space-y-2">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
+                          <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">
                             Localized Version ({activeContract.localizedLanguage}) — {activeContract.localizedTitle}
                           </span>
                           <button
                             type="button"
                             onClick={() => downloadContractMarkdown(activeContract, true)}
-                            className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1"
+                            className="text-xs text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1"
                           >
                             <Download className="w-3.5 h-3.5" />
                             <span>Export Localized .md</span>
@@ -1189,10 +1189,10 @@ const ContractsWorkspace: React.FC = () => {
                       <div className="lg:col-span-4 space-y-3 text-xs">
                         {locNote && (
                           <div>
-                            <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8] block mb-1">
+                            <span className="font-semibold text-[#896A39] dark:text-[#DDBB82] block mb-1">
                               Legal Alignment Note
                             </span>
-                            <p className="text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{locNote}</p>
+                            <p className="text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">{locNote}</p>
                           </div>
                         )}
                         {locBackCheck && (
@@ -1200,7 +1200,7 @@ const ContractsWorkspace: React.FC = () => {
                             <span className="font-semibold text-emerald-600 dark:text-emerald-400 block mb-1">
                               Back-Translation Verification
                             </span>
-                            <p className="text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{locBackCheck}</p>
+                            <p className="text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">{locBackCheck}</p>
                           </div>
                         )}
                       </div>
@@ -1211,7 +1211,7 @@ const ContractsWorkspace: React.FC = () => {
                 {/* Quick Send Panel right inside Editor */}
                 <form onSubmit={handleSendContract} className="pt-4 space-y-3">
                   <h3 className="text-xs font-bold flex items-center gap-1.5">
-                    <Send className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8]" />
+                    <Send className="w-3.5 h-3.5 text-[#896A39] dark:text-[#DDBB82]" />
                     <span>Send for Counterparty Signature &amp; Generate Tracked Link</span>
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
@@ -1232,7 +1232,7 @@ const ContractsWorkspace: React.FC = () => {
                     <button
                       type="submit"
                       disabled={sending}
-                      className="py-2 px-4 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold disabled:opacity-50"
+                      className="py-2 px-4 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold disabled:opacity-50"
                     >
                       {sending ? 'Dispatching...' : 'Send Contract & Activate Tracking'}
                     </button>
@@ -1249,7 +1249,7 @@ const ContractsWorkspace: React.FC = () => {
             {/* Receive Inbound Bar + Filter Controls */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
               <div className="lg:col-span-6 space-y-2">
-                <span className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+                <span className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] block">
                   Filter Contracts Directory
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -1268,15 +1268,15 @@ const ContractsWorkspace: React.FC = () => {
                       onClick={() => setBoxFilter(f.id)}
                       className={`px-2.5 py-1.5 rounded-lg font-medium ${
                         boxFilter === f.id
-                          ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                          : 'text-[#475569] dark:text-[#A7B0C0]'
+                          ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                          : 'text-[#5C5447] dark:text-[#B5AEA0]'
                       }`}
                     >
                       {f.label}
                     </button>
                   ))}
                   <div className="relative flex-1 min-w-[160px]">
-                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#475569]" />
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#5C5447]" />
                     <input
                       type="text"
                       value={searchBox}
@@ -1289,7 +1289,7 @@ const ContractsWorkspace: React.FC = () => {
               </div>
 
               <div className="lg:col-span-6 space-y-2">
-                <span className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+                <span className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] block">
                   Receive External Contract via Link / Token
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1304,7 +1304,7 @@ const ContractsWorkspace: React.FC = () => {
                     type="button"
                     disabled={receiving || !receiveInput.trim()}
                     onClick={() => void handleReceiveInbound({ tokenOrUrl: receiveInput })}
-                    className="px-3.5 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold disabled:opacity-40"
+                    className="px-3.5 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold disabled:opacity-40"
                   >
                     Receive Contract
                   </button>
@@ -1312,7 +1312,7 @@ const ContractsWorkspace: React.FC = () => {
                     type="button"
                     disabled={receiving}
                     onClick={() => void handleReceiveInbound({ createSample: true, jurisdictionCode: 'KE' })}
-                    className="px-3 py-2 text-xs font-medium text-[#0891B2] dark:text-[#4DE4E8] hover:underline"
+                    className="px-3 py-2 text-xs font-medium text-[#896A39] dark:text-[#DDBB82] hover:underline"
                   >
                     + Receive Sample Inbound
                   </button>
@@ -1321,14 +1321,14 @@ const ContractsWorkspace: React.FC = () => {
             </div>
 
             {loadingList ? (
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-6">Loading contracts...</p>
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] py-6">Loading contracts...</p>
             ) : visibleContracts.length === 0 ? (
               <div className="py-12 text-center space-y-2">
-                <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">No contracts found in this view.</p>
+                <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">No contracts found in this view.</p>
                 <button
                   type="button"
                   onClick={() => setActiveTab('create')}
-                  className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8]"
+                  className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82]"
                 >
                   Generate a contract in any of 54 African jurisdictions →
                 </button>
@@ -1336,7 +1336,7 @@ const ContractsWorkspace: React.FC = () => {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                  <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                     <tr>
                       <th className="py-2.5 px-3 font-semibold">Contract</th>
                       <th className="py-2.5 px-3 font-semibold">Jurisdiction</th>
@@ -1353,23 +1353,23 @@ const ContractsWorkspace: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void selectContract(c, 'editor')}
-                            className="font-semibold text-left hover:text-[#2563EB] dark:hover:text-[#4DE4E8]"
+                            className="font-semibold text-left hover:text-[#896A39] dark:hover:text-[#DDBB82]"
                           >
                             {c.title}
                           </button>
-                          <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                          <div className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                             {c.contractType} · {c.language}
                             {c.localizedLanguage ? ` → ${c.localizedLanguage}` : ''}
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className="font-medium">{c.jurisdictionName}</span>
-                          <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] ml-1">
+                          <span className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] ml-1">
                             ({c.jurisdictionCode})
                           </span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="text-[10px] uppercase font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+                          <span className="text-[10px] uppercase font-semibold text-[#5C5447] dark:text-[#B5AEA0] block">
                             {c.direction === 'inbound' ? 'Received' : 'Sent / Outbound'}
                           </span>
                           <span>{c.counterpartyName || c.counterpartyEmail || '—'}</span>
@@ -1377,12 +1377,12 @@ const ContractsWorkspace: React.FC = () => {
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className={`font-semibold uppercase ${statusTone(c.status)}`}>{c.status}</span>
                           {c.signedAt && (
-                            <span className="block text-[10px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                            <span className="block text-[10px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                               {new Date(c.signedAt).toLocaleDateString()}
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-3 font-mono-tabular whitespace-nowrap text-[#475569] dark:text-[#A7B0C0]">
+                        <td className="py-3 px-3 font-mono-tabular whitespace-nowrap text-[#5C5447] dark:text-[#B5AEA0]">
                           <div>{c.totalViews} views ({c.uniqueViews} uniq)</div>
                           <div className="text-[11px]">
                             {formatDuration(c.totalReadSeconds)} · {c.maxScrollPct}% depth
@@ -1394,7 +1394,7 @@ const ContractsWorkspace: React.FC = () => {
                               type="button"
                               onClick={() => void selectContract(c, 'editor')}
                               title="Edit & Localize"
-                              className="p-1.5 text-[#475569] hover:text-[#2563EB]"
+                              className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82]"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -1403,7 +1403,7 @@ const ContractsWorkspace: React.FC = () => {
                                 type="button"
                                 onClick={() => setPreviewSignToken(c.shareToken)}
                                 title="Open Signing Portal"
-                                className="p-1.5 text-[#475569] hover:text-[#0891B2]"
+                                className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82]"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </button>
@@ -1416,7 +1416,7 @@ const ContractsWorkspace: React.FC = () => {
                                   : void handleGenerateOrToggleLink(c.id, { enabled: true })
                               }
                               title="Copy Tracked Signing Link"
-                              className="p-1.5 text-[#475569] hover:text-[#2563EB]"
+                              className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82]"
                             >
                               {copiedId === c.id ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -1428,7 +1428,7 @@ const ContractsWorkspace: React.FC = () => {
                               type="button"
                               onClick={() => void handleGenerateOrToggleLink(c.id, { rotate: true, enabled: true })}
                               title="Rotate Signing Link Token"
-                              className="p-1.5 text-[#475569] hover:text-[#2563EB]"
+                              className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82]"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                             </button>
@@ -1436,7 +1436,7 @@ const ContractsWorkspace: React.FC = () => {
                               type="button"
                               onClick={() => void handleDelete(c.id)}
                               title="Delete Contract"
-                              className="p-1.5 text-[#475569] hover:text-red-500"
+                              className="p-1.5 text-[#5C5447] hover:text-red-500"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1457,14 +1457,14 @@ const ContractsWorkspace: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-brand text-lg font-bold">Contract Interaction &amp; Execution Analytics</h2>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   Real-time telemetry across recipient opens, read durations, scroll depth, jurisdiction footprint, localization adoption, and digital signatures.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void loadWorkspaceData()}
-                className="text-xs font-medium text-[#2563EB] dark:text-[#4DE4E8] flex items-center gap-1"
+                className="text-xs font-medium text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Refresh Metrics</span>
@@ -1476,62 +1476,62 @@ const ContractsWorkspace: React.FC = () => {
                 {/* Top KPI Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
                   <div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Total Portfolio</p>
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Total Portfolio</p>
                     <p className="text-2xl font-bold font-mono-tabular mt-1">{analytics.totalContracts}</p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] font-mono-tabular mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular mt-0.5">
                       {analytics.outboundCount} sent · {analytics.inboundCount} received
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1">
                       <Eye className="w-3.5 h-3.5" />
                       <span>Link Opens</span>
                     </p>
-                    <p className="text-2xl font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8] mt-1">
+                    <p className="text-2xl font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82] mt-1">
                       {analytics.totalViews}
                     </p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] font-mono-tabular mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular mt-0.5">
                       {analytics.totalUniqueViews} unique counterparties
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5" />
                       <span>Avg Read &amp; Depth</span>
                     </p>
                     <p className="text-2xl font-bold font-mono-tabular mt-1">
                       {formatDuration(analytics.avgReadSeconds)}
                     </p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] font-mono-tabular mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular mt-0.5">
                       {analytics.avgScrollPct}% avg scroll completion
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>Execution Rate</span>
                     </p>
                     <p className="text-2xl font-bold font-mono-tabular text-emerald-600 dark:text-emerald-400 mt-1">
                       {analytics.signRatePct}%
                     </p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] font-mono-tabular mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular mt-0.5">
                       {analytics.signedCount} executed · {analytics.viewedCount} in review
                     </p>
                   </div>
 
                   <div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>African Coverage</span>
                     </p>
                     <p className="text-2xl font-bold font-mono-tabular mt-1">
                       {analytics.jurisdictionsUsedCount}{' '}
-                      <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">/ 54</span>
+                      <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">/ 54</span>
                     </p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                       Active jurisdictions
                     </p>
                   </div>
@@ -1549,13 +1549,13 @@ const ContractsWorkspace: React.FC = () => {
                           <div key={row.status} className="space-y-1">
                             <div className="flex justify-between text-xs">
                               <span className={`font-semibold uppercase ${statusTone(row.status)}`}>{row.status}</span>
-                              <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                              <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                 {row.count} ({pct}%)
                               </span>
                             </div>
-                            <div className="h-1.5 w-full rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full rounded-full bg-[#171B1C]/10 dark:bg-[#F2EFE8]/10 overflow-hidden">
                               <div
-                                className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full transition-all"
+                                className="h-full bg-[#896A39] dark:bg-[#C9A66B] rounded-full transition-all"
                                 style={{ width: `${Math.max(pct, row.count > 0 ? 6 : 0)}%` }}
                               />
                             </div>
@@ -1569,7 +1569,7 @@ const ContractsWorkspace: React.FC = () => {
                   <div className="lg:col-span-4 space-y-3">
                     <h3 className="text-xs font-bold">Jurisdiction Engagement</h3>
                     {analytics.byJurisdiction.length === 0 ? (
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">No jurisdiction activity yet.</p>
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">No jurisdiction activity yet.</p>
                     ) : (
                       <div className="space-y-2 text-xs">
                         {analytics.byJurisdiction.slice(0, 8).map((j) => (
@@ -1577,7 +1577,7 @@ const ContractsWorkspace: React.FC = () => {
                             <span className="font-medium truncate">
                               {j.jurisdictionName} ({j.jurisdictionCode})
                             </span>
-                            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0] shrink-0">
+                            <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] shrink-0">
                               {j.contractsCount} docs · {j.viewsCount} views · {j.signedCount} signed
                             </span>
                           </div>
@@ -1590,13 +1590,13 @@ const ContractsWorkspace: React.FC = () => {
                   <div className="lg:col-span-4 space-y-3">
                     <h3 className="text-xs font-bold">Language &amp; Localization Adoption</h3>
                     {analytics.byLanguage.length === 0 ? (
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">No language records yet.</p>
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">No language records yet.</p>
                     ) : (
                       <div className="space-y-2 text-xs">
                         {analytics.byLanguage.slice(0, 8).map((l) => (
                           <div key={l.language} className="flex items-center justify-between gap-2">
                             <span className="font-medium">{l.language}</span>
-                            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                            <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                               {l.contractsCount} primary · {l.localizedCount} localized
                             </span>
                           </div>
@@ -1613,13 +1613,13 @@ const ContractsWorkspace: React.FC = () => {
                     {activeContract ? ` · Portfolio + ${activeContract.title}` : ''}
                   </h3>
                   {analytics.recentEvents.length === 0 && selectedEvents.length === 0 ? (
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                       Generate, send, or open a contract link to stream live interaction telemetry here.
                     </p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                        <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                           <tr>
                             <th className="py-2 px-3 font-semibold">Event</th>
                             <th className="py-2 px-3 font-semibold">Contract</th>
@@ -1631,18 +1631,18 @@ const ContractsWorkspace: React.FC = () => {
                         <tbody>
                           {analytics.recentEvents.slice(0, 25).map((ev) => (
                             <tr key={ev.id}>
-                              <td className="py-2 px-3 font-semibold uppercase text-[#2563EB] dark:text-[#4DE4E8] whitespace-nowrap">
+                              <td className="py-2 px-3 font-semibold uppercase text-[#896A39] dark:text-[#DDBB82] whitespace-nowrap">
                                 {ev.eventType.replace(/_/g, ' ')}
                               </td>
                               <td className="py-2 px-3 font-medium">{ev.contractTitle || activeContract?.title || 'Contract'}</td>
-                              <td className="py-2 px-3 text-[#475569] dark:text-[#A7B0C0]">{ev.actorLabel}</td>
-                              <td className="py-2 px-3 font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                              <td className="py-2 px-3 text-[#5C5447] dark:text-[#B5AEA0]">{ev.actorLabel}</td>
+                              <td className="py-2 px-3 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                 {ev.metadata?.scrollPct !== undefined ? `${ev.metadata.scrollPct}% scroll ` : ''}
                                 {ev.metadata?.durationSeconds ? `· ${ev.metadata.durationSeconds}s ` : ''}
                                 {ev.metadata?.localizedLanguage ? `→ ${ev.metadata.localizedLanguage} ` : ''}
                                 {ev.metadata?.recipientEmail ? `to ${ev.metadata.recipientEmail}` : ''}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono-tabular text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">
+                              <td className="py-2 px-3 text-right font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">
                                 {new Date(ev.createdAt).toLocaleString()}
                               </td>
                             </tr>

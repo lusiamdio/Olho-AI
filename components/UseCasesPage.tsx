@@ -22,19 +22,19 @@ const UseCaseSection: React.FC<{
     } gap-12 items-center py-14`}
   >
     <div className="flex-1 space-y-4">
-      <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
+      <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl text-[#896A39] dark:text-[#DDBB82]">
         {icon}
       </div>
       <div>
-        <p className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-1.5">{subtitle}</p>
-        <h2 className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">{title}</h2>
+        <p className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-1.5">{subtitle}</p>
+        <h2 className="text-2xl sm:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">{title}</h2>
       </div>
-      <p className="text-[#475569] dark:text-[#A7B0C0] text-sm sm:text-base leading-relaxed">{description}</p>
+      <p className="text-[#5C5447] dark:text-[#B5AEA0] text-sm sm:text-base leading-relaxed">{description}</p>
       <ul className="space-y-2.5 pt-2">
         {points.map((point) => (
           <li key={point} className="flex items-start gap-2.5">
-            <Check className="w-4 h-4 mt-0.5 text-[#0891B2] dark:text-[#4DE4E8] shrink-0" />
-            <span className="text-[#0B1424]/90 dark:text-[#F5F7FA]/90 text-sm">{point}</span>
+            <Check className="w-4 h-4 mt-0.5 text-[#896A39] dark:text-[#DDBB82] shrink-0" />
+            <span className="text-[#171B1C]/90 dark:text-[#F2EFE8]/90 text-sm">{point}</span>
           </li>
         ))}
       </ul>
@@ -48,7 +48,7 @@ const UseCaseSection: React.FC<{
           referrerPolicy="no-referrer"
           className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#080B12]/70 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#171B1C]/70 via-transparent to-transparent" />
       </div>
     </div>
   </ScrollReveal>
@@ -62,13 +62,13 @@ const UseCasesPage: React.FC<UseCasesPageProps> = ({ onGetStarted }) => {
   return (
     <div className="max-w-6xl mx-auto py-12 px-4 sm:px-6 lg:px-8 space-y-20">
       <ScrollReveal className="text-center max-w-3xl mx-auto space-y-4">
-        <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8]">
+        <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82]">
           Industry Solutions
         </p>
-        <h1 className="text-4xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+        <h1 className="text-4xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
           Cultural Intelligence for Every Sector
         </h1>
-        <p className="text-base sm:text-lg text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+        <p className="text-base sm:text-lg text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
           From pan-African financial institutions to creative studios and public sector initiatives, Olho AI adapts communications to the exact register and cultural context of each market.
         </p>
       </ScrollReveal>
@@ -130,7 +130,7 @@ const UseCasesPage: React.FC<UseCasesPageProps> = ({ onGetStarted }) => {
       </div>
 
       <ScrollReveal className="pt-4">
-        <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#0B1424] dark:text-[#F5F7FA] mb-6">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#171B1C] dark:text-[#F2EFE8] mb-6">
           Interactive Demonstration
         </h2>
         <DemoSection />
@@ -138,13 +138,13 @@ const UseCasesPage: React.FC<UseCasesPageProps> = ({ onGetStarted }) => {
 
       {onGetStarted && (
         <ScrollReveal className="py-10 text-center space-y-4">
-          <h2 className="text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Ready to explore Olho AI?</h2>
-          <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] max-w-xl mx-auto">
+          <h2 className="text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Ready to explore Olho AI?</h2>
+          <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] max-w-xl mx-auto">
             Launch Olho Studio to test multilingual cultural adaptation across your target African markets.
           </p>
           <button
             onClick={onGetStarted}
-            className="px-7 py-3 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-sm font-semibold rounded-lg transition-colors"
+            className="px-7 py-3 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-sm font-semibold rounded-lg transition-colors"
           >
             Launch Olho Studio
           </button>

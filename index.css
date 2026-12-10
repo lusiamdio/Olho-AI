@@ -17,23 +17,23 @@
 }
 
 :root {
-  --bg-main: #F6F8FC;
-  --bg-surface: #EDF2FA;
-  --border-color: rgba(11, 20, 36, 0.08);
-  --text-primary: #0B1424;
-  --text-secondary: #475569;
-  --accent: #2563EB;
-  --accent-cyan: #0891B2;
+  --bg-main: #F2EFE8;
+  --bg-surface: #E8E2D5;
+  --border-color: rgba(23, 27, 28, 0.08);
+  --text-primary: #171B1C;
+  --text-secondary: #5C5447;
+  --accent: #896A39;
+  --accent-cyan: #7C6236;
 }
 
 html.dark {
-  --bg-main: #080B12;
-  --bg-surface: #0B1424;
-  --border-color: rgba(255, 255, 255, 0.08);
-  --text-primary: #F5F7FA;
-  --text-secondary: #A7B0C0;
-  --accent: #397BFF;
-  --accent-cyan: #4DE4E8;
+  --bg-main: #171B1C;
+  --bg-surface: #202526;
+  --border-color: rgba(242, 239, 232, 0.08);
+  --text-primary: #F2EFE8;
+  --text-secondary: #B5AEA0;
+  --accent: #C9A66B;
+  --accent-cyan: #DDBB82;
 }
 
 html, body, #root {
@@ -74,16 +74,16 @@ h1, h2, h3, h4, .font-brand {
   background: var(--bg-main);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
+  background: rgba(181, 174, 160, 0.28);
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(57, 123, 255, 0.55);
+  background: rgba(201, 166, 107, 0.55);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.3) var(--bg-main);
+  scrollbar-color: rgba(181, 174, 160, 0.28) var(--bg-main);
 }
 
 .custom-scrollbar {

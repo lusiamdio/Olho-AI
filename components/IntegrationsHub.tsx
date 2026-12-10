@@ -352,10 +352,10 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5">
         <div>
-          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <h1 className="font-brand text-2xl md:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Integrations &amp; Developer Hub
           </h1>
-          <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-2xl">
+          <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-2xl">
             Connect Olho AI to your team messaging, CRM, and automation pipelines — or mint scoped API keys and HMAC-signed webhooks.
           </p>
         </div>
@@ -365,7 +365,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
             <button
               type="button"
               onClick={onRequireAuth}
-              className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+              className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors whitespace-nowrap"
             >
               Sign In for Live API Keys
             </button>
@@ -376,19 +376,19 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
       {/* 4-Metric Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Active Connectors</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Active Connectors</p>
           <p className="text-2xl font-bold font-mono-tabular mt-1">{activeConnectorsCount}</p>
         </div>
         <div className="p-4 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">API Keys Issued</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">API Keys Issued</p>
           <p className="text-2xl font-bold font-mono-tabular mt-1">{overview?.apiKeys.length ?? 0}</p>
         </div>
         <div className="p-4 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Outbound Webhooks</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Outbound Webhooks</p>
           <p className="text-2xl font-bold font-mono-tabular mt-1">{overview?.webhooks.length ?? 0}</p>
         </div>
         <div className="p-4 rounded-xl">
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">MeetingBaaS Bridge</p>
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">MeetingBaaS Bridge</p>
           <p className="text-sm font-semibold mt-2 text-emerald-600 dark:text-emerald-400">
             {overview?.meetingBaas.configured ? 'Connected · Free Forever' : 'Standby'}
           </p>
@@ -411,8 +411,8 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
             onClick={() => setActiveTab(tab.id)}
             className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeTab === tab.id
-                ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                ? 'text-[#896A39] dark:text-[#DDBB82]'
+                : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
             }`}
           >
             {tab.icon}
@@ -447,17 +447,17 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
             <div className="p-5 rounded-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 text-xs">
-                  <Video className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Video className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                   <span className="font-brand text-sm font-bold">MeetingBaaS v2 Live Meeting Bridge</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                     {overview.meetingBaas.configured ? 'Configured & Ready' : 'Requires API Key'}
                   </span>
                 </div>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   Zoom, Google Meet, and Microsoft Teams bot ingestion with SVIX verification and 0-token processing.
                 </p>
-                <p className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] truncate">
+                <p className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] truncate">
                   Callback: {overview.meetingBaas.callbackEndpoint}
                 </p>
               </div>
@@ -487,7 +487,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                     type="checkbox"
                     checked={connEnabled}
                     onChange={(e) => setConnEnabled(e.target.checked)}
-                    className="accent-[#2563EB]"
+                    className="accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                   <span>Enabled</span>
                 </label>
@@ -495,7 +495,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                     Workspace / Channel Label
                   </label>
                   <input
@@ -510,7 +510,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                     Default Target Language
                   </label>
                   <select
@@ -519,7 +519,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
                     {TARGET_LANG_CHOICES.map((l) => (
-                      <option key={l.code} value={l.code}>
+                      <option key={l.code} value={l.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {l.label}
                       </option>
                     ))}
@@ -527,22 +527,22 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Sync Cadence</label>
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Sync Cadence</label>
                   <select
                     value={connSyncMode}
                     onChange={(e) => setConnSyncMode(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
-                    <option value="manual">On-Demand Manual Sync</option>
-                    <option value="briefs">Auto-Push Approved Briefs</option>
-                    <option value="realtime">Real-Time Event Feed</option>
+                    <option value="manual" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">On-Demand Manual Sync</option>
+                    <option value="briefs" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Auto-Push Approved Briefs</option>
+                    <option value="realtime" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Real-Time Event Feed</option>
                   </select>
                 </div>
               </div>
 
               {CONNECTOR_CATALOG.find((c) => c.provider === editingProvider)?.supportsWebhookUrl && (
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                     Incoming Webhook / Destination URL (optional — leave blank to keep existing saved endpoint)
                   </label>
                   <input
@@ -559,14 +559,14 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                 <button
                   type="button"
                   onClick={() => setEditingProvider(null)}
-                  className="px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]"
+                  className="px-3.5 py-2 text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={connSaving}
-                  className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50"
+                  className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50"
                 >
                   {connSaving ? 'Saving...' : 'Save Integration'}
                 </button>
@@ -596,22 +596,22 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className="text-[#475569] dark:text-[#A7B0C0]">{item.category}</span>
+                        <span className="text-[#5C5447] dark:text-[#B5AEA0]">{item.category}</span>
                         <span
                           className={`font-semibold ${
-                            isConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#475569] dark:text-[#A7B0C0]'
+                            isConnected ? 'text-emerald-600 dark:text-emerald-400' : 'text-[#5C5447] dark:text-[#B5AEA0]'
                           }`}
                         >
                           {isConnected ? 'Connected' : 'Not Configured'}
                         </span>
                       </div>
                       <h3 className="font-brand text-base font-bold">{item.name}</h3>
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1.5 leading-relaxed">
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1.5 leading-relaxed">
                         {item.description}
                       </p>
 
                       {state && (
-                        <div className="mt-3 pt-2.5 text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] space-y-0.5">
+                        <div className="mt-3 pt-2.5 text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] space-y-0.5">
                           <p className="truncate">Target: {state.defaultTargetLang} · {state.syncMode}</p>
                           {state.workspaceLabel && <p className="truncate">Channel: {state.workspaceLabel}</p>}
                           {state.hasWebhookUrl && <p className="truncate">Endpoint: {state.webhookUrlMasked}</p>}
@@ -633,7 +633,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                           type="button"
                           onClick={() => handleTestConnector(item.provider)}
                           disabled={connTestingProvider === item.provider}
-                          className="py-2 px-3 text-[#2563EB] dark:text-[#4DE4E8] rounded-lg text-xs font-semibold hover:bg-[#2563EB] hover:text-white transition-colors disabled:opacity-50"
+                          className="py-2 px-3 text-[#896A39] dark:text-[#DDBB82] rounded-lg text-xs font-semibold hover:bg-[#896A39] dark:hover:bg-[#C9A66B] hover:text-[#F2EFE8] dark:hover:text-[#171B1C] transition-colors disabled:opacity-50"
                         >
                           {connTestingProvider === item.provider ? 'Testing...' : 'Test'}
                         </button>
@@ -652,15 +652,15 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
         <div className="space-y-6">
           {isDemo ? (
             <div className="p-8 rounded-xl text-center space-y-3">
-              <KeyRound className="w-7 h-7 mx-auto text-[#2563EB] dark:text-[#4DE4E8]" />
+              <KeyRound className="w-7 h-7 mx-auto text-[#896A39] dark:text-[#DDBB82]" />
               <h2 className="font-brand text-base font-bold">Account Sign-In Required for Live API Keys</h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] max-w-md mx-auto">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] max-w-md mx-auto">
                 Sign in with your Olho AI account to mint prefixed API keys billed directly to your token wallet.
               </p>
               <button
                 type="button"
                 onClick={onRequireAuth}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8]"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82]"
               >
                 Sign In / Register
               </button>
@@ -674,7 +674,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h2 className="font-brand text-base font-bold">Mint New Olho API Key</h2>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                       Requests using <code className="font-mono-tabular">X-Olho-Api-Key</code> draw directly from your monthly free &amp; purchased token balance.
                     </p>
                   </div>
@@ -701,7 +701,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                               setNewKeyScopes((prev) => prev.filter((x) => x !== sc));
                             }
                           }}
-                          className="accent-[#2563EB]"
+                          className="accent-[#896A39] dark:accent-[#C9A66B]"
                         />
                         <span className="font-mono-tabular">{sc}</span>
                       </label>
@@ -710,7 +710,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                   <button
                     type="submit"
                     disabled={creatingKey || !newKeyName.trim()}
-                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{creatingKey ? 'Generating...' : 'Generate Key'}</span>
@@ -742,13 +742,13 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
               <div className="rounded-xl p-6 space-y-4">
                 <h3 className="font-brand text-sm font-bold">Active API Keys</h3>
                 {!overview?.apiKeys.length ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-6 text-center rounded-lg">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] py-6 text-center rounded-lg">
                     No API keys created yet. Generate a key above to integrate Olho AI into your stack.
                   </p>
                 ) : (
                   <div className="overflow-x-auto rounded-xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                      <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                         <tr>
                           <th className="py-2.5 px-4 font-semibold">Label</th>
                           <th className="py-2.5 px-4 font-semibold">Key Prefix</th>
@@ -762,17 +762,17 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                         {overview.apiKeys.map((k: IntegrationApiKey) => (
                           <tr key={k.id}>
                             <td className="py-2.5 px-4 font-semibold">{k.name}</td>
-                            <td className="py-2.5 px-4 font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">{k.keyPrefix}</td>
+                            <td className="py-2.5 px-4 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">{k.keyPrefix}</td>
                             <td className="py-2.5 px-4 font-mono-tabular">{k.scopes.join(', ')}</td>
                             <td className="py-2.5 px-4 text-right font-mono-tabular">{k.requestCount.toLocaleString()}</td>
-                            <td className="py-2.5 px-4 font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                            <td className="py-2.5 px-4 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                               {k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString() : 'Never'}
                             </td>
                             <td className="py-2.5 px-4 text-right">
                               <button
                                 type="button"
                                 onClick={() => handleRevokeApiKey(k.id)}
-                                className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"
+                                className="p-1 text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500"
                                 title="Revoke API key"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -801,7 +801,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                 <span>{copiedKeyId === 'curl-snippet' ? 'Copied' : 'Copy cURL'}</span>
               </button>
             </div>
-            <pre className="p-4 rounded-xl text-[#F5F7FA] text-xs font-mono-tabular overflow-x-auto leading-relaxed">
+            <pre className="p-4 rounded-xl text-[#F2EFE8] text-xs font-mono-tabular overflow-x-auto leading-relaxed">
               {sampleCurlSnippet}
             </pre>
           </div>
@@ -813,15 +813,15 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
         <div className="space-y-6">
           {isDemo ? (
             <div className="p-8 rounded-xl text-center space-y-3">
-              <Webhook className="w-7 h-7 mx-auto text-[#2563EB] dark:text-[#4DE4E8]" />
+              <Webhook className="w-7 h-7 mx-auto text-[#896A39] dark:text-[#DDBB82]" />
               <h2 className="font-brand text-base font-bold">Account Sign-In Required for Outbound Webhooks</h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] max-w-md mx-auto">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] max-w-md mx-auto">
                 Sign in with your Olho AI account to register signed webhook receivers and run live delivery tests.
               </p>
               <button
                 type="button"
                 onClick={onRequireAuth}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8]"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82]"
               >
                 Sign In / Register
               </button>
@@ -846,7 +846,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
               >
                 <div>
                   <h2 className="font-brand text-base font-bold">Register Signed Outbound Webhook</h2>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     Every delivery includes an <code className="font-mono-tabular">X-Olho-Signature</code> HMAC-SHA256 header.
                   </p>
                 </div>
@@ -882,7 +882,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                               setHookEvents((prev) => prev.filter((x) => x !== ev));
                             }
                           }}
-                          className="accent-[#2563EB]"
+                          className="accent-[#896A39] dark:accent-[#C9A66B]"
                         />
                         <span className="font-mono-tabular">{ev}</span>
                       </label>
@@ -892,7 +892,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                   <button
                     type="submit"
                     disabled={creatingHook}
-                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{creatingHook ? 'Registering...' : 'Add Endpoint'}</span>
@@ -922,7 +922,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
               <div className="rounded-xl p-6 space-y-4">
                 <h3 className="font-brand text-sm font-bold">Configured Webhook Receivers</h3>
                 {!overview?.webhooks.length ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-6 text-center rounded-lg">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] py-6 text-center rounded-lg">
                     No outbound webhooks configured yet.
                   </p>
                 ) : (
@@ -937,7 +937,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                               className={
                                 hook.enabled
                                   ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                                  : 'text-[#475569] dark:text-[#A7B0C0]'
+                                  : 'text-[#5C5447] dark:text-[#B5AEA0]'
                               }
                             >
                               {hook.enabled ? 'Active' : 'Paused'}
@@ -945,16 +945,16 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                             {hook.lastStatus !== null && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                                <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                   Last HTTP {hook.lastStatus}
                                 </span>
                               </>
                             )}
                           </div>
-                          <p className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0] truncate">
+                          <p className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] truncate">
                             {hook.url}
                           </p>
-                          <p className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                          <p className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                             Events: {hook.events.join(' · ')}
                           </p>
                         </div>
@@ -964,7 +964,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                             type="button"
                             onClick={() => handleTestWebhook(hook.id)}
                             disabled={testingHookId === hook.id}
-                            className="px-3 py-1.5 text-[#2563EB] dark:text-[#4DE4E8] rounded-lg text-xs font-semibold hover:bg-[#2563EB] hover:text-white transition-colors flex items-center gap-1.5"
+                            className="px-3 py-1.5 text-[#896A39] dark:text-[#DDBB82] rounded-lg text-xs font-semibold hover:bg-[#896A39] dark:hover:bg-[#C9A66B] hover:text-[#F2EFE8] dark:hover:text-[#171B1C] transition-colors flex items-center gap-1.5"
                           >
                             <Send className="w-3 h-3" />
                             <span>{testingHookId === hook.id ? 'Sending...' : 'Send Test'}</span>
@@ -979,7 +979,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                           <button
                             type="button"
                             onClick={() => handleDeleteWebhook(hook.id)}
-                            className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"
+                            className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500"
                             title="Delete webhook"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1001,7 +1001,7 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-brand text-base font-bold">Outbound Delivery &amp; Test Logs</h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 Real HTTP status codes, latencies, and verification summaries from webhook &amp; connector tests.
               </p>
             </div>
@@ -1015,13 +1015,13 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
           </div>
 
           {!overview?.deliveryLogs.length ? (
-            <div className="py-10 text-center rounded-xl text-xs text-[#475569] dark:text-[#A7B0C0]">
+            <div className="py-10 text-center rounded-xl text-xs text-[#5C5447] dark:text-[#B5AEA0]">
               No test or webhook dispatches logged yet. Test a connector or webhook to inspect delivery telemetry.
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl">
               <table className="w-full text-left text-xs">
-                <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                   <tr>
                     <th className="py-2.5 px-4 font-semibold">Target</th>
                     <th className="py-2.5 px-4 font-semibold">Event</th>
@@ -1046,8 +1046,8 @@ const IntegrationsHub: React.FC<IntegrationsHubProps> = ({ isDemo, onRequireAuth
                       <td className="py-2.5 px-4 text-right font-mono-tabular">
                         {log.latencyMs !== null ? `${log.latencyMs}ms` : '—'}
                       </td>
-                      <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">{log.responseSummary}</td>
-                      <td className="py-2.5 px-4 font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                      <td className="py-2.5 px-4 text-[#5C5447] dark:text-[#B5AEA0]">{log.responseSummary}</td>
+                      <td className="py-2.5 px-4 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
                     </tr>

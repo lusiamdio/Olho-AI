@@ -140,10 +140,10 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#4DE4E8] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Verifying cryptographic digest and audit trail...</p>
+          <div className="w-8 h-8 border-2 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Verifying cryptographic digest and audit trail...</p>
         </div>
       </div>
     );
@@ -151,17 +151,17 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
 
   if (error || !report || !verification) {
     return (
-      <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] flex items-center justify-center p-6">
         <div className="max-w-md w-full space-y-4 text-center">
           <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
           <h1 className="font-brand text-xl font-bold">Report Verification Unavailable</h1>
-          <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">
+          <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
             {error || 'This verification link may have been disabled or rotated.'}
           </p>
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#2563EB] dark:bg-[#397BFF] rounded-lg whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] rounded-lg whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Return to Workspace</span>
@@ -172,14 +172,14 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] py-8 px-4 sm:px-8">
+    <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] py-8 px-4 sm:px-8">
       <div className="max-w-5xl mx-auto space-y-8">
         {/* Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] whitespace-nowrap"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Evaluation Studio</span>
@@ -189,7 +189,7 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
             <button
               type="button"
               onClick={() => downloadEvalCertificateJson(report, verification)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors whitespace-nowrap"
             >
               <FileJson className="w-3.5 h-3.5" />
               <span>Download Signed JSON</span>
@@ -197,7 +197,7 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
             <button
               type="button"
               onClick={() => exportEvalReportPdf(report, run, verification.integrityVerified)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-lg transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export PDF Report</span>
@@ -219,12 +219,12 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
                 <span>Integrity Check Failed</span>
               </span>
             )}
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">{report.reportCode}</span>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="text-[#475569] dark:text-[#A7B0C0]">{verification.algorithm}</span>
-            <span aria-hidden="true" className="text-[#64748B]">·</span>
-            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+            <span aria-hidden="true" className="text-[#5C5447] dark:text-[#B5AEA0]">·</span>
+            <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">{report.reportCode}</span>
+            <span aria-hidden="true" className="text-[#5C5447] dark:text-[#B5AEA0]">·</span>
+            <span className="text-[#5C5447] dark:text-[#B5AEA0]">{verification.algorithm}</span>
+            <span aria-hidden="true" className="text-[#5C5447] dark:text-[#B5AEA0]">·</span>
+            <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
               Verified {report.verifyCount} time{report.verifyCount === 1 ? '' : 's'}
             </span>
           </div>
@@ -233,7 +233,7 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
             {report.title}
           </h1>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
             <span>{report.organizationName}</span>
             <span aria-hidden="true">·</span>
             <span>{report.intendedUse}</span>
@@ -242,33 +242,33 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
               Jurisdiction: {jur ? `${jur.name} (${jur.legalSystem})` : report.jurisdictionCode}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{report.decisionVerdict}</span>
+            <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">{report.decisionVerdict}</span>
           </div>
         </div>
 
         {/* Summary KPI Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 py-4">
           <div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Overall Readiness</p>
-            <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-1">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Overall Readiness</p>
+            <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-1">
               {report.overallScore}%
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">African Context Fidelity</p>
-            <p className="text-2xl font-bold font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8] mt-1">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">African Context Fidelity</p>
+            <p className="text-2xl font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82] mt-1">
               {report.africanContextScore}%
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Measured p95 Latency</p>
-            <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-1">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Measured p95 Latency</p>
+            <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-1">
               {report.p95LatencyMs} ms
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Cost / 1,000 Requests</p>
-            <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-1">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Cost / 1,000 Requests</p>
+            <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-1">
               ${report.costPer1kUsd.toFixed(4)}
             </p>
           </div>
@@ -276,14 +276,14 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
 
         {/* Executive Finding */}
         <section className="space-y-2 py-2">
-          <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Executive Assessment</h2>
-          <p className="text-sm leading-relaxed text-[#334155] dark:text-[#CBD5E1]">{report.executiveSummary}</p>
+          <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Executive Assessment</h2>
+          <p className="text-sm leading-relaxed text-[#5C5447] dark:text-[#B5AEA0]">{report.executiveSummary}</p>
         </section>
 
         {/* Proof Digests */}
         <section className="space-y-3 py-2">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+            <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
               Tamper-Evident Attestation Digests
             </h2>
             <button
@@ -295,7 +295,7 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
                 setCopiedHash(true);
                 setTimeout(() => setCopiedHash(false), 2000);
               }}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] whitespace-nowrap"
             >
               {copiedHash ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedHash ? 'Copied Proof' : 'Copy Digests'}</span>
@@ -304,18 +304,18 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono-tabular">
             <div className="space-y-1">
-              <div className="text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1.5">
+              <div className="text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Canonical Payload SHA-256</span>
               </div>
-              <div className="break-all text-[#0B1424] dark:text-[#F5F7FA]">{report.payloadHash}</div>
+              <div className="break-all text-[#171B1C] dark:text-[#F2EFE8]">{report.payloadHash}</div>
             </div>
             <div className="space-y-1">
-              <div className="text-[#475569] dark:text-[#A7B0C0] flex items-center gap-1.5">
+              <div className="text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Authority HMAC-SHA256 Signature</span>
               </div>
-              <div className="break-all text-[#0B1424] dark:text-[#F5F7FA]">{report.signatureHmac}</div>
+              <div className="break-all text-[#171B1C] dark:text-[#F2EFE8]">{report.signatureHmac}</div>
             </div>
           </div>
         </section>
@@ -324,10 +324,10 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
         {run && (
           <section className="space-y-4 py-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+              <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                 Audited Test Cases & Runtime Evidence ({run.caseResults.length})
               </h2>
-              <div className="flex items-center gap-3 text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+              <div className="flex items-center gap-3 text-xs text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
                 <span className="inline-flex items-center gap-1">
                   <Cpu className="w-3.5 h-3.5" />
                   {run.hostSnapshot?.cpuCores || 2} cores · {run.avgTokensPerSec} tok/s
@@ -344,26 +344,26 @@ const EvalReportPortal: React.FC<EvalReportPortalProps> = ({ token, onExit }) =>
                 <div key={item.caseId} className="space-y-2 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{item.title}</h3>
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                      <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{item.title}</h3>
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                         {item.language} · {item.region} · {item.domain}
                       </p>
                     </div>
                     <div className="flex items-center gap-3 text-xs font-mono-tabular">
-                      <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">
+                      <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">
                         Score {item.scores.overall}%
                       </span>
-                      <span className="text-[#475569] dark:text-[#A7B0C0]">
+                      <span className="text-[#5C5447] dark:text-[#B5AEA0]">
                         Cultural {item.scores.culturalFidelity}%
                       </span>
-                      <span className="text-[#475569] dark:text-[#A7B0C0]">{item.latencyMs} ms</span>
-                      <span className="text-[#475569] dark:text-[#A7B0C0]">{item.totalTokens} tok</span>
+                      <span className="text-[#5C5447] dark:text-[#B5AEA0]">{item.latencyMs} ms</span>
+                      <span className="text-[#5C5447] dark:text-[#B5AEA0]">{item.totalTokens} tok</span>
                     </div>
                   </div>
-                  <p className="text-xs text-[#334155] dark:text-[#CBD5E1]">
+                  <p className="text-xs text-[#171B1C]/85 dark:text-[#F2EFE8]/85">
                     <span className="font-semibold">Audit Finding:</span> {item.judgeRationale}
                   </p>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     <span className="font-semibold">Gap Analysis:</span> {item.gapAnalysis}
                   </p>
                 </div>

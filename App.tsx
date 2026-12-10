@@ -31,7 +31,6 @@ import AdminPortal from './components/AdminPortal';
 import LiveConversation from './components/LiveConversation';
 import LiveTranslator from './components/LiveTranslator';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
-import WebResearch from './components/WebResearch';
 import ResearchPipeline from './components/ResearchPipeline';
 import AudioTranscriber from './components/AudioTranscriber';
 import DemoSection from './components/DemoSection';
@@ -449,7 +448,6 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         if (currentView === 'liveTranslate') return <LiveTranslator />;
         if (currentView === 'docAnalyzer') return <DocumentAnalyzer />;
         if (currentView === 'contracts') return <ContractsWorkspace />;
-        if (currentView === 'research') return <WebResearch />;
         if (currentView === 'researchPipeline') return <ResearchPipeline />;
         if (currentView === 'about') return <AboutPage />;
         if (currentView === 'useCases') return <UseCasesPage />;
@@ -492,12 +490,12 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     // Identify views that manage their own full-height layout and internal scrolling (App-like behavior)
     // vs views that act like traditional web pages (Page-like behavior)
     const fullHeightViews: (View | TranslationMode)[] = [
-        'live', 'liveTranslate', 'docAnalyzer', 'contracts', 'research', 'researchPipeline', 'chat', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
+        'live', 'liveTranslate', 'docAnalyzer', 'contracts', 'researchPipeline', 'chat', 'meetings', 'transcriber', 'onboarding', 'studio', 'email'
     ];
     const isFullHeightView = fullHeightViews.includes(currentView) || fullHeightViews.includes(currentMode);
 
     return (
-      <div className="flex h-screen w-screen bg-[#F6F8FC] dark:bg-[#080B12] font-sans text-[#0B1424] dark:text-[#F5F7FA] overflow-hidden relative transition-colors duration-300">
+      <div className="flex h-screen w-screen bg-[#F2EFE8] dark:bg-[#171B1C] font-sans text-[#171B1C] dark:text-[#F2EFE8] overflow-hidden relative transition-colors duration-300">
           <Sidebar
               conversations={conversations}
               currentConversationId={activeConversation?.id || null}
@@ -695,8 +693,8 @@ const App: React.FC = () => {
 
     if (loading) {
         return (
-            <div className="bg-[#F6F8FC] dark:bg-[#171B1C] h-screen w-screen flex items-center justify-center transition-colors">
-                <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin" />
+            <div className="bg-[#F2EFE8] dark:bg-[#171B1C] h-screen w-screen flex items-center justify-center transition-colors">
+                <div className="w-8 h-8 border-2 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin" />
             </div>
         );
     }

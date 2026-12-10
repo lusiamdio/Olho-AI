@@ -53,12 +53,12 @@ const InteractiveAfricaMap: React.FC = () => {
         >
           <defs>
             <radialGradient id="africa-fill" cx="50%" cy="45%" r="55%">
-              <stop offset="0%" stopColor={isDark ? '#162D5A' : '#DBEAFE'} stopOpacity="0.92" />
-              <stop offset="100%" stopColor={isDark ? '#0B1424' : '#EFF6FF'} stopOpacity="0.88" />
+              <stop offset="0%" stopColor={isDark ? '#302A21' : '#DFD5C3'} stopOpacity="0.92" />
+              <stop offset="100%" stopColor={isDark ? '#1D2122' : '#ECE6DA'} stopOpacity="0.88" />
             </radialGradient>
             <linearGradient id="flow-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor={isDark ? '#4DE4E8' : '#0891B2'} stopOpacity="0.95" />
-              <stop offset="100%" stopColor={isDark ? '#397BFF' : '#2563EB'} stopOpacity="0.3" />
+              <stop offset="0%" stopColor={isDark ? '#DDBB82' : '#896A39'} stopOpacity="0.95" />
+              <stop offset="100%" stopColor={isDark ? '#C9A66B' : '#7C6236'} stopOpacity="0.3" />
             </linearGradient>
           </defs>
 
@@ -66,15 +66,15 @@ const InteractiveAfricaMap: React.FC = () => {
           <path
             d={africaPath}
             fill="url(#africa-fill)"
-            stroke={isDark ? '#397BFF' : '#2563EB'}
-            strokeOpacity={isDark ? '0.6' : '0.45'}
+            stroke={isDark ? '#C9A66B' : '#896A39'}
+            strokeOpacity={isDark ? '0.62' : '0.48'}
             strokeWidth="1.8"
           />
           <path
             d={madagascarPath}
             fill="url(#africa-fill)"
-            stroke={isDark ? '#397BFF' : '#2563EB'}
-            strokeOpacity={isDark ? '0.5' : '0.4'}
+            stroke={isDark ? '#C9A66B' : '#896A39'}
+            strokeOpacity={isDark ? '0.52' : '0.42'}
             strokeWidth="1.5"
           />
 
@@ -84,8 +84,8 @@ const InteractiveAfricaMap: React.FC = () => {
             y1="395"
             x2="730"
             y2="395"
-            stroke={isDark ? '#4DE4E8' : '#2563EB'}
-            strokeOpacity={isDark ? '0.09' : '0.1'}
+            stroke={isDark ? '#DDBB82' : '#896A39'}
+            strokeOpacity={isDark ? '0.1' : '0.12'}
             strokeDasharray="4 6"
           />
           <line
@@ -93,8 +93,8 @@ const InteractiveAfricaMap: React.FC = () => {
             y1="45"
             x2="400"
             y2="765"
-            stroke={isDark ? '#4DE4E8' : '#2563EB'}
-            strokeOpacity={isDark ? '0.09' : '0.1'}
+            stroke={isDark ? '#DDBB82' : '#896A39'}
+            strokeOpacity={isDark ? '0.1' : '0.12'}
             strokeDasharray="4 6"
           />
 
@@ -121,8 +121,8 @@ const InteractiveAfricaMap: React.FC = () => {
           {/* Interactive Country Nodes */}
           {projectedHubs.map((hub) => {
             const isSelected = hub.id === selectedHub.id;
-            const accentHex = isDark ? '#4DE4E8' : '#0891B2';
-            const primaryHex = isDark ? '#397BFF' : '#2563EB';
+            const accentHex = isDark ? '#DDBB82' : '#896A39';
+            const primaryHex = isDark ? '#C9A66B' : '#7C6236';
             return (
               <g
                 key={hub.id}
@@ -157,15 +157,15 @@ const InteractiveAfricaMap: React.FC = () => {
                 />
                 <circle
                   r={isSelected ? 5.5 : 4}
-                  fill={isSelected ? accentHex : isDark ? '#F5F7FA' : '#1E3A8A'}
-                  stroke={isDark ? '#080B12' : '#F6F8FC'}
+                  fill={isSelected ? accentHex : isDark ? '#F2EFE8' : '#7C6236'}
+                  stroke={isDark ? '#171B1C' : '#F2EFE8'}
                   strokeWidth="1.5"
                 />
                 <text
                   x={hub.lon > 30 ? -12 : 12}
                   y="4"
                   textAnchor={hub.lon > 30 ? 'end' : 'start'}
-                  fill={isSelected ? (isDark ? '#F5F7FA' : '#0B1424') : isDark ? '#A7B0C0' : '#475569'}
+                  fill={isSelected ? (isDark ? '#F2EFE8' : '#171B1C') : isDark ? '#B5AEA0' : '#5C5447'}
                   fontSize="13"
                   fontWeight={isSelected ? '700' : '500'}
                   fontFamily="Plus Jakarta Sans, sans-serif"
@@ -190,8 +190,8 @@ const InteractiveAfricaMap: React.FC = () => {
                 onClick={() => setSelectedHub(hub)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   active
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 {hub.country}
@@ -210,44 +210,44 @@ const InteractiveAfricaMap: React.FC = () => {
             className="space-y-6"
           >
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#0891B2] dark:text-[#4DE4E8] font-medium mb-2">
+              <div className="flex items-center gap-2 text-xs text-[#896A39] dark:text-[#DDBB82] font-medium mb-2">
                 <span>{selectedHub.region}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                   {Math.abs(selectedHub.lat).toFixed(2)}°{selectedHub.lat >= 0 ? 'N' : 'S'},{' '}
                   {Math.abs(selectedHub.lon).toFixed(2)}°{selectedHub.lon >= 0 ? 'E' : 'W'}
                 </span>
               </div>
-              <h3 className="text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+              <h3 className="text-3xl sm:text-4xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
                 {selectedHub.country}
               </h3>
-              <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-1">{selectedHub.name}</p>
+              <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-1">{selectedHub.name}</p>
             </div>
 
             <div className="space-y-5 pt-2">
               <div>
-                <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">
+                <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">
                   Linguistic Landscape
                 </h4>
-                <p className="text-sm text-[#0891B2] dark:text-[#4DE4E8] font-medium">
+                <p className="text-sm text-[#896A39] dark:text-[#DDBB82] font-medium">
                   {selectedHub.languages}
                 </p>
               </div>
 
               <div>
-                <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">
+                <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">
                   Cultural & Communication Context
                 </h4>
-                <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                   {selectedHub.culturalContext}
                 </p>
               </div>
 
               <div>
-                <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-1">
+                <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-1">
                   Commercial Dynamics
                 </h4>
-                <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
                   {selectedHub.commercialFocus}
                 </p>
               </div>
@@ -255,7 +255,7 @@ const InteractiveAfricaMap: React.FC = () => {
           </motion.div>
         </AnimatePresence>
 
-        <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+        <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
           Hover or select any country node on the map to inspect regional cultural context.
         </p>
       </ScrollReveal>

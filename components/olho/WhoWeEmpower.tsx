@@ -58,10 +58,10 @@ const WhoWeEmpower: React.FC = () => {
     <section id="empower-section" className="py-24 sm:py-32">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <ScrollReveal className="max-w-3xl mb-14">
-          <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+          <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
             Who We Empower
           </p>
-          <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+          <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
             Intelligence for organisations building beyond borders.
           </h2>
         </ScrollReveal>
@@ -73,7 +73,7 @@ const WhoWeEmpower: React.FC = () => {
             return (
               <ScrollReveal key={card.title} delay={idx * 0.06} className={colSpan}>
                 <article className="group relative rounded-2xl overflow-hidden flex flex-col justify-end min-h-[320px] h-full">
-                  <div className="absolute inset-0 bg-gradient-to-br from-[#0B1424] via-[#0E1E3D] to-[#080B12]">
+                  <div className="absolute inset-0 bg-gradient-to-br from-[#202526] via-[#2A261E] to-[#171B1C]">
                     <img
                       src={card.image}
                       alt={card.title}
@@ -81,15 +81,15 @@ const WhoWeEmpower: React.FC = () => {
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform duration-700"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#080B12]/95 via-[#080B12]/55 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#171B1C]/95 via-[#171B1C]/60 to-transparent" />
                   </div>
 
                   <div className="relative z-10 p-6 sm:p-7 space-y-2.5">
-                    <Icon className="w-5 h-5 text-[#4DE4E8]" />
-                    <h3 className="text-lg sm:text-xl font-bold text-[#F5F7FA]">
+                    <Icon className="w-5 h-5 text-[#DDBB82]" />
+                    <h3 className="text-lg sm:text-xl font-bold text-[#F2EFE8]">
                       {card.title}
                     </h3>
-                    <p className="text-sm text-[#CBD5E1] leading-relaxed">
+                    <p className="text-sm text-[#D7CFC2] leading-relaxed">
                       {card.description}
                     </p>
                   </div>

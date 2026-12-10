@@ -170,10 +170,10 @@ const Payment: React.FC<PaymentProps> = ({
   return (
     <div className="max-w-3xl mx-auto py-8 px-4 sm:px-0">
       <div className="text-center mb-8">
-        <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+        <h1 className="font-brand text-3xl sm:text-4xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
           Purchase Olho AI Tokens
         </h1>
-        <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2">
+        <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-2">
           $0.89 USD per 100 tokens · Server-verified checkout with immediate account credit
         </p>
       </div>
@@ -185,7 +185,7 @@ const Payment: React.FC<PaymentProps> = ({
           </div>
           <button
             onClick={onRequireAuth}
-            className="px-4 py-2 bg-[#2563EB] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors whitespace-nowrap"
+            className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors whitespace-nowrap"
           >
             Sign In / Register
           </button>
@@ -201,21 +201,21 @@ const Payment: React.FC<PaymentProps> = ({
       <div className="p-6 sm:p-8 rounded-2xl space-y-6">
         {/* Order Configuration */}
         <div>
-          <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-3">
+          <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8] mb-3">
             Order Summary
           </h2>
           <div className="p-4 rounded-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <p className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   {totalTokens.toLocaleString()} Non-Expiring Tokens
                 </p>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   Current balance: <span className="font-mono-tabular">{(wallet?.availableTokens ?? 1000).toLocaleString()}</span> tokens
                 </p>
               </div>
-              <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
-                ${totalUsd} <span className="text-xs font-normal text-[#475569] dark:text-[#A7B0C0]">USD</span>
+              <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">
+                ${totalUsd} <span className="text-xs font-normal text-[#5C5447] dark:text-[#B5AEA0]">USD</span>
               </p>
             </div>
 
@@ -227,15 +227,15 @@ const Payment: React.FC<PaymentProps> = ({
                   onClick={() => setPacks(preset)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold font-mono-tabular transition-colors ${
                     packs === preset
-                      ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                      : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                      ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-white'
                   }`}
                 >
                   {(preset * 100).toLocaleString()} (${(preset * 0.89).toFixed(2)})
                 </button>
               ))}
               <div className="ml-auto flex items-center gap-2">
-                <span className="text-xs text-[#475569] dark:text-[#A7B0C0]">Packs:</span>
+                <span className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Packs:</span>
                 <input
                   type="number"
                   min={1}
@@ -251,7 +251,7 @@ const Payment: React.FC<PaymentProps> = ({
 
         {/* Payment Method */}
         <div>
-          <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] mb-3">
+          <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8] mb-3">
             Verified Payment Method
           </h2>
 
@@ -260,8 +260,8 @@ const Payment: React.FC<PaymentProps> = ({
               onClick={() => setPaymentMethod('stripe')}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 paymentMethod === 'stripe'
-                  ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                  ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-white'
               }`}
             >
               <StripeIcon className="w-4 h-4 text-current" />
@@ -271,8 +271,8 @@ const Payment: React.FC<PaymentProps> = ({
               onClick={() => setPaymentMethod('paypal')}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 paymentMethod === 'paypal'
-                  ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                  ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-white'
               }`}
             >
               <PayPalIcon className="w-4 h-4" />
@@ -282,8 +282,8 @@ const Payment: React.FC<PaymentProps> = ({
               onClick={() => setPaymentMethod('eft')}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 paymentMethod === 'eft'
-                  ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white'
+                  ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-white'
               }`}
             >
               <BankIcon className="w-4 h-4" />
@@ -300,8 +300,8 @@ const Payment: React.FC<PaymentProps> = ({
           {paymentMethod === 'stripe' && (
             <div className="p-6 rounded-xl text-center space-y-4">
               {billingConfig && !billingConfig.stripeConfigured ? (
-                <div className="space-y-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
-                  <p className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <div className="space-y-2 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                  <p className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     Stripe Checkout requires server configuration
                   </p>
                   <p>
@@ -310,17 +310,17 @@ const Payment: React.FC<PaymentProps> = ({
                 </div>
               ) : (
                 <div className="max-w-sm mx-auto space-y-4">
-                  <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#0B1424] dark:text-[#F5F7FA]">
-                    <StripeIcon className="w-4 h-4 text-[#635BFF]" />
+                  <div className="flex items-center justify-center gap-2 text-sm font-bold text-[#171B1C] dark:text-[#F2EFE8]">
+                    <StripeIcon className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                     <span>Stripe Hosted Checkout</span>
                   </div>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     Card payment is processed directly by Stripe and verified server-side before crediting {totalTokens.toLocaleString()} tokens.
                   </p>
                   <button
                     onClick={handleStripeCheckout}
                     disabled={isLoading || isDemo || !billingConfig?.stripeConfigured}
-                    className="w-full py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-white font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors disabled:opacity-50 flex items-center justify-center gap-2 text-xs"
+                    className="w-full py-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors disabled:opacity-50 flex items-center justify-center gap-2 text-xs"
                   >
                     {isLoading ? <Spinner /> : `Continue to Stripe ($${totalUsd} USD)`}
                   </button>
@@ -332,8 +332,8 @@ const Payment: React.FC<PaymentProps> = ({
           {paymentMethod === 'paypal' && (
             <div className="p-5 rounded-2xl text-center space-y-4">
               {billingConfig && !billingConfig.paypalConfigured ? (
-                <div className="space-y-3 text-xs text-[#475569] dark:text-[#A7B0C0]">
-                  <p className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <div className="space-y-3 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                  <p className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     PayPal Orders API requires server configuration
                   </p>
                   <p>
@@ -342,17 +342,17 @@ const Payment: React.FC<PaymentProps> = ({
                   </p>
                 </div>
               ) : isDemo ? (
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   Sign in with your account to complete a PayPal checkout.
                 </p>
               ) : (
                 <>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     Every PayPal order is created and captured through Olho AI&apos;s backend before crediting your wallet.
                   </p>
                   <div ref={paypalContainerRef} className="w-full max-w-xs mx-auto min-h-[48px]" />
                   {isLoading && (
-                    <div className="flex items-center justify-center gap-2 text-xs text-[#2563EB] dark:text-[#4DE4E8]">
+                    <div className="flex items-center justify-center gap-2 text-xs text-[#896A39] dark:text-[#DDBB82]">
                       <Spinner /> Verifying PayPal capture...
                     </div>
                   )}
@@ -365,42 +365,42 @@ const Payment: React.FC<PaymentProps> = ({
             <div className="p-5 rounded-2xl space-y-3">
               {billingConfig?.eftConfigured && billingConfig.eftDetails ? (
                 <>
-                  <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     Verified Electronic Funds Transfer (EFT)
                   </h3>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                     Use your account email address as the transfer reference so billing can verify your settlement.
                   </p>
-                  <div className="space-y-1.5 text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                  <div className="space-y-1.5 text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                     <p>
-                      <strong className="text-[#0B1424] dark:text-[#F5F7FA] w-32 inline-block">Bank Name:</strong>
+                      <strong className="text-[#171B1C] dark:text-[#F2EFE8] w-32 inline-block">Bank Name:</strong>
                       {billingConfig.eftDetails.bankName}
                     </p>
                     <p>
-                      <strong className="text-[#0B1424] dark:text-[#F5F7FA] w-32 inline-block">Account Name:</strong>
+                      <strong className="text-[#171B1C] dark:text-[#F2EFE8] w-32 inline-block">Account Name:</strong>
                       {billingConfig.eftDetails.accountName}
                     </p>
                     <p>
-                      <strong className="text-[#0B1424] dark:text-[#F5F7FA] w-32 inline-block">Account No:</strong>
+                      <strong className="text-[#171B1C] dark:text-[#F2EFE8] w-32 inline-block">Account No:</strong>
                       {billingConfig.eftDetails.accountNumber}
                     </p>
                     <p>
-                      <strong className="text-[#0B1424] dark:text-[#F5F7FA] w-32 inline-block">Branch Code:</strong>
+                      <strong className="text-[#171B1C] dark:text-[#F2EFE8] w-32 inline-block">Branch Code:</strong>
                       {billingConfig.eftDetails.branchCode}
                     </p>
                   </div>
                 </>
               ) : (
                 <div className="text-center space-y-3 py-2">
-                  <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     Corporate EFT &amp; Enterprise Invoicing
                   </h3>
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0] max-w-md mx-auto">
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] max-w-md mx-auto">
                     Direct EFT bank details are provisioned per approved enterprise invoice. Request an enterprise invoice or pay instantly via Stripe Card / PayPal.
                   </p>
                   <button
                     onClick={onContactSales}
-                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8] transition-colors"
+                    className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors"
                   >
                     Request Invoice &amp; Bank Details
                   </button>
@@ -414,7 +414,7 @@ const Payment: React.FC<PaymentProps> = ({
       <div className="text-center mt-6">
         <button
           onClick={onBack}
-          className="text-sm text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] hover:underline"
+          className="text-sm text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] hover:underline"
         >
           &larr; Back to Tokens &amp; Billing
         </button>

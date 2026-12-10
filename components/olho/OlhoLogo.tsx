@@ -16,8 +16,8 @@ export const OlhoMark: React.FC<{ className?: string }> = ({ className = 'w-7 h-
   >
     <defs>
       <linearGradient id="olho-arc-grad" x1="4" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stopColor="#0891B2" className="dark:[stop-color:#4DE4E8]" />
-        <stop offset="100%" stopColor="#2563EB" className="dark:[stop-color:#397BFF]" />
+        <stop offset="0%" stopColor="#896A39" className="dark:[stop-color:#DDBB82]" />
+        <stop offset="100%" stopColor="#7C6236" className="dark:[stop-color:#C9A66B]" />
       </linearGradient>
     </defs>
     <path
@@ -31,11 +31,11 @@ export const OlhoMark: React.FC<{ className?: string }> = ({ className = 'w-7 h-
       cx="18"
       cy="18"
       r="6.2"
-      className="stroke-[#2563EB] dark:stroke-[#397BFF]"
+      className="stroke-[#896A39] dark:stroke-[#C9A66B]"
       strokeOpacity="0.65"
       strokeWidth="1.25"
     />
-    <circle cx="18" cy="18" r="2.6" className="fill-[#0891B2] dark:fill-[#4DE4E8]" />
+    <circle cx="18" cy="18" r="2.6" className="fill-[#7C6236] dark:fill-[#DDBB82]" />
   </svg>
 );
 
@@ -60,7 +60,7 @@ export const OlhoLogo: React.FC<OlhoLogoProps> = ({
       <OlhoMark className={markSizes[size]} />
       {showWordmark && (
         <span
-          className={`font-brand font-bold tracking-tight text-[#0B1424] dark:text-[#F5F7FA] transition-colors ${textSizes[size]}`}
+          className={`font-brand font-bold tracking-tight text-[#171B1C] dark:text-[#F2EFE8] transition-colors ${textSizes[size]}`}
         >
           OLHO AI
         </span>

@@ -157,7 +157,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#2563EB';
+    ctx.strokeStyle = '#C9A66B';
     isDrawingRef.current = true;
     setHasDrawn(true);
   };
@@ -264,10 +264,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] flex items-center justify-center p-6">
+      <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] flex items-center justify-center p-6">
         <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#397BFF] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">Loading contract portal...</p>
+          <div className="w-8 h-8 border-2 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">Loading contract portal...</p>
         </div>
       </div>
     );
@@ -275,18 +275,18 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
 
   if (error || !contract) {
     return (
-      <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] flex items-center justify-center p-6 text-[#0B1424] dark:text-[#F5F7FA]">
+      <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] flex items-center justify-center p-6 text-[#171B1C] dark:text-[#F2EFE8]">
         <div className="max-w-md text-center space-y-4">
           <XCircle className="w-10 h-10 text-red-500 mx-auto" />
           <h1 className="font-brand text-xl font-bold">Contract Link Unavailable</h1>
-          <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">
+          <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">
             {error || 'This sharing link is invalid or has been revoked by the sender.'}
           </p>
           {onExit && (
             <button
               type="button"
               onClick={onExit}
-              className="px-4 py-2 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold"
             >
               Return to Olho AI
             </button>
@@ -297,7 +297,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] flex flex-col">
+    <div className="min-h-screen bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] flex flex-col">
       {/* Top Bar */}
       <header className="px-6 py-4 flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-4">
@@ -306,7 +306,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
             <button
               type="button"
               onClick={onExit}
-              className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1.5"
+              className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{embeddedPreview ? 'Back to Contracts Workspace' : 'Open Olho Studio'}</span>
@@ -322,8 +322,8 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                 onClick={() => setViewLocalized(false)}
                 className={`px-2.5 py-1 rounded-lg transition-colors ${
                   !viewLocalized
-                    ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                    : 'text-[#475569] dark:text-[#A7B0C0]'
+                    ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0]'
                 }`}
               >
                 Original ({contract.language})
@@ -333,8 +333,8 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                 onClick={() => setViewLocalized(true)}
                 className={`px-2.5 py-1 rounded-lg transition-colors ${
                   viewLocalized
-                    ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                    : 'text-[#475569] dark:text-[#A7B0C0]'
+                    ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0]'
                 }`}
               >
                 Localized ({contract.localizedLanguage})
@@ -345,7 +345,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
           <button
             type="button"
             onClick={() => window.print()}
-            className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-white flex items-center gap-1.5"
+            className="text-xs text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print / PDF</span>
@@ -363,8 +363,8 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
           {/* Document Column */}
           <div className="lg:col-span-8 space-y-6">
             <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569] dark:text-[#A7B0C0]">
-                <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8] flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                <span className="font-semibold text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1">
                   <Globe className="w-3.5 h-3.5" />
                   <span>{contract.jurisdictionName} ({contract.jurisdictionCode})</span>
                 </span>
@@ -373,7 +373,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                 {contract.contractValue && (
                   <>
                     <span>·</span>
-                    <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                    <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                       {contract.currency} {contract.contractValue}
                     </span>
                   </>
@@ -384,22 +384,22 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                 {activeTitle}
               </h1>
 
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 Governing Law: {contract.governingLaw}
               </p>
             </div>
 
             {contract.summary && (
               <div className="space-y-1">
-                <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Executive Summary</p>
-                <p className="text-sm text-[#0B1424]/90 dark:text-[#F5F7FA]/90 leading-relaxed">
+                <p className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Executive Summary</p>
+                <p className="text-sm text-[#171B1C]/90 dark:text-[#F2EFE8]/90 leading-relaxed">
                   {contract.summary}
                 </p>
               </div>
             )}
 
             <article
-              className="prose prose-sm dark:prose-invert max-w-none leading-relaxed text-[#0B1424] dark:text-[#F5F7FA]"
+              className="prose prose-sm dark:prose-invert max-w-none leading-relaxed text-[#171B1C] dark:text-[#F2EFE8]"
               dangerouslySetInnerHTML={{ __html: activeHtml }}
             />
           </div>
@@ -408,7 +408,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
           <div className="lg:col-span-4 space-y-6 print:hidden">
             <div className="space-y-4 lg:sticky lg:top-6">
               <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">Execution Status</span>
+                <span className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Execution Status</span>
                 <div className="flex items-center gap-2">
                   {contract.status === 'signed' ? (
                     <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
@@ -421,7 +421,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       <span>Declined</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#2563EB] dark:text-[#4DE4E8]">
+                    <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#896A39] dark:text-[#DDBB82]">
                       <Clock className="w-4 h-4" />
                       <span>Awaiting Counterparty Signature</span>
                     </span>
@@ -429,10 +429,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5 text-xs text-[#475569] dark:text-[#A7B0C0]">
-                <div>Counterparty: <span className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">{contract.counterpartyName || 'Designated Recipient'}</span></div>
+              <div className="space-y-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                <div>Counterparty: <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">{contract.counterpartyName || 'Designated Recipient'}</span></div>
                 {contract.counterpartyEmail && <div>Email: <span className="font-mono-tabular">{contract.counterpartyEmail}</span></div>}
-                <div>Views recorded: <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{contract.totalViews}</span></div>
+                <div>Views recorded: <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{contract.totalViews}</span></div>
               </div>
 
               {contract.status === 'signed' ? (
@@ -442,10 +442,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                     <span>Digital Execution Certificate</span>
                   </div>
                   <div className="space-y-1 text-xs">
-                    <p><span className="text-[#475569] dark:text-[#A7B0C0]">Signer:</span> <span className="font-semibold">{contract.signerName}</span></p>
-                    {contract.signerTitle && <p><span className="text-[#475569] dark:text-[#A7B0C0]">Title:</span> {contract.signerTitle}</p>}
-                    {contract.signerEmail && <p><span className="text-[#475569] dark:text-[#A7B0C0]">Email:</span> <span className="font-mono-tabular">{contract.signerEmail}</span></p>}
-                    {contract.signedAt && <p><span className="text-[#475569] dark:text-[#A7B0C0]">Timestamp:</span> <span className="font-mono-tabular">{new Date(contract.signedAt).toLocaleString()}</span></p>}
+                    <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Signer:</span> <span className="font-semibold">{contract.signerName}</span></p>
+                    {contract.signerTitle && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Title:</span> {contract.signerTitle}</p>}
+                    {contract.signerEmail && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Email:</span> <span className="font-mono-tabular">{contract.signerEmail}</span></p>}
+                    {contract.signedAt && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Timestamp:</span> <span className="font-mono-tabular">{new Date(contract.signedAt).toLocaleString()}</span></p>}
                   </div>
                   {contract.signatureData?.startsWith('data:image/') ? (
                     <img
@@ -454,19 +454,19 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       className="max-h-24 object-contain py-2"
                     />
                   ) : contract.signatureData ? (
-                    <p className="font-serif italic text-xl text-[#2563EB] dark:text-[#4DE4E8] py-2">
+                    <p className="font-serif italic text-xl text-[#896A39] dark:text-[#DDBB82] py-2">
                       {contract.signatureData.replace(/^typed:/, '')}
                     </p>
                   ) : null}
                 </div>
               ) : contract.status === 'declined' ? (
-                <div className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   This agreement was declined by the counterparty. Contact the sender for a revised version.
                 </div>
               ) : (
                 <form onSubmit={handleSign} className="space-y-3 pt-2">
                   <div className="text-xs font-semibold flex items-center gap-1.5">
-                    <FileSignature className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                    <FileSignature className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                     <span>Sign &amp; Execute Agreement</span>
                   </div>
 
@@ -476,7 +476,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       value={signerName}
                       onChange={(e) => setSignerName(e.target.value)}
                       placeholder="Full legal name *"
-                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
                       required
                     />
                     <input
@@ -484,14 +484,14 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       value={signerTitle}
                       onChange={(e) => setSignerTitle(e.target.value)}
                       placeholder="Title / Role (e.g. Managing Director)"
-                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
                     />
                     <input
                       type="email"
                       value={signerEmail}
                       onChange={(e) => setSignerEmail(e.target.value)}
                       placeholder="Signer email"
-                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#2563EB]"
+                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
                     />
                   </div>
 
@@ -500,7 +500,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       type="button"
                       onClick={() => setSigMode('draw')}
                       className={`flex items-center gap-1 font-medium ${
-                        sigMode === 'draw' ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold' : 'text-[#475569] dark:text-[#A7B0C0]'
+                        sigMode === 'draw' ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold' : 'text-[#5C5447] dark:text-[#B5AEA0]'
                       }`}
                     >
                       <PenTool className="w-3.5 h-3.5" />
@@ -510,7 +510,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       type="button"
                       onClick={() => setSigMode('type')}
                       className={`flex items-center gap-1 font-medium ${
-                        sigMode === 'type' ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold' : 'text-[#475569] dark:text-[#A7B0C0]'
+                        sigMode === 'type' ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold' : 'text-[#5C5447] dark:text-[#B5AEA0]'
                       }`}
                     >
                       <TypeIcon className="w-3.5 h-3.5" />
@@ -530,12 +530,12 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                         onPointerLeave={handlePointerUp}
                         className="w-full h-28 rounded-xl touch-none cursor-crosshair"
                       />
-                      <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                      <div className="flex items-center justify-between text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                         <span>Sign inside the pad above</span>
                         <button
                           type="button"
                           onClick={clearCanvas}
-                          className="flex items-center gap-1 hover:text-[#0B1424] dark:hover:text-white"
+                          className="flex items-center gap-1 hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Clear</span>
@@ -549,10 +549,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                         value={typedSig}
                         onChange={(e) => setTypedSig(e.target.value)}
                         placeholder={signerName || 'Type full signature'}
-                        className="w-full py-2 px-3 rounded-lg text-sm font-serif italic outline-none focus:ring-1 focus:ring-[#2563EB]"
+                        className="w-full py-2 px-3 rounded-lg text-sm font-serif italic outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
                       />
-                      <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
-                        Preview: <span className="font-serif italic text-base text-[#2563EB] dark:text-[#4DE4E8]">{typedSig || signerName || 'Your Signature'}</span>
+                      <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
+                        Preview: <span className="font-serif italic text-base text-[#896A39] dark:text-[#DDBB82]">{typedSig || signerName || 'Your Signature'}</span>
                       </p>
                     </div>
                   )}
@@ -562,7 +562,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-2.5 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+                    className="w-full py-2.5 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold transition-colors disabled:opacity-50"
                   >
                     {submitting ? 'Executing Signature...' : 'Adopt & Sign Contract'}
                   </button>
@@ -571,7 +571,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeclineOpen(true)}
-                      className="w-full py-1.5 text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"
+                      className="w-full py-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500"
                     >
                       Decline Agreement
                     </button>
@@ -596,7 +596,7 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                         <button
                           type="button"
                           onClick={() => setDeclineOpen(false)}
-                          className="px-3 py-1.5 text-xs text-[#475569] dark:text-[#A7B0C0]"
+                          className="px-3 py-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0]"
                         >
                           Cancel
                         </button>

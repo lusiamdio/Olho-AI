@@ -121,7 +121,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
   return (
     <div
       ref={scrollContainerRef}
-      className="h-screen w-full bg-[#F6F8FC] dark:bg-[#080B12] text-[#0B1424] dark:text-[#F5F7FA] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col transition-colors duration-300"
+      className="h-screen w-full bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] overflow-x-hidden overflow-y-auto custom-scrollbar flex flex-col transition-colors duration-300"
     >
       <div
         className={`transition-all duration-300 ${
@@ -158,25 +158,25 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
             />
 
             {/* Smooth atmospheric bridge from #171B1C dark architectural stage to light/dark sections */}
-            <div className="h-16 bg-gradient-to-b from-[#171B1C] to-[#F6F8FC] dark:to-[#080B12] pointer-events-none" />
+            <div className="h-16 bg-gradient-to-b from-[#171B1C] to-[#F2EFE8] dark:to-[#171B1C] pointer-events-none" />
 
             {/* SECTION 5: DISCOVERY — THE WORLD IS CHANGING */}
             <section id="discovery-section" className="py-24 sm:py-32">
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <ScrollReveal className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mb-14">
                   <div className="lg:col-span-7">
-                    <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+                    <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
                       The World Is Changing
                     </p>
-                    <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+                    <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
                       The next frontier of global growth is Africa.
                     </h2>
                   </div>
                   <div className="lg:col-span-5 space-y-3">
-                    <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                    <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                       With 54 countries, thousands of languages and extraordinary cultural diversity, Africa represents one of the world's most important opportunities for global business. But reaching these markets requires more than translation. It requires understanding.
                     </p>
-                    <p className="text-xs text-[#0891B2] dark:text-[#4DE4E8] font-medium">
+                    <p className="text-xs text-[#896A39] dark:text-[#DDBB82] font-medium">
                       One continent. Thousands of cultural nuances. One intelligent infrastructure.
                     </p>
                   </div>
@@ -200,14 +200,14 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <ScrollReveal className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-14">
                   <div className="max-w-3xl">
-                    <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8] mb-3">
+                    <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82] mb-3">
                       54 Countries · One Intelligence Network
                     </p>
-                    <h2 className="text-3xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-tight text-balance">
+                    <h2 className="text-3xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-tight text-balance">
                       Built for Africa. Designed for the world.
                     </h2>
                   </div>
-                  <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] max-w-md leading-relaxed">
+                  <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] max-w-md leading-relaxed">
                     From Lagos to Nairobi. From Johannesburg to Cairo. Olho AI is designed to help businesses navigate the complexity of African markets with greater intelligence, relevance and confidence.
                   </p>
                 </ScrollReveal>
@@ -223,7 +223,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onStartStudio('chat')}
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#2563EB] dark:text-[#4DE4E8] hover:underline underline-offset-4 transition-colors"
+                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline underline-offset-4 transition-colors"
                   >
                     <span>Explore the African intelligence network</span>
                     <ArrowRight className="w-4 h-4" />
@@ -243,22 +243,22 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
                   <ScrollReveal className="lg:col-span-5 space-y-6 text-left">
-                    <p className="text-xs font-mono-tabular tracking-[0.2em] text-[#0891B2] dark:text-[#4DE4E8]">
+                    <p className="text-xs font-mono-tabular tracking-[0.2em] text-[#896A39] dark:text-[#DDBB82]">
                       THE NEXT FRONTIER
                     </p>
-                    <h2 className="text-3xl sm:text-5xl font-brand font-extrabold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight leading-[1.08] text-balance">
+                    <h2 className="text-3xl sm:text-5xl font-brand font-extrabold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight leading-[1.08] text-balance">
                       The world is connected.
                       <br />
                       Now make it understood.
                     </h2>
-                    <p className="text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                    <p className="text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                       Discover how Olho AI bridges global enterprise languages with Africa&apos;s linguistic diversity so your organisation can connect authentically across 54 countries.
                     </p>
                     <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-6">
                       <button
                         type="button"
                         onClick={() => onStartStudio('chat', 'signup')}
-                        className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-sm font-semibold text-[#F5F7FA] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-sm font-semibold text-[#F2EFE8] dark:text-[#171B1C] transition-colors whitespace-nowrap"
                       >
                         <span>Get Started</span>
                         <ArrowRight className="w-4 h-4" />
@@ -266,13 +266,13 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
                       <button
                         type="button"
                         onClick={() => onStartStudio('chat', 'signin')}
-                        className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors whitespace-nowrap"
+                        className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors whitespace-nowrap"
                       >
                         <span>Sign In to Workspace</span>
                         <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] pt-1">
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] pt-1">
                       Understand Africa. Connect with people. Scale without boundaries.
                     </p>
                   </ScrollReveal>
@@ -298,16 +298,16 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
         type="button"
         onClick={toggleTheme}
         aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-md text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] shadow-lg hover:scale-105 transition-all"
+        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#F2EFE8]/95 dark:bg-[#1B1F20]/95 backdrop-blur-md text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] shadow-lg hover:scale-105 transition-all"
       >
         {theme === 'dark' ? (
           <>
-            <Sun className="w-3.5 h-3.5 text-[#4DE4E8]" />
+            <Sun className="w-3.5 h-3.5 text-[#DDBB82]" />
             <span>Light</span>
           </>
         ) : (
           <>
-            <Moon className="w-3.5 h-3.5 text-[#2563EB]" />
+            <Moon className="w-3.5 h-3.5 text-[#896A39]" />
             <span>Dark</span>
           </>
         )}

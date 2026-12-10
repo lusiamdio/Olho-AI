@@ -54,19 +54,19 @@ function createEarthTexturesForTheme(mode: Theme) {
 
   const oceanGrad = ctx.createLinearGradient(0, 0, 0, height);
   if (mode === 'dark') {
-    oceanGrad.addColorStop(0, '#070A11');
-    oceanGrad.addColorStop(0.5, '#09101E');
-    oceanGrad.addColorStop(1, '#070A11');
+    oceanGrad.addColorStop(0, '#131617');
+    oceanGrad.addColorStop(0.5, '#171B1C');
+    oceanGrad.addColorStop(1, '#131617');
   } else {
-    oceanGrad.addColorStop(0, '#E2EBF8');
-    oceanGrad.addColorStop(0.5, '#EDF3FC');
-    oceanGrad.addColorStop(1, '#E2EBF8');
+    oceanGrad.addColorStop(0, '#E8E2D5');
+    oceanGrad.addColorStop(0.5, '#F2EFE8');
+    oceanGrad.addColorStop(1, '#E8E2D5');
   }
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, width, height);
 
   // Subtle graticule lines
-  ctx.strokeStyle = mode === 'dark' ? 'rgba(77, 228, 232, 0.055)' : 'rgba(37, 99, 235, 0.08)';
+  ctx.strokeStyle = mode === 'dark' ? 'rgba(221, 187, 130, 0.065)' : 'rgba(137, 106, 57, 0.09)';
   ctx.lineWidth = 1;
   for (let lon = -180; lon <= 180; lon += 15) {
     const x = ((lon + 180) / 360) * width;
@@ -84,8 +84,8 @@ function createEarthTexturesForTheme(mode: Theme) {
   }
 
   // Other continents
-  ctx.fillStyle = mode === 'dark' ? '#0F1B33' : '#C5D5EE';
-  ctx.strokeStyle = mode === 'dark' ? 'rgba(57, 123, 255, 0.25)' : 'rgba(37, 99, 235, 0.25)';
+  ctx.fillStyle = mode === 'dark' ? '#242829' : '#D5CBB8';
+  ctx.strokeStyle = mode === 'dark' ? 'rgba(201, 166, 107, 0.25)' : 'rgba(137, 106, 57, 0.28)';
   ctx.lineWidth = 1.5;
   WORLD_CONTINENTS.forEach((poly) => {
     drawPolygonOnCanvas(ctx, poly, width, height);
@@ -93,7 +93,7 @@ function createEarthTexturesForTheme(mode: Theme) {
     ctx.stroke();
   });
 
-  // Africa — illuminated navy/electric blue highlight
+  // Africa — illuminated champagne gold / bronze highlight
   const africaGrad = ctx.createRadialGradient(
     ((18 + 180) / 360) * width,
     ((90 - 2) / 180) * height,
@@ -103,17 +103,17 @@ function createEarthTexturesForTheme(mode: Theme) {
     260
   );
   if (mode === 'dark') {
-    africaGrad.addColorStop(0, '#1B3F82');
-    africaGrad.addColorStop(0.65, '#132C5C');
-    africaGrad.addColorStop(1, '#0E2044');
+    africaGrad.addColorStop(0, '#5E4B2D');
+    africaGrad.addColorStop(0.65, '#3E3321');
+    africaGrad.addColorStop(1, '#29241B');
   } else {
-    africaGrad.addColorStop(0, '#2563EB');
-    africaGrad.addColorStop(0.65, '#1D4ED8');
-    africaGrad.addColorStop(1, '#1E40AF');
+    africaGrad.addColorStop(0, '#896A39');
+    africaGrad.addColorStop(0.65, '#7C6236');
+    africaGrad.addColorStop(1, '#5C4827');
   }
 
   ctx.fillStyle = africaGrad;
-  ctx.strokeStyle = mode === 'dark' ? '#4DE4E8' : '#0891B2';
+  ctx.strokeStyle = mode === 'dark' ? '#DDBB82' : '#7C6236';
   ctx.lineWidth = 2.6;
   drawPolygonOnCanvas(ctx, AFRICA_OUTLINE, width, height);
   ctx.fill();
@@ -132,7 +132,7 @@ function createEarthTexturesForTheme(mode: Theme) {
   eCtx.fillRect(0, 0, width, height);
 
   if (mode === 'dark') {
-    eCtx.strokeStyle = 'rgba(57, 123, 255, 0.14)';
+    eCtx.strokeStyle = 'rgba(201, 166, 107, 0.14)';
     eCtx.lineWidth = 1.2;
     WORLD_CONTINENTS.forEach((poly) => {
       drawPolygonOnCanvas(eCtx, poly, width, height);
@@ -149,16 +149,16 @@ function createEarthTexturesForTheme(mode: Theme) {
     270
   );
   if (mode === 'dark') {
-    eAfricaGrad.addColorStop(0, 'rgba(77, 228, 232, 0.34)');
-    eAfricaGrad.addColorStop(0.6, 'rgba(57, 123, 255, 0.24)');
-    eAfricaGrad.addColorStop(1, 'rgba(57, 123, 255, 0.08)');
+    eAfricaGrad.addColorStop(0, 'rgba(221, 187, 130, 0.34)');
+    eAfricaGrad.addColorStop(0.6, 'rgba(201, 166, 107, 0.24)');
+    eAfricaGrad.addColorStop(1, 'rgba(201, 166, 107, 0.08)');
   } else {
-    eAfricaGrad.addColorStop(0, 'rgba(37, 99, 235, 0.22)');
-    eAfricaGrad.addColorStop(0.6, 'rgba(8, 145, 178, 0.14)');
-    eAfricaGrad.addColorStop(1, 'rgba(37, 99, 235, 0.04)');
+    eAfricaGrad.addColorStop(0, 'rgba(137, 106, 57, 0.22)');
+    eAfricaGrad.addColorStop(0.6, 'rgba(124, 98, 54, 0.14)');
+    eAfricaGrad.addColorStop(1, 'rgba(137, 106, 57, 0.04)');
   }
   eCtx.fillStyle = eAfricaGrad;
-  eCtx.strokeStyle = mode === 'dark' ? '#4DE4E8' : '#38BDF8';
+  eCtx.strokeStyle = mode === 'dark' ? '#DDBB82' : '#C9A66B';
   eCtx.lineWidth = 2.6;
   drawPolygonOnCanvas(eCtx, AFRICA_OUTLINE, width, height);
   eCtx.fill();
@@ -171,7 +171,7 @@ function createEarthTexturesForTheme(mode: Theme) {
   eCtx.save();
   drawPolygonOnCanvas(eCtx, AFRICA_OUTLINE, width, height);
   eCtx.clip();
-  eCtx.strokeStyle = mode === 'dark' ? 'rgba(77, 228, 232, 0.16)' : 'rgba(186, 230, 253, 0.25)';
+  eCtx.strokeStyle = mode === 'dark' ? 'rgba(221, 187, 130, 0.16)' : 'rgba(242, 239, 232, 0.25)';
   eCtx.lineWidth = 1;
   for (let i = 0; i < AFRICAN_HUBS.length; i++) {
     for (let j = i + 1; j < AFRICAN_HUBS.length; j++) {
@@ -228,35 +228,35 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     refs.earthMat.roughness = isDark ? 0.68 : 0.52;
     refs.earthMat.needsUpdate = true;
 
-    refs.cageMat.color.setHex(isDark ? 0x397bff : 0x2563eb);
+    refs.cageMat.color.setHex(isDark ? 0xc9a66b : 0x896a39);
     refs.cageMat.opacity = isDark ? 0.06 : 0.09;
 
     refs.atmosMat.blending = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
-    refs.atmosMat.uniforms.uColorInner.value.setHex(isDark ? 0x397bff : 0x60a5fa);
-    refs.atmosMat.uniforms.uColorOuter.value.setHex(isDark ? 0x4de4e8 : 0x0891b2);
+    refs.atmosMat.uniforms.uColorInner.value.setHex(isDark ? 0xc9a66b : 0xa38554);
+    refs.atmosMat.uniforms.uColorOuter.value.setHex(isDark ? 0xddbb82 : 0x7c6236);
     refs.atmosMat.uniforms.uAlphaScale.value = isDark ? 0.72 : 0.24;
     refs.atmosMat.needsUpdate = true;
 
-    refs.starMat.color.setHex(isDark ? 0xa7b0c0 : 0x64748b);
+    refs.starMat.color.setHex(isDark ? 0xb5aea0 : 0x7c705d);
     refs.starMat.opacity = isDark ? 0.45 : 0.22;
 
-    refs.packetMat.color.setHex(isDark ? 0x4de4e8 : 0x0891b2);
+    refs.packetMat.color.setHex(isDark ? 0xddbb82 : 0x7c6236);
 
-    refs.hemiLight.color.setHex(isDark ? 0x4de4e8 : 0xe0f2fe);
-    refs.hemiLight.groundColor.setHex(isDark ? 0x080b12 : 0xcbd5e1);
+    refs.hemiLight.color.setHex(isDark ? 0xddbb82 : 0xf2efe8);
+    refs.hemiLight.groundColor.setHex(isDark ? 0x171b1c : 0xb5aea0);
     refs.hemiLight.intensity = isDark ? 0.8 : 1.15;
 
-    refs.rimLight.color.setHex(isDark ? 0x397bff : 0x2563eb);
+    refs.rimLight.color.setHex(isDark ? 0xc9a66b : 0x896a39);
     refs.rimLight.intensity = isDark ? 1.9 : 1.1;
 
     refs.arcMaterials.forEach(({ mat, isIntra }) => {
-      mat.color.setHex(isIntra ? (isDark ? 0x4de4e8 : 0x0891b2) : isDark ? 0x397bff : 0x2563eb);
+      mat.color.setHex(isIntra ? (isDark ? 0xddbb82 : 0x7c6236) : isDark ? 0xc9a66b : 0x896a39);
       mat.opacity = isIntra ? (isDark ? 0.55 : 0.65) : isDark ? 0.34 : 0.38;
     });
 
     refs.ringMaterials.forEach((mat, idx) => {
-      const darkColors = [0x397bff, 0x4de4e8, 0x397bff];
-      const lightColors = [0x2563eb, 0x0891b2, 0x60a5fa];
+      const darkColors = [0xc9a66b, 0xddbb82, 0xc9a66b];
+      const lightColors = [0x896a39, 0x7c6236, 0xa38554];
       mat.color.setHex((isDark ? darkColors : lightColors)[idx % 3]);
       mat.opacity = isDark ? [0.32, 0.2, 0.14][idx] : [0.22, 0.16, 0.12][idx];
     });
@@ -327,18 +327,18 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     pmremGenerator.dispose();
 
     const hemiLight = new THREE.HemisphereLight(
-      isDarkInit ? 0x4de4e8 : 0xe0f2fe,
-      isDarkInit ? 0x080b12 : 0xcbd5e1,
+      isDarkInit ? 0xddbb82 : 0xf2efe8,
+      isDarkInit ? 0x171b1c : 0xb5aea0,
       isDarkInit ? 0.8 : 1.15
     );
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xf5f7fa, 1.45);
+    const keyLight = new THREE.DirectionalLight(0xf2efe8, 1.45);
     keyLight.position.set(5, 3, 5);
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(
-      isDarkInit ? 0x397bff : 0x2563eb,
+      isDarkInit ? 0xc9a66b : 0x896a39,
       isDarkInit ? 1.9 : 1.1
     );
     rimLight.position.set(-5, -2, -4);
@@ -382,7 +382,7 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
 
     const cageGeo = new THREE.SphereGeometry(GLOBE_RADIUS + 0.015, 36, 24);
     const cageMat = new THREE.MeshBasicMaterial({
-      color: isDarkInit ? 0x397bff : 0x2563eb,
+      color: isDarkInit ? 0xc9a66b : 0x896a39,
       wireframe: true,
       transparent: true,
       opacity: isDarkInit ? 0.06 : 0.09,
@@ -397,8 +397,8 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
       side: THREE.BackSide,
       blending: isDarkInit ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: {
-        uColorInner: { value: new THREE.Color(isDarkInit ? 0x397bff : 0x60a5fa) },
-        uColorOuter: { value: new THREE.Color(isDarkInit ? 0x4de4e8 : 0x0891b2) },
+        uColorInner: { value: new THREE.Color(isDarkInit ? 0xc9a66b : 0xa38554) },
+        uColorOuter: { value: new THREE.Color(isDarkInit ? 0xddbb82 : 0x7c6236) },
         uAlphaScale: { value: isDarkInit ? 0.72 : 0.24 },
       },
       vertexShader: `
@@ -431,9 +431,9 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     const orbitalRings: THREE.Mesh[] = [];
     const ringMaterials: THREE.MeshBasicMaterial[] = [];
     const ringConfigs = [
-      { radius: 2.38, tube: 0.0045, darkColor: 0x397bff, lightColor: 0x2563eb, opacity: isDarkInit ? 0.32 : 0.22, rx: 1.18, ry: 0.25 },
-      { radius: 2.66, tube: 0.0038, darkColor: 0x4de4e8, lightColor: 0x0891b2, opacity: isDarkInit ? 0.2 : 0.16, rx: 1.42, ry: -0.42 },
-      { radius: 2.92, tube: 0.003, darkColor: 0x397bff, lightColor: 0x60a5fa, opacity: isDarkInit ? 0.14 : 0.12, rx: 0.92, ry: 0.65 },
+      { radius: 2.38, tube: 0.0045, darkColor: 0xc9a66b, lightColor: 0x896a39, opacity: isDarkInit ? 0.32 : 0.22, rx: 1.18, ry: 0.25 },
+      { radius: 2.66, tube: 0.0038, darkColor: 0xddbb82, lightColor: 0x7c6236, opacity: isDarkInit ? 0.2 : 0.16, rx: 1.42, ry: -0.42 },
+      { radius: 2.92, tube: 0.003, darkColor: 0xc9a66b, lightColor: 0xa38554, opacity: isDarkInit ? 0.14 : 0.12, rx: 0.92, ry: 0.65 },
     ];
     ringConfigs.forEach((cfg) => {
       const rGeo = new THREE.TorusGeometry(cfg.radius, cfg.tube, 8, 128);
@@ -453,8 +453,8 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     const nodeGeo = new THREE.SphereGeometry(0.026, 12, 12);
     const nodeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const nodeInstances = new THREE.InstancedMesh(nodeGeo, nodeMat, allNodes.length);
-    const colorCyan = new THREE.Color(0x4de4e8);
-    const colorBlue = new THREE.Color(0x397bff);
+    const colorCyan = new THREE.Color(0xddbb82);
+    const colorBlue = new THREE.Color(0xc9a66b);
 
     allNodes.forEach((hub, idx) => {
       latLonToVec3(hub.lon, hub.lat, GLOBE_RADIUS + 0.02, _v1);
@@ -504,7 +504,7 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
       const arcGeo = new THREE.BufferGeometry().setFromPoints(pts);
       const isIntra = idx >= 8;
       const arcMat = new THREE.LineBasicMaterial({
-        color: isIntra ? (isDarkInit ? 0x4de4e8 : 0x0891b2) : isDarkInit ? 0x397bff : 0x2563eb,
+        color: isIntra ? (isDarkInit ? 0xddbb82 : 0x7c6236) : isDarkInit ? 0xc9a66b : 0x896a39,
         transparent: true,
         opacity: isIntra ? (isDarkInit ? 0.55 : 0.65) : isDarkInit ? 0.34 : 0.38,
       });
@@ -520,7 +520,7 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
 
     const packetCount = arcSpecs.length * 2;
     const packetGeo = new THREE.SphereGeometry(0.018, 8, 8);
-    const packetMat = new THREE.MeshBasicMaterial({ color: isDarkInit ? 0x4de4e8 : 0x0891b2 });
+    const packetMat = new THREE.MeshBasicMaterial({ color: isDarkInit ? 0xddbb82 : 0x7c6236 });
     const packetMesh = new THREE.InstancedMesh(packetGeo, packetMat, packetCount);
     packetMesh.frustumCulled = false;
     globeGroup.add(packetMesh);
@@ -538,7 +538,7 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
     const starMat = new THREE.PointsMaterial({
-      color: isDarkInit ? 0xa7b0c0 : 0x64748b,
+      color: isDarkInit ? 0xb5aea0 : 0x7c705d,
       size: 0.022,
       transparent: true,
       opacity: isDarkInit ? 0.45 : 0.22,
@@ -700,7 +700,7 @@ const HeroGlobe: React.FC<HeroGlobeProps> = ({ variant = 'hero', className = '' 
   if (webglUnavailable) {
     return (
       <div className={`w-full h-full flex items-center justify-center ${className}`}>
-        <div className="relative w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-br from-[#397BFF]/15 via-transparent to-[#4DE4E8]/15 flex items-center justify-center">
+        <div className="relative w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-br from-[#C9A66B]/15 via-transparent to-[#DDBB82]/15 flex items-center justify-center">
           <div className="w-3/4 h-3/4 rounded-full flex items-center justify-center">
             <div className="w-1/2 h-1/2 rounded-full" />
           </div>

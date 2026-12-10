@@ -139,7 +139,7 @@ function formatStatusLabel(status: string): { text: string; toneClass: string } 
   if (s === 'transcribing' || s === 'awaiting_reconciliation' || s === 'joining_call' || s === 'in_waiting_room') {
     return { text: s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), toneClass: 'text-amber-600 dark:text-amber-400' };
   }
-  return { text: s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), toneClass: 'text-[#2563EB] dark:text-[#4DE4E8]' };
+  return { text: s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), toneClass: 'text-[#896A39] dark:text-[#DDBB82]' };
 }
 
 function formatDuration(seconds?: number): string {
@@ -950,7 +950,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
     <div key={index} className="flex items-start gap-3 p-3.5 rounded-xl transition-colors">
       <div className="flex-1">
         <div className="flex items-center justify-between gap-2 mb-1">
-          <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] font-medium">{item.task}</p>
+          <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] font-medium">{item.task}</p>
           <span
             className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
               item.priority === 'High'
@@ -963,8 +963,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             {item.priority}
           </span>
         </div>
-        <div className="text-xs text-[#475569] dark:text-[#A7B0C0] flex items-center gap-2 font-mono-tabular">
-          <span>Owner: <strong className="text-[#0B1424] dark:text-[#F5F7FA]">{item.owner}</strong></span>
+        <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex items-center gap-2 font-mono-tabular">
+          <span>Owner: <strong className="text-[#171B1C] dark:text-[#F2EFE8]">{item.owner}</strong></span>
           <span aria-hidden="true">·</span>
           <span>Due: {item.deadline}</span>
         </div>
@@ -980,7 +980,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
       <span>
         {parts.map((part, i) =>
           part.toLowerCase() === searchTerm.toLowerCase() ? (
-            <span key={i} className="text-[#2563EB] dark:text-[#4DE4E8] font-bold px-1 rounded">
+            <span key={i} className="text-[#896A39] dark:text-[#DDBB82] font-bold px-1 rounded">
               {part}
             </span>
           ) : (
@@ -996,9 +996,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
       <div className="flex flex-col items-center justify-center h-full text-center animate-fade-in p-4">
         {isConnecting ? (
           <>
-            <div className="w-12 h-12 border-4 border-[#2563EB] dark:border-[#397BFF] border-t-transparent rounded-full animate-spin mb-4" />
-            <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Establishing Secure Link...</h2>
-            <p className="text-sm text-[#475569] dark:text-[#A7B0C0] mt-2">{connectionStatus}</p>
+            <div className="w-12 h-12 border-4 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin mb-4" />
+            <h2 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Establishing Secure Link...</h2>
+            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] mt-2">{connectionStatus}</p>
             <button onClick={handleStopLiveTranscription} className="mt-6 text-xs text-red-500 hover:text-red-400 font-semibold whitespace-nowrap shrink-0">
               Cancel
             </button>
@@ -1009,11 +1009,11 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               <div className="p-2.5 rounded-full">
                 <MicrophoneIcon className="w-5 h-5 text-red-500" />
               </div>
-              <h2 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Live Transcription Active</h2>
+              <h2 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Live Transcription Active</h2>
             </div>
-            <p className="mb-3 text-xs text-[#2563EB] dark:text-[#4DE4E8] font-semibold">Listening to System Audio</p>
-            <div className="w-full max-w-3xl h-96 rounded-2xl p-6 text-left overflow-y-auto font-mono text-xs text-[#0B1424] dark:text-[#F5F7FA] whitespace-pre-wrap relative custom-scrollbar">
-              {liveTranscript || <span className="text-[#475569] dark:text-[#A7B0C0] italic">Waiting for speech...</span>}
+            <p className="mb-3 text-xs text-[#896A39] dark:text-[#DDBB82] font-semibold">Listening to System Audio</p>
+            <div className="w-full max-w-3xl h-96 rounded-2xl p-6 text-left overflow-y-auto font-mono text-xs text-[#171B1C] dark:text-[#F2EFE8] whitespace-pre-wrap relative custom-scrollbar">
+              {liveTranscript || <span className="text-[#5C5447] dark:text-[#B5AEA0] italic">Waiting for speech...</span>}
               <div ref={transcriptEndRef} />
             </div>
             <button
@@ -1294,8 +1294,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         onClick={() => { setMode('agent'); setError(null); }}
         className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
           mode === 'agent'
-            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
         }`}
       >
         Meeting Agent
@@ -1304,8 +1304,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         onClick={() => { setMode('analytics'); setError(null); }}
         className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
           mode === 'analytics'
-            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
         }`}
       >
         <BarChart3 className="w-3.5 h-3.5" />
@@ -1315,8 +1315,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         onClick={() => { setMode('live'); setError(null); }}
         className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
           mode === 'live'
-            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
         }`}
       >
         Browser Capture
@@ -1325,8 +1325,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         onClick={() => { setMode('upload'); setError(null); }}
         className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
           mode === 'upload'
-            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
         }`}
       >
         Upload Transcript
@@ -1335,8 +1335,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         onClick={() => { setMode('schedule'); setError(null); }}
         className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
           mode === 'schedule'
-            ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-            : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+            ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+            : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
         }`}
       >
         Schedule & Auto-Join
@@ -1360,8 +1360,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
       <div className="flex flex-col h-full animate-fade-in p-4 lg:p-6">
         <div className="flex-shrink-0 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
           <div>
-            <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Meeting Scheduler</h1>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+            <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Meeting Scheduler</h1>
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">
               Schedule upcoming sessions with automatic MeetingBaaS agent join and transcription.
             </p>
           </div>
@@ -1373,19 +1373,19 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             <div className="space-y-4">
               <div className="p-5 rounded-2xl">
                 <div className="flex justify-between items-center mb-4">
-                  <button onClick={() => changeMonth(-1)} className="text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] px-2">
+                  <button onClick={() => changeMonth(-1)} className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] px-2">
                     &lt;
                   </button>
-                  <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     {currentMonth.toLocaleDateString('default', { month: 'long', year: 'numeric' })}
                   </h3>
-                  <button onClick={() => changeMonth(1)} className="text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] px-2">
+                  <button onClick={() => changeMonth(1)} className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] px-2">
                     &gt;
                   </button>
                 </div>
                 <div className="grid grid-cols-7 gap-1 text-center text-xs font-mono-tabular">
                   {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => (
-                    <div key={day} className="text-[#475569] dark:text-[#A7B0C0] font-semibold py-1">
+                    <div key={day} className="text-[#5C5447] dark:text-[#B5AEA0] font-semibold py-1">
                       {day}
                     </div>
                   ))}
@@ -1403,12 +1403,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         key={day}
                         className={`py-1.5 rounded-lg relative cursor-default ${
                           isToday
-                            ? 'text-[#2563EB] dark:text-[#4DE4E8] font-bold'
-                            : 'text-[#0B1424] dark:text-[#F5F7FA]'
+                            ? 'text-[#896A39] dark:text-[#DDBB82] font-bold'
+                            : 'text-[#171B1C] dark:text-[#F2EFE8]'
                         } ${hasMeeting ? '' : ''}`}
                       >
                         {day}
-                        {hasMeeting && <div className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full" />}
+                        {hasMeeting && <div className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-[#896A39] dark:bg-[#C9A66B] rounded-full" />}
                       </div>
                     );
                   })}
@@ -1416,9 +1416,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               </div>
 
               <div className="p-5 rounded-2xl h-64 overflow-y-auto custom-scrollbar">
-                <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-3">Upcoming Sessions</h3>
+                <h3 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-3">Upcoming Sessions</h3>
                 {scheduledMeetings.length === 0 ? (
-                  <p className="text-[#475569] dark:text-[#A7B0C0] text-xs italic text-center mt-8">No upcoming meetings scheduled.</p>
+                  <p className="text-[#5C5447] dark:text-[#B5AEA0] text-xs italic text-center mt-8">No upcoming meetings scheduled.</p>
                 ) : (
                   <div className="space-y-2">
                     {scheduledMeetings.map((meeting) => (
@@ -1427,8 +1427,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         className="flex justify-between items-start p-3 rounded-xl group transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] truncate">{meeting.title}</p>
-                          <div className="flex items-center gap-3 mt-1 text-[11px] text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+                          <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] truncate">{meeting.title}</p>
+                          <div className="flex items-center gap-3 mt-1 text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
                             <span className="flex items-center gap-1">
                               <CalendarIcon className="w-3 h-3" />
                               {new Date(meeting.scheduled_at).toLocaleDateString()}
@@ -1441,7 +1441,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         </div>
                         <button
                           onClick={() => handleDeleteMeeting(meeting.id)}
-                          className="text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1"
+                          className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity p-1"
                         >
                           <TrashIcon className="w-4 h-4" />
                         </button>
@@ -1453,54 +1453,54 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             </div>
 
             <div className="p-5 rounded-2xl h-fit">
-              <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-4">Schedule Meeting & Agent</h3>
+              <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-4">Schedule Meeting & Agent</h3>
               <div className="space-y-3.5">
                 <div>
-                  <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Meeting Title</label>
+                  <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Meeting Title</label>
                   <input
                     type="text"
                     value={newMeetingTitle}
                     onChange={(e) => setNewMeetingTitle(e.target.value)}
                     placeholder="e.g., West Africa Q3 Expansion Review"
-                    className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                    className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Date</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Date</label>
                     <input
                       type="date"
                       value={newMeetingDate}
                       onChange={(e) => setNewMeetingDate(e.target.value)}
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Time</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Time</label>
                     <input
                       type="time"
                       value={newMeetingTime}
                       onChange={(e) => setNewMeetingTime(e.target.value)}
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Meeting Link (Zoom, Meet, Teams)</label>
+                  <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Meeting Link (Zoom, Meet, Teams)</label>
                   <input
                     type="url"
                     value={newMeetingLink}
                     onChange={(e) => setNewMeetingLink(e.target.value)}
                     placeholder="https://meet.google.com/..."
-                    className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                    className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                   />
                 </div>
-                <label className="flex items-center gap-2.5 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer pt-1">
+                <label className="flex items-center gap-2.5 text-xs text-[#5C5447] dark:text-[#B5AEA0] cursor-pointer pt-1">
                   <input
                     type="checkbox"
                     checked={autoDeployScheduledBot}
                     onChange={(e) => setAutoDeployScheduledBot(e.target.checked)}
-                    className="rounded text-[#2563EB]"
+                    className="rounded accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                   <span>Auto-deploy MeetingBaaS agent to join at scheduled time</span>
                 </label>
@@ -1510,7 +1510,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 <button
                   onClick={handleScheduleMeeting}
                   disabled={isScheduling}
-                  className="w-full py-2.5 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-50 transition-colors text-xs mt-1 whitespace-nowrap shrink-0"
+                  className="w-full py-2.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 transition-colors text-xs mt-1 whitespace-nowrap shrink-0"
                 >
                   {isScheduling ? 'Scheduling...' : 'Add to Schedule'}
                 </button>
@@ -1528,12 +1528,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         {/* Top bar header */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-6 flex-shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[#2563EB] dark:text-[#4DE4E8]">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center text-[#896A39] dark:text-[#DDBB82]">
               <MeetingIcon className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Meeting Insights</h1>
-              <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+              <h1 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Meeting Insights</h1>
+              <div className="flex items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                 <span>Autonomous Meeting Agent</span>
                 <span aria-hidden="true">·</span>
                 <span>Live Transcription & Streaming</span>
@@ -1555,25 +1555,25 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
-                    <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Deploy Meeting Agent</h2>
+                    <Bot className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
+                    <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Deploy Meeting Agent</h2>
                   </div>
-                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                  <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                     {agentConfig?.configured ? 'Agent Key Active' : 'Key Missing'}
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Meeting Link</label>
+                  <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Meeting Link</label>
                   <div className="relative">
                     <input
                       type="url"
                       value={meetingLink}
                       onChange={(e) => setMeetingLink(e.target.value)}
                       placeholder="https://meet.google.com/abc-defg-hij or Zoom / Teams"
-                      className="w-full p-2.5 pr-16 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] outline-none"
+                      className="w-full p-2.5 pr-16 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                     />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#475569] dark:text-[#A7B0C0]">
+                    <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-[#5C5447] dark:text-[#B5AEA0]">
                       <ZoomIcon className="w-3.5 h-3.5" />
                       <TeamsIcon className="w-3.5 h-3.5" />
                     </div>
@@ -1582,24 +1582,24 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Agent Name</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Agent Name</label>
                     <input
                       type="text"
                       value={botName}
                       onChange={(e) => setBotName(e.target.value)}
                       placeholder="Olho Cultural Agent"
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">STT Provider</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">STT Provider</label>
                     <select
                       value={sttProvider}
                       onChange={(e) => setSttProvider(e.target.value as MeetingAgentProvider)}
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                     >
                       {PROVIDER_OPTIONS.map((p) => (
-                        <option key={p.id} value={p.id}>
+                        <option key={p.id} value={p.id} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                           {p.label}
                         </option>
                       ))}
@@ -1609,38 +1609,38 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Streaming Mode</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Streaming Mode</label>
                     <select
                       value={streamingMode}
                       onChange={(e) => setStreamingMode(e.target.value as MeetingStreamingMode)}
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                     >
-                      <option value="transcription">Managed Live Transcript (WS)</option>
-                      <option value="audio">16kHz PCM Audio + Gemini Scribe</option>
-                      <option value="none">Post-Call Batch Transcription</option>
+                      <option value="transcription" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Managed Live Transcript (WS)</option>
+                      <option value="audio" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">16kHz PCM Audio + Gemini Scribe</option>
+                      <option value="none" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Post-Call Batch Transcription</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">Spoken Language Hint</label>
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">Spoken Language Hint</label>
                     <select
                       value={sttLanguage}
                       onChange={(e) => setSttLanguage(e.target.value)}
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                     >
-                      <option value="">Auto-Detect Language</option>
-                      <option value="en">English (en)</option>
-                      <option value="fr">French (fr)</option>
-                      <option value="pt">Portuguese (pt)</option>
-                      <option value="es">Spanish (es)</option>
-                      <option value="ar">Arabic (ar)</option>
-                      <option value="sw">Swahili (sw)</option>
+                      <option value="" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Auto-Detect Language</option>
+                      <option value="en" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">English (en)</option>
+                      <option value="fr" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">French (fr)</option>
+                      <option value="pt" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Portuguese (pt)</option>
+                      <option value="es" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Spanish (es)</option>
+                      <option value="ar" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Arabic (ar)</option>
+                      <option value="sw" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Swahili (sw)</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1">
+                    <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1">
                       Custom Vocabulary
                     </label>
                     <input
@@ -1648,7 +1648,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                       value={customVocab}
                       onChange={(e) => setCustomVocab(e.target.value)}
                       placeholder="AfCFTA, M-Pesa, Olho AI"
-                      className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                      className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                     />
                   </div>
                   <LanguageSelector label="Generate Summary In" languages={LANGUAGES} value={summaryLang} onChange={setSummaryLang} />
@@ -1664,7 +1664,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 <button
                   type="submit"
                   disabled={isDeployingBot || !agentConfig?.configured}
-                  className="w-full py-2.5 px-4 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-50 text-[#F5F7FA] text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="w-full py-2.5 px-4 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>{isDeployingBot ? 'Dispatching Agent...' : 'Deploy Meeting Agent'}</span>
@@ -1675,14 +1675,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               <div className="rounded-2xl p-5 flex-1 min-h-[260px] flex flex-col">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Agent Sessions</h3>
-                    {syncNote && <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">{syncNote}</p>}
+                    <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Agent Sessions</h3>
+                    {syncNote && <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">{syncNote}</p>}
                   </div>
                   <button
                     type="button"
                     onClick={handleSyncBots}
                     disabled={isSyncingBots}
-                    className="px-2.5 py-1.5 text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-2.5 py-1.5 text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBots ? 'animate-spin' : ''}`} />
                     <span>Sync</span>
@@ -1691,9 +1691,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
 
                 {bots.length === 0 ? (
                   <div className="flex-1 flex flex-col items-center justify-center text-center py-8 px-4">
-                    <Bot className="w-7 h-7 text-[#475569]/60 dark:text-[#A7B0C0]/60 mb-2" />
-                    <p className="text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA]">No active or recorded agent runs</p>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-xs">
+                    <Bot className="w-7 h-7 text-[#5C5447]/60 dark:text-[#B5AEA0]/60 mb-2" />
+                    <p className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8]">No active or recorded agent runs</p>
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-xs">
                       Paste a Zoom, Google Meet, or Microsoft Teams URL above to join automatically, stream live utterances, and extract cultural insights.
                     </p>
                   </div>
@@ -1712,14 +1712,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                           onClick={() => setSelectedBotId(bot.bot_id)}
                           className={`p-3 rounded-xl cursor-pointer transition-colors ${
                             isSelected
-                              ? 'text-[#2563EB] dark:text-[#4DE4E8]'
+                              ? 'text-[#896A39] dark:text-[#DDBB82]'
                               : ''
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] truncate">{bot.bot_name}</p>
-                              <div className="flex items-center flex-wrap gap-1.5 text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1 font-mono-tabular">
+                              <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] truncate">{bot.bot_name}</p>
+                              <div className="flex items-center flex-wrap gap-1.5 text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1 font-mono-tabular">
                                 <span className={`font-semibold ${statusMeta.toneClass}`}>{statusMeta.text}</span>
                                 <span aria-hidden="true">·</span>
                                 <span>{bot.platform.toUpperCase()}</span>
@@ -1738,7 +1738,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                 type="button"
                                 onClick={() => handleRefreshSingleBot(bot.bot_id)}
                                 title="Refresh Bot Status"
-                                className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-lg"
+                                className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-lg"
                               >
                                 <RefreshCw className="w-3.5 h-3.5" />
                               </button>
@@ -1771,8 +1771,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     onClick={() => setAgentSubTab('stream')}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                       agentSubTab === 'stream'
-                        ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     <Radio className="w-3.5 h-3.5" />
@@ -1783,8 +1783,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     onClick={() => setAgentSubTab('events')}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                       agentSubTab === 'events'
-                        ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     <Webhook className="w-3.5 h-3.5" />
@@ -1797,7 +1797,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     type="button"
                     onClick={() => handleAnalyzeBotTranscript(selectedBot)}
                     disabled={isLoading}
-                    className="px-3.5 py-1.5 dark:bg-[#F5F7FA] text-white dark:text-[#0B1424] text-xs font-semibold rounded-lg hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="px-3.5 py-1.5 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-xs font-semibold rounded-lg disabled:opacity-50 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>{isLoading ? 'Analyzing...' : 'Load Transcript & Analyze'}</span>
@@ -1809,9 +1809,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 selectedBot ? (
                   <div className="flex-1 flex flex-col min-h-0 space-y-4">
                     {/* Selected Bot Metadata Strip */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
                       <div className="flex items-center flex-wrap gap-2">
-                        <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{selectedBot.bot_name}</span>
+                        <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{selectedBot.bot_name}</span>
                         <span aria-hidden="true">·</span>
                         <span>ID {selectedBot.bot_id.slice(0, 8)}</span>
                         <span aria-hidden="true">·</span>
@@ -1832,7 +1832,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         <button
                           type="button"
                           onClick={() => retryMeetingBotCallback(selectedBot.bot_id)}
-                          className="text-xs text-[#2563EB] dark:text-[#4DE4E8] hover:underline font-sans whitespace-nowrap shrink-0"
+                          className="text-xs text-[#896A39] dark:text-[#DDBB82] hover:underline font-sans whitespace-nowrap shrink-0"
                         >
                           Retry Callback
                         </button>
@@ -1842,7 +1842,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     {/* Active Speakers Strip */}
                     {selectedBot.speakers && selectedBot.speakers.length > 0 && (
                       <div className="flex items-center gap-2 flex-wrap py-2 text-xs">
-                        <span className="flex items-center gap-1 text-[#475569] dark:text-[#A7B0C0] font-medium">
+                        <span className="flex items-center gap-1 text-[#5C5447] dark:text-[#B5AEA0] font-medium">
                           <Users className="w-3.5 h-3.5" /> Speakers:
                         </span>
                         {selectedBot.speakers.map((sp, idx) => (
@@ -1850,8 +1850,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                             key={`${sp.name}-${idx}`}
                             className={`font-medium ${
                               sp.isSpeaking
-                                ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                                : 'text-[#475569] dark:text-[#A7B0C0]'
+                                ? 'text-[#896A39] dark:text-[#DDBB82]'
+                                : 'text-[#5C5447] dark:text-[#B5AEA0]'
                             }`}
                           >
                             {sp.name}
@@ -1866,11 +1866,11 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     <div className="flex-1 min-h-[220px] rounded-xl p-4 overflow-y-auto custom-scrollbar space-y-2.5">
                       {selectedBot.live_utterances.length === 0 && !selectedBot.transcript_text && !selectedBot.interim_text ? (
                         <div className="h-full flex flex-col items-center justify-center text-center py-8">
-                          <Activity className="w-6 h-6 text-[#475569]/50 dark:text-[#A7B0C0]/50 mb-2" />
-                          <p className="text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA]">
+                          <Activity className="w-6 h-6 text-[#5C5447]/50 dark:text-[#B5AEA0]/50 mb-2" />
+                          <p className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                             Waiting for live speech segments or post-call artifacts
                           </p>
-                          <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-sm">
+                          <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-sm">
                             Once the bot is admitted to the call, speaker-labelled utterances stream here in real time.
                           </p>
                         </div>
@@ -1878,8 +1878,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         <>
                           {selectedBot.live_utterances.map((u, idx) => (
                             <div key={idx} className="text-xs leading-relaxed">
-                              <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
-                                <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8] font-sans">{u.speaker}</span>
+                              <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
+                                <span className="font-semibold text-[#896A39] dark:text-[#DDBB82] font-sans">{u.speaker}</span>
                                 {typeof u.start === 'number' && (
                                   <>
                                     <span aria-hidden="true">·</span>
@@ -1893,18 +1893,18 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                   </>
                                 )}
                               </div>
-                              <p className="text-[#0B1424] dark:text-[#F5F7FA] mt-0.5">{u.text}</p>
+                              <p className="text-[#171B1C] dark:text-[#F2EFE8] mt-0.5">{u.text}</p>
                             </div>
                           ))}
                           {selectedBot.interim_text && (
-                            <div className="text-xs italic text-[#475569] dark:text-[#A7B0C0] pt-1">
+                            <div className="text-xs italic text-[#5C5447] dark:text-[#B5AEA0] pt-1">
                               {selectedBot.interim_text}
                             </div>
                           )}
                           <div ref={transcriptEndRef} />
                         </>
                       ) : (
-                        <pre className="whitespace-pre-wrap text-xs font-mono text-[#0B1424] dark:text-[#F5F7FA]">
+                        <pre className="whitespace-pre-wrap text-xs font-mono text-[#171B1C] dark:text-[#F2EFE8]">
                           {selectedBot.transcript_text}
                         </pre>
                       )}
@@ -1915,14 +1915,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                         {selectedBot.chat_messages.length > 0 && (
                           <div className="rounded-xl p-3 max-h-36 overflow-y-auto custom-scrollbar">
-                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-2">
-                              <MessageSquare className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8]" />
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-2">
+                              <MessageSquare className="w-3.5 h-3.5 text-[#896A39] dark:text-[#DDBB82]" />
                               <span>Meeting Chat ({selectedBot.chat_messages.length})</span>
                             </div>
                             <div className="space-y-1.5">
                               {selectedBot.chat_messages.map((m) => (
-                                <p key={m.message_id} className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
-                                  <strong className="text-[#0B1424] dark:text-[#F5F7FA]">{m.sender_name}:</strong> {m.text}
+                                <p key={m.message_id} className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
+                                  <strong className="text-[#171B1C] dark:text-[#F2EFE8]">{m.sender_name}:</strong> {m.text}
                                 </p>
                               ))}
                             </div>
@@ -1931,14 +1931,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
 
                         {Object.values(selectedBot.artifacts).some(Boolean) && (
                           <div className="rounded-xl p-3">
-                            <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-2">Presigned Artifacts (4h TTL)</p>
+                            <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-2">Presigned Artifacts (4h TTL)</p>
                             <div className="flex flex-wrap gap-2 text-xs">
                               {selectedBot.artifacts.mp4 && (
                                 <a
                                   href={selectedBot.artifacts.mp4}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] hover:underline"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Video MP4</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -1949,7 +1949,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                   href={selectedBot.artifacts.audio}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] hover:underline"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Audio</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -1960,7 +1960,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                   href={selectedBot.artifacts.transcription}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] hover:underline"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Transcript JSON</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -1971,7 +1971,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                   href={selectedBot.artifacts.diarization}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#2563EB] dark:text-[#4DE4E8] hover:underline"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Diarization</span>
                                   <ExternalLink className="w-3 h-3" />
@@ -1985,9 +1985,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   </div>
                 ) : (
                   <div className="flex-1 flex flex-col items-center justify-center text-center py-12 px-4">
-                    <Radio className="w-7 h-7 text-[#475569]/50 dark:text-[#A7B0C0]/50 mb-2" />
-                    <p className="text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA]">No Agent Selected</p>
-                    <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-sm">
+                    <Radio className="w-7 h-7 text-[#5C5447]/50 dark:text-[#B5AEA0]/50 mb-2" />
+                    <p className="text-sm font-medium text-[#171B1C] dark:text-[#F2EFE8]">No Agent Selected</p>
+                    <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-sm">
                       Deploy a MeetingBaaS v2 agent on the left or click Sync to inspect live streaming transcripts, speaker states, and presigned artifacts.
                     </p>
                   </div>
@@ -1996,7 +1996,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 <div className="flex-1 flex flex-col min-h-0 space-y-4">
                   {/* Infrastructure Endpoints */}
                   <div className="space-y-2.5 rounded-xl p-4">
-                    <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">MeetingBaaS v2 Infrastructure Endpoints</p>
+                    <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">MeetingBaaS v2 Infrastructure Endpoints</p>
                     {[
                       { key: 'webhook', label: 'Account Webhook (SVIX)', val: agentConfig?.webhookEndpoint || '' },
                       { key: 'callback', label: 'Per-Bot Callback (x-mb-secret)', val: agentConfig?.callbackEndpoint || '' },
@@ -2004,15 +2004,15 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     ].map((row) => (
                       <div key={row.key} className="flex items-center justify-between gap-3 text-xs">
                         <div className="min-w-0">
-                          <span className="text-[#475569] dark:text-[#A7B0C0] block text-[11px]">{row.label}</span>
-                          <code className="font-mono text-[11px] text-[#0B1424] dark:text-[#F5F7FA] truncate block">
+                          <span className="text-[#5C5447] dark:text-[#B5AEA0] block text-[11px]">{row.label}</span>
+                          <code className="font-mono text-[11px] text-[#171B1C] dark:text-[#F2EFE8] truncate block">
                             {row.val}
                           </code>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleCopyValue(row.key, row.val)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap shrink-0"
+                          className="px-2.5 py-1 rounded-lg text-[11px] text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1 whitespace-nowrap shrink-0"
                         >
                           {copiedEndpoint === row.key ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                           <span>{copiedEndpoint === row.key ? 'Copied' : 'Copy'}</span>
@@ -2024,12 +2024,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   {/* Live Webhook & Stream Log Table */}
                   <div className="flex-1 min-h-[200px] rounded-xl overflow-hidden flex flex-col">
                     <div className="px-4 py-2.5 flex items-center justify-between">
-                      <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Incoming Webhook & Stream Events</span>
-                      <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">{webhookLogs.length} events</span>
+                      <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Incoming Webhook & Stream Events</span>
+                      <span className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">{webhookLogs.length} events</span>
                     </div>
                     <div className="flex-1 overflow-y-auto custom-scrollbar">
                       {webhookLogs.length === 0 ? (
-                        <p className="text-xs text-[#475569] dark:text-[#A7B0C0] text-center py-8">
+                        <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] text-center py-8">
                           No webhook or streaming events recorded in this server session yet.
                         </p>
                       ) : (
@@ -2037,19 +2037,19 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                           <div key={log.id} className="px-4 py-2.5 text-xs flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 font-mono-tabular">
-                                <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{log.event}</span>
+                                <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">{log.event}</span>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-[#475569] dark:text-[#A7B0C0]">{log.source}</span>
+                                <span className="text-[#5C5447] dark:text-[#B5AEA0]">{log.source}</span>
                                 {log.bot_id && (
                                   <>
                                     <span aria-hidden="true">·</span>
-                                    <span className="text-[#475569] dark:text-[#A7B0C0]">{log.bot_id.slice(0, 8)}</span>
+                                    <span className="text-[#5C5447] dark:text-[#B5AEA0]">{log.bot_id.slice(0, 8)}</span>
                                   </>
                                 )}
                               </div>
-                              <p className="text-[#0B1424] dark:text-[#F5F7FA] mt-0.5 truncate">{log.summary}</p>
+                              <p className="text-[#171B1C] dark:text-[#F2EFE8] mt-0.5 truncate">{log.summary}</p>
                             </div>
-                            <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap shrink-0">
+                            <span className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap shrink-0">
                               {new Date(log.received_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                             </span>
                           </div>
@@ -2066,16 +2066,16 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         {mode === 'live' && (
           <div className="max-w-xl w-full mx-auto rounded-2xl p-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">Meeting Link (Optional Reference)</label>
+              <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1.5">Meeting Link (Optional Reference)</label>
               <div className="relative">
                 <input
                   type="url"
                   value={meetingLink}
                   onChange={(e) => setMeetingLink(e.target.value)}
                   placeholder="Paste your Zoom, Teams, or Meet link here..."
-                  className="w-full p-3 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                  className="w-full p-3 rounded-xl text-sm text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
                 />
-                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 text-[#475569] dark:text-[#A7B0C0]">
+                <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-2 text-[#5C5447] dark:text-[#B5AEA0]">
                   <ZoomIcon className="w-4 h-4" />
                   <TeamsIcon className="w-4 h-4" />
                 </div>
@@ -2084,14 +2084,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
 
             <LanguageSelector label="Generate Summary In" languages={LANGUAGES} value={summaryLang} onChange={setSummaryLang} />
 
-            <div className="p-3.5 rounded-xl text-xs text-[#475569] dark:text-[#A7B0C0]">
-              <strong className="text-[#2563EB] dark:text-[#4DE4E8]">Browser Audio Capture:</strong> Select the meeting window or browser tab and enable{' '}
+            <div className="p-3.5 rounded-xl text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+              <strong className="text-[#896A39] dark:text-[#DDBB82]">Browser Audio Capture:</strong> Select the meeting window or browser tab and enable{' '}
               <strong>"Share audio"</strong> when prompted.
             </div>
 
             <button
               onClick={handleStartLiveTranscription}
-              className="w-full py-3 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all text-sm whitespace-nowrap shrink-0"
+              className="w-full py-3 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-all text-sm whitespace-nowrap shrink-0"
             >
               Start Browser Audio Capture
             </button>
@@ -2102,19 +2102,19 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         {mode === 'upload' && (
           <div className="max-w-xl w-full mx-auto rounded-2xl p-6 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">Transcript Content</label>
+              <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1.5">Transcript Content</label>
               <textarea
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
                 placeholder="Paste meeting transcript text directly..."
-                className="w-full p-3 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-none h-36 custom-scrollbar"
+                className="w-full p-3 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none resize-none h-36 custom-scrollbar"
               />
             </div>
 
-            <div className="text-center text-xs text-[#475569] dark:text-[#A7B0C0]">or</div>
+            <div className="text-center text-xs text-[#5C5447] dark:text-[#B5AEA0]">or</div>
 
             <label className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl cursor-pointer transition-all group">
-              <span className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] group-hover:text-[#0B1424] dark:group-hover:text-[#F5F7FA] transition-colors">
+              <span className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] group-hover:text-[#171B1C] dark:group-hover:text-[#F2EFE8] transition-colors">
                 {fileName ? `Selected: ${fileName}` : 'Upload .txt file'}
               </span>
               <input type="file" className="hidden" onChange={handleFileChange} accept=".txt" />
@@ -2125,7 +2125,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             <button
               onClick={() => handleGenerate()}
               disabled={isLoading || !transcript.trim()}
-              className="w-full py-3 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] font-semibold rounded-xl hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm whitespace-nowrap shrink-0"
+              className="w-full py-3 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] font-semibold rounded-xl hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm whitespace-nowrap shrink-0"
             >
               {isLoading ? 'Generating...' : 'Generate Summary'}
             </button>
@@ -2139,24 +2139,24 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl p-4">
               <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <div className="relative flex-1 min-w-[200px] max-w-xs">
-                  <SearchIcon className="w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <SearchIcon className="w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={analyticsSearch}
                     onChange={(e) => setAnalyticsSearch(e.target.value)}
                     placeholder="Filter by speaker, session, or language..."
-                    className="w-full pl-8 pr-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+                    className="w-full pl-8 pr-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
 
                 <select
                   value={analyticsLangFilter}
                   onChange={(e) => setAnalyticsLangFilter(e.target.value)}
-                  className="px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="px-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                 >
-                  <option value="all">All Languages</option>
+                  <option value="all" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">All Languages</option>
                   {combinedAnalytics.availableLanguages.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
+                    <option key={lang.code} value={lang.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                       {lang.name} ({lang.code})
                     </option>
                   ))}
@@ -2165,12 +2165,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 <select
                   value={analyticsSourceFilter}
                   onChange={(e) => setAnalyticsSourceFilter(e.target.value as 'all' | 'agent' | 'live' | 'upload')}
-                  className="px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="px-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                 >
-                  <option value="all">All Sources</option>
-                  <option value="agent">Meeting Agent</option>
-                  <option value="live">Browser Capture</option>
-                  <option value="upload">Uploaded Transcripts</option>
+                  <option value="all" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">All Sources</option>
+                  <option value="agent" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Meeting Agent</option>
+                  <option value="live" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Browser Capture</option>
+                  <option value="upload" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Uploaded Transcripts</option>
                 </select>
               </div>
 
@@ -2179,7 +2179,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   type="button"
                   onClick={loadAnalyticsData}
                   disabled={isLoadingAnalytics}
-                  className="px-3 py-2 rounded-xl text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3 py-2 rounded-xl text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAnalytics ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
@@ -2188,7 +2188,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   type="button"
                   onClick={handleExportAnalyticsCsv}
                   disabled={combinedAnalytics.totalMeetings === 0}
-                  className="px-3 py-2 dark:bg-[#F5F7FA] text-white dark:text-[#0B1424] rounded-xl text-xs font-semibold hover:opacity-90 disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="px-3 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-xl text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Export CSV</span>
@@ -2204,7 +2204,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             )}
 
             {serverAnalytics?.note && (
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] px-1">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] px-1">
                 {serverAnalytics.note}
               </p>
             )}
@@ -2212,53 +2212,53 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             {/* 4-Column KPI Summary Strip */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <div className="flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   <span>Processed Minutes</span>
-                  <Clock className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Clock className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                 </div>
-                <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-2">
+                <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-2">
                   {combinedAnalytics.totalMinutes.toFixed(1)} min
                 </p>
-                <p className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] mt-1">
+                <p className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] mt-1">
                   {formatReadableDuration(combinedAnalytics.totalSeconds)} total audio
                 </p>
               </div>
 
               <div className="rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <div className="flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   <span>Processed Meetings</span>
-                  <FileText className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <FileText className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                 </div>
-                <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-2">
+                <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-2">
                   {combinedAnalytics.totalMeetings}
                 </p>
-                <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1">
+                <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1">
                   Agent · Capture · Uploaded
                 </p>
               </div>
 
               <div className="rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <div className="flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   <span>Languages Tracked</span>
-                  <Globe className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Globe className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                 </div>
-                <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-2">
+                <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-2">
                   {combinedAnalytics.totalLanguages}
                 </p>
-                <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1">
+                <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1">
                   Detected spoken languages
                 </p>
               </div>
 
               <div className="rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <div className="flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   <span>Tracked Speakers</span>
-                  <Users className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Users className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                 </div>
-                <p className="text-2xl font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-2">
+                <p className="text-2xl font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-2">
                   {combinedAnalytics.totalSpeakers}
                 </p>
-                <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-1">
+                <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-1">
                   Unique diarized voices
                 </p>
               </div>
@@ -2271,25 +2271,25 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               </div>
             ) : combinedAnalytics.totalMeetings === 0 ? (
               <div className="rounded-2xl py-14 px-6 text-center">
-                <BarChart3 className="w-8 h-8 text-[#475569]/50 dark:text-[#A7B0C0]/50 mx-auto mb-3" />
-                <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <BarChart3 className="w-8 h-8 text-[#5C5447]/50 dark:text-[#B5AEA0]/50 mx-auto mb-3" />
+                <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   No processed meeting analytics yet
                 </h2>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1.5 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1.5 max-w-md mx-auto leading-relaxed">
                   Deploy a MeetingBaaS agent, record browser audio, or analyze an uploaded transcript to track processed meeting minutes and speaker talk time across languages.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5 mt-5">
                   <button
                     type="button"
                     onClick={() => setMode('agent')}
-                    className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA] text-xs font-semibold rounded-xl hover:opacity-95 whitespace-nowrap shrink-0"
+                    className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-xs font-semibold rounded-xl whitespace-nowrap shrink-0"
                   >
                     Deploy Meeting Agent
                   </button>
                   <button
                     type="button"
                     onClick={() => setMode('upload')}
-                    className="px-4 py-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] rounded-xl whitespace-nowrap shrink-0"
+                    className="px-4 py-2 text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] rounded-xl whitespace-nowrap shrink-0"
                   >
                     Upload Transcript
                   </button>
@@ -2302,10 +2302,10 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   <div className="lg:col-span-5 rounded-2xl p-5 flex flex-col">
                     <div className="flex items-center justify-between gap-2 pb-3 mb-4">
                       <div>
-                        <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                           Processed Minutes by Language
                         </h2>
-                        <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                        <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                           Click a language to filter speaker breakdown
                         </p>
                       </div>
@@ -2313,7 +2313,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                         <button
                           type="button"
                           onClick={() => setAnalyticsLangFilter('all')}
-                          className="text-[11px] font-semibold text-[#2563EB] dark:text-[#4DE4E8] hover:underline whitespace-nowrap shrink-0"
+                          className="text-[11px] font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline whitespace-nowrap shrink-0"
                         >
                           Clear filter
                         </button>
@@ -2340,26 +2340,26 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                           >
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] truncate">
+                                <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8] truncate">
                                   {lang.languageName}
                                 </span>
-                                <span className="text-[#475569] dark:text-[#A7B0C0] font-mono-tabular text-[11px]">
+                                <span className="text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular text-[11px]">
                                   ({lang.languageCode})
                                 </span>
                               </div>
-                              <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA] whitespace-nowrap shrink-0">
+                              <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8] whitespace-nowrap shrink-0">
                                 {lang.processedMinutes.toFixed(1)} min · {lang.sharePercent}%
                               </span>
                             </div>
 
-                            <div className="w-full h-2 bg-slate-900/10 dark:bg-white/10 rounded-full overflow-hidden mt-2">
+                            <div className="w-full h-2 bg-[#E8E2D5] dark:bg-white/10 rounded-full overflow-hidden mt-2">
                               <div
-                                className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full transition-all duration-500"
+                                className="h-full bg-[#896A39] dark:bg-[#C9A66B] rounded-full transition-all duration-500"
                                 style={{ width: `${Math.max(4, lang.sharePercent)}%` }}
                               />
                             </div>
 
-                            <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] mt-1.5">
+                            <div className="flex items-center gap-2 text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] mt-1.5">
                               <span>{lang.meetingsCount} {lang.meetingsCount === 1 ? 'meeting' : 'meetings'}</span>
                               <span aria-hidden="true">·</span>
                               <span>{lang.speakersCount} {lang.speakersCount === 1 ? 'speaker' : 'speakers'}</span>
@@ -2376,10 +2376,10 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   <div className="lg:col-span-7 rounded-2xl p-5 flex flex-col">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3">
                       <div>
-                        <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                           Speaker Talk Time Across Languages
                         </h2>
-                        <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                        <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                           Time attributed per speaker and spoken language
                         </p>
                       </div>
@@ -2390,7 +2390,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                             prev === 'talkSeconds' ? 'utterances' : prev === 'utterances' ? 'speaker' : 'talkSeconds'
                           )
                         }
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <ArrowUpDown className="w-3 h-3" />
                         <span>
@@ -2400,14 +2400,14 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     </div>
 
                     {combinedAnalytics.bySpeakerAcrossLanguages.length === 0 ? (
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-10 text-center">
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] py-10 text-center">
                         No speaker-attributed utterances detected in the selected filter.
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                           <thead>
-                            <tr className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">
+                            <tr className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
                               <th className="py-2 pr-3">Speaker</th>
                               <th className="py-2 px-3">Language</th>
                               <th className="py-2 px-3 text-right">Turns</th>
@@ -2418,28 +2418,28 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                           <tbody className="text-xs">
                             {combinedAnalytics.bySpeakerAcrossLanguages.map((row) => (
                               <tr key={`${row.speaker}-${row.languageCode}`} className="">
-                                <td className="py-2.5 pr-3 font-medium text-[#0B1424] dark:text-[#F5F7FA]">
+                                <td className="py-2.5 pr-3 font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                                   {row.speaker}
                                 </td>
-                                <td className="py-2.5 px-3 text-[#475569] dark:text-[#A7B0C0]">
+                                <td className="py-2.5 px-3 text-[#5C5447] dark:text-[#B5AEA0]">
                                   <span>{row.languageName}</span>
                                   <span className="ml-1 font-mono-tabular text-[11px]">({row.languageCode})</span>
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                                <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                   {row.utterancesCount}
                                 </td>
-                                <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA] whitespace-nowrap">
+                                <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8] whitespace-nowrap">
                                   {row.talkMinutes.toFixed(1)} min
                                 </td>
                                 <td className="py-2.5 pl-3 text-right font-mono-tabular">
                                   <div className="inline-flex items-center gap-2 justify-end">
-                                    <div className="w-16 h-1.5 bg-slate-900/10 dark:bg-white/10 rounded-full overflow-hidden hidden sm:block">
+                                    <div className="w-16 h-1.5 bg-[#E8E2D5] dark:bg-white/10 rounded-full overflow-hidden hidden sm:block">
                                       <div
-                                        className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full"
+                                        className="h-full bg-[#896A39] dark:bg-[#C9A66B] rounded-full"
                                         style={{ width: `${Math.max(4, row.sharePercent)}%` }}
                                       />
                                     </div>
-                                    <span className="text-[#475569] dark:text-[#A7B0C0] w-10 text-right">
+                                    <span className="text-[#5C5447] dark:text-[#B5AEA0] w-10 text-right">
                                       {row.sharePercent}%
                                     </span>
                                   </div>
@@ -2456,10 +2456,10 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                 {/* Processed Sessions Ledger */}
                 <div className="rounded-2xl p-5">
                   <div className="flex items-center justify-between gap-2 pb-3 mb-3">
-                    <h2 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                    <h2 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                       Processed Meetings Ledger
                     </h2>
-                    <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                    <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                       {combinedAnalytics.sessions.length} sessions
                     </span>
                   </div>
@@ -2467,7 +2467,7 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">
+                        <tr className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
                           <th className="py-2 pr-3">Session</th>
                           <th className="py-2 px-3">Source</th>
                           <th className="py-2 px-3">Languages</th>
@@ -2480,22 +2480,22 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                       <tbody className="text-xs">
                         {combinedAnalytics.sessions.map((session) => (
                           <tr key={session.id} className="">
-                            <td className="py-2.5 pr-3 font-medium text-[#0B1424] dark:text-[#F5F7FA] max-w-[240px] truncate">
+                            <td className="py-2.5 pr-3 font-medium text-[#171B1C] dark:text-[#F2EFE8] max-w-[240px] truncate">
                               {session.title}
                             </td>
-                            <td className="py-2.5 px-3 text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">
                               {session.source === 'agent' ? 'Agent' : session.source === 'live' ? 'Capture' : 'Upload'} · {session.platform}
                             </td>
-                            <td className="py-2.5 px-3 text-[#475569] dark:text-[#A7B0C0]">
+                            <td className="py-2.5 px-3 text-[#5C5447] dark:text-[#B5AEA0]">
                               {session.languages.map((lc) => getLangDisplayName(lc)).join(' · ')}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                            <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                               {session.speakersCount}
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA] whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8] whitespace-nowrap">
                               {session.processedMinutes.toFixed(1)} min
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono-tabular text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">
+                            <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">
                               {new Date(session.createdAt).toLocaleDateString()}
                             </td>
                             <td className="py-2.5 pl-3 text-right">
@@ -2509,12 +2509,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                                     setTranscript(session.transcriptText || '');
                                     setActiveTab('transcript');
                                   }}
-                                  className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] hover:underline whitespace-nowrap shrink-0"
+                                  className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline whitespace-nowrap shrink-0"
                                 >
                                   Open
                                 </button>
                               ) : (
-                                <span className="text-[11px] text-[#475569]/60 dark:text-[#A7B0C0]/60">--</span>
+                                <span className="text-[11px] text-[#5C5447]/60 dark:text-[#B5AEA0]/60">--</span>
                               )}
                             </td>
                           </tr>
@@ -2536,12 +2536,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
       <div className="flex-shrink-0 pb-4 mb-2">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl text-[#2563EB] dark:text-[#4DE4E8]">
+            <div className="p-2 rounded-xl text-[#896A39] dark:text-[#DDBB82]">
               <MeetingIcon className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">Meeting Insights</h1>
-              <div className="flex items-center gap-2 mt-0.5 text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <h1 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">Meeting Insights</h1>
+              <div className="flex items-center gap-2 mt-0.5 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 {fileName && <span className="truncate max-w-[240px]">{fileName}</span>}
                 {fileName && analysisResult && <span aria-hidden="true">·</span>}
                 {analysisResult && <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Analyzed</span>}
@@ -2551,13 +2551,13 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={() => handleExport('doc')}
-              className="px-3.5 py-2 text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] rounded-xl transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <DownloadIcon className="w-3.5 h-3.5" /> Export
             </button>
             <button
               onClick={handleReset}
-              className="px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
               Back to Agent Console
             </button>
@@ -2569,8 +2569,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             onClick={() => setActiveTab('transcript')}
             className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'transcript'
-                ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
             }`}
           >
             Transcript
@@ -2579,8 +2579,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             onClick={() => setActiveTab('notes')}
             className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'notes'
-                ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
             }`}
           >
             Smart Notes
@@ -2589,8 +2589,8 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
             onClick={() => setActiveTab('analytics')}
             className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'analytics'
-                ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
             }`}
           >
             Analytics
@@ -2603,16 +2603,16 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         {activeTab === 'transcript' && (
           <div className="h-full flex flex-col rounded-2xl overflow-hidden">
             <div className="p-3 flex items-center gap-2">
-              <SearchIcon className="w-4 h-4 text-[#475569] dark:text-[#A7B0C0]" />
+              <SearchIcon className="w-4 h-4 text-[#5C5447] dark:text-[#B5AEA0]" />
               <input
                 type="text"
                 placeholder="Search transcript..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="bg-transparent text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-0 w-full outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+                className="bg-transparent text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-0 w-full outline-none placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50"
               />
             </div>
-            <div className="flex-1 p-5 overflow-y-auto custom-scrollbar whitespace-pre-wrap text-sm text-[#0B1424] dark:text-[#F5F7FA] font-mono leading-relaxed">
+            <div className="flex-1 p-5 overflow-y-auto custom-scrollbar whitespace-pre-wrap text-sm text-[#171B1C] dark:text-[#F2EFE8] font-mono leading-relaxed">
               {searchTerm ? getFilteredTranscript() : transcript}
             </div>
           </div>
@@ -2622,31 +2622,31 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
           <div className="h-full overflow-y-auto custom-scrollbar space-y-6 pb-10">
             {isLoading && !analysisResult ? (
               <div className="flex flex-col items-center justify-center h-48 gap-3">
-                <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#397BFF] border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs text-[#2563EB] dark:text-[#4DE4E8] font-semibold">Structuring Notes...</span>
+                <div className="w-8 h-8 border-2 border-[#896A39] dark:border-[#C9A66B] border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs text-[#896A39] dark:text-[#DDBB82] font-semibold">Structuring Notes...</span>
               </div>
             ) : analysisResult ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="md:col-span-2 p-6 rounded-2xl">
-                  <h3 className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] mb-3">Executive Summary</h3>
-                  <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{analysisResult.summary}</p>
+                  <h3 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-3">Executive Summary</h3>
+                  <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">{analysisResult.summary}</p>
                 </div>
 
                 <div className="p-6 rounded-2xl">
-                  <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-4 flex items-center gap-2">
-                    <CheckIcon className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" /> Action Items
+                  <h3 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-4 flex items-center gap-2">
+                    <CheckIcon className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" /> Action Items
                   </h3>
                   <div className="space-y-2">{analysisResult.actionItems.map(renderActionItem)}</div>
                 </div>
 
                 <div className="p-6 rounded-2xl">
-                  <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-4 flex items-center gap-2">
-                    <ThinkingIcon className="w-4 h-4 text-[#2563EB] dark:text-[#397BFF]" /> Key Decisions
+                  <h3 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-4 flex items-center gap-2">
+                    <ThinkingIcon className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" /> Key Decisions
                   </h3>
                   <ul className="space-y-2.5">
                     {analysisResult.decisions.map((decision, i) => (
-                      <li key={i} className="flex gap-2.5 text-sm text-[#475569] dark:text-[#A7B0C0]">
-                        <span className="text-[#2563EB] dark:text-[#4DE4E8] font-bold">·</span>
+                      <li key={i} className="flex gap-2.5 text-sm text-[#5C5447] dark:text-[#B5AEA0]">
+                        <span className="text-[#896A39] dark:text-[#DDBB82] font-bold">·</span>
                         <span>{decision}</span>
                       </li>
                     ))}
@@ -2661,12 +2661,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
           <div className="h-full overflow-y-auto custom-scrollbar space-y-6 pb-8">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="p-6 rounded-2xl">
-                <h3 className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] mb-3">Cultural Intelligence</h3>
-                <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] italic leading-relaxed">"{analysisResult.culturalInsights}"</p>
+                <h3 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-3">Cultural Intelligence</h3>
+                <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] italic leading-relaxed">"{analysisResult.culturalInsights}"</p>
               </div>
 
               <div className="p-6 rounded-2xl">
-                <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-4">Meeting Sentiment</h3>
+                <h3 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-4">Meeting Sentiment</h3>
                 <div className="flex items-center gap-4 mb-4">
                   <div
                     className={`text-2xl font-bold ${
@@ -2691,9 +2691,9 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                       style={{ width: `${analysisResult.sentimentScore}%` }}
                     />
                   </div>
-                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">{analysisResult.sentimentScore}/100</span>
+                  <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">{analysisResult.sentimentScore}/100</span>
                 </div>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                   Based on tonal analysis of speaker interactions and vocabulary choice.
                 </p>
               </div>
@@ -2703,10 +2703,10 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
               <div className="p-6 rounded-2xl">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4">
                   <div>
-                    <h3 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                    <h3 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                       Session Speaker Talk Time ({activeSessionSpeakerAnalytics.primaryLanguageName})
                     </h3>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5 font-mono-tabular">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5 font-mono-tabular">
                       {activeSessionSpeakerAnalytics.processedMinutes.toFixed(1)} min total · {activeSessionSpeakerAnalytics.speakersCount} speakers · {activeSessionSpeakerAnalytics.utterancesCount} turns
                     </p>
                   </div>
@@ -2720,16 +2720,16 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                     return (
                       <div key={`${sp.speaker}-${sp.languageCode}`} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">
-                            {sp.speaker} · <span className="text-[#475569] dark:text-[#A7B0C0]">{sp.languageName}</span>
+                          <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">
+                            {sp.speaker} · <span className="text-[#5C5447] dark:text-[#B5AEA0]">{sp.languageName}</span>
                           </span>
-                          <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                          <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                             {(sp.talkSeconds / 60).toFixed(1)} min ({pct}%)
                           </span>
                         </div>
-                        <div className="w-full h-2 bg-slate-900/10 dark:bg-white/10 rounded-full overflow-hidden">
+                        <div className="w-full h-2 bg-[#E8E2D5] dark:bg-white/10 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] rounded-full"
+                            className="h-full bg-[#896A39] dark:bg-[#C9A66B] rounded-full"
                             style={{ width: `${Math.max(4, pct)}%` }}
                           />
                         </div>

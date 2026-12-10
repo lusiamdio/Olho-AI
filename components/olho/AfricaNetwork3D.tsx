@@ -93,20 +93,20 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     if (!refs) return;
     const isDark = theme === 'dark';
 
-    refs.plateMat.color.setHex(isDark ? 0x0b162c : 0x1e3a8a);
-    refs.plateMat.emissive.setHex(isDark ? 0x0a1c3d : 0x1d4ed8);
-    refs.plateMat.emissiveIntensity = isDark ? 0.55 : 0.28;
+    refs.plateMat.color.setHex(isDark ? 0x202526 : 0x7c6236);
+    refs.plateMat.emissive.setHex(isDark ? 0x262119 : 0x896a39);
+    refs.plateMat.emissiveIntensity = isDark ? 0.55 : 0.25;
 
-    refs.outlineMat.color.setHex(isDark ? 0x4de4e8 : 0x0284c7);
-    refs.dotMat.color.setHex(isDark ? 0x397bff : 0x60a5fa);
-    refs.pulseMat.color.setHex(isDark ? 0x4de4e8 : 0x0891b2);
+    refs.outlineMat.color.setHex(isDark ? 0xddbb82 : 0x896a39);
+    refs.dotMat.color.setHex(isDark ? 0xc9a66b : 0xb5aea0);
+    refs.pulseMat.color.setHex(isDark ? 0xddbb82 : 0x7c6236);
 
-    refs.hemiLight.color.setHex(isDark ? 0x4de4e8 : 0xe0f2fe);
-    refs.hemiLight.groundColor.setHex(isDark ? 0x080b12 : 0x94a3b8);
+    refs.hemiLight.color.setHex(isDark ? 0xddbb82 : 0xf2efe8);
+    refs.hemiLight.groundColor.setHex(isDark ? 0x171b1c : 0xa39783);
 
     refs.arcMats.forEach((m) => {
-      m.color.setHex(isDark ? 0x397bff : 0x2563eb);
-      m.opacity = isDark ? 0.35 : 0.45;
+      m.color.setHex(isDark ? 0xc9a66b : 0x896a39);
+      m.opacity = isDark ? 0.42 : 0.48;
     });
   }, [theme]);
 
@@ -185,9 +185,9 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     extrudeGeo.rotateX(-Math.PI / 2);
 
     const plateMat = new THREE.MeshStandardMaterial({
-      color: isDarkInit ? 0x0b162c : 0x1e3a8a,
-      emissive: isDarkInit ? 0x0a1c3d : 0x1d4ed8,
-      emissiveIntensity: isDarkInit ? 0.55 : 0.28,
+      color: isDarkInit ? 0x202526 : 0x7c6236,
+      emissive: isDarkInit ? 0x262119 : 0x896a39,
+      emissiveIntensity: isDarkInit ? 0.55 : 0.25,
       roughness: 0.52,
       metalness: 0.35,
     });
@@ -213,7 +213,7 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     });
     const outlineGeo = new THREE.BufferGeometry().setFromPoints(outlinePts);
     const outlineMat = new THREE.LineBasicMaterial({
-      color: isDarkInit ? 0x4de4e8 : 0x0284c7,
+      color: isDarkInit ? 0xddbb82 : 0x896a39,
       transparent: true,
       opacity: 0.72,
     });
@@ -229,7 +229,7 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     }
     const dotGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.04, 6);
     const dotMat = new THREE.MeshBasicMaterial({
-      color: isDarkInit ? 0x397bff : 0x60a5fa,
+      color: isDarkInit ? 0xc9a66b : 0xb5aea0,
       transparent: true,
       opacity: 0.55,
     });
@@ -250,8 +250,8 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     const beacons = new THREE.InstancedMesh(beaconGeo, beaconMat, AFRICAN_HUBS.length);
     beacons.frustumCulled = false;
 
-    const cyanColor = new THREE.Color(0x4de4e8);
-    const dimBlueColor = new THREE.Color(0x397bff);
+    const cyanColor = new THREE.Color(0xddbb82);
+    const dimBlueColor = new THREE.Color(0x896a39);
 
     AFRICAN_HUBS.forEach((hub, idx) => {
       const [px, pz] = lonLatToMapPlane([hub.lon, hub.lat]);
@@ -279,9 +279,9 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
       const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
       const arcGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(32));
       const arcMat = new THREE.LineBasicMaterial({
-        color: isDarkInit ? 0x397bff : 0x2563eb,
+        color: isDarkInit ? 0xc9a66b : 0x896a39,
         transparent: true,
-        opacity: isDarkInit ? 0.35 : 0.45,
+        opacity: isDarkInit ? 0.42 : 0.48,
       });
       rootGroup.add(new THREE.Line(arcGeo, arcMat));
       arcMats.push(arcMat);
@@ -293,18 +293,18 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     }
 
     const pulseGeo = new THREE.SphereGeometry(0.045, 8, 8);
-    const pulseMat = new THREE.MeshBasicMaterial({ color: isDarkInit ? 0x4de4e8 : 0x0891b2 });
+    const pulseMat = new THREE.MeshBasicMaterial({ color: isDarkInit ? 0xddbb82 : 0x7c6236 });
     const pulseMesh = new THREE.InstancedMesh(pulseGeo, pulseMat, arcSpecs.length);
     pulseMesh.frustumCulled = false;
     rootGroup.add(pulseMesh);
 
     const hemiLight = new THREE.HemisphereLight(
-      isDarkInit ? 0x4de4e8 : 0xe0f2fe,
-      isDarkInit ? 0x080b12 : 0x94a3b8,
+      isDarkInit ? 0xddbb82 : 0xf2efe8,
+      isDarkInit ? 0x171b1c : 0xa39783,
       0.95
     );
     scene.add(hemiLight);
-    const dirLight = new THREE.DirectionalLight(0xf5f7fa, 1.3);
+    const dirLight = new THREE.DirectionalLight(0xf2efe8, 1.3);
     dirLight.position.set(4, 8, 4);
     scene.add(dirLight);
 
@@ -440,10 +440,10 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
         {webglFailed ? (
           <div className="w-full h-full flex items-center justify-center p-8 text-center">
             <div className="space-y-2">
-              <p className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+              <p className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                 54 Countries · 5 Regional Networks
               </p>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 {activeRegion}: {activeMeta.hubs.join(' · ')}
               </p>
             </div>
@@ -451,7 +451,7 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
         ) : (
           <div ref={mountRef} className="w-full h-full" aria-label="Interactive 3D map of Africa's five regional intelligence networks" />
         )}
-        <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+        <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
           <span>{activeRegion}</span>
           <span>{activeMeta.countries} Countries</span>
         </div>
@@ -470,8 +470,8 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
                 onClick={() => onSelectRegion(region)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                   selected
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-[#F5F7FA]'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 {region}
@@ -482,24 +482,24 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
 
         <div className="space-y-5">
           <div className="flex items-baseline justify-between gap-4">
-            <h3 className="text-2xl sm:text-3xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">{activeRegion}</h3>
-            <span className="text-xs font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+            <h3 className="text-2xl sm:text-3xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">{activeRegion}</h3>
+            <span className="text-xs font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
               {activeMeta.countries} Nations
             </span>
           </div>
-          <p className="text-sm sm:text-base text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
             {activeMeta.summary}
           </p>
           <div className="pt-2">
-            <p className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] mb-2">
+            <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-2">
               Primary Commercial Nodes
             </p>
-            <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] flex-wrap">
+            <div className="flex items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0] flex-wrap">
               {activeMeta.hubs.map((hub, idx) => (
                 <React.Fragment key={hub}>
-                  <span className="text-[#0B1424] dark:text-[#F5F7FA] font-medium">{hub}</span>
+                  <span className="text-[#171B1C] dark:text-[#F2EFE8] font-medium">{hub}</span>
                   {idx < activeMeta.hubs.length - 1 && (
-                    <span aria-hidden="true" className="text-[#2563EB] dark:text-[#397BFF]">·</span>
+                    <span aria-hidden="true" className="text-[#896A39] dark:text-[#C9A66B]">·</span>
                   )}
                 </React.Fragment>
               ))}

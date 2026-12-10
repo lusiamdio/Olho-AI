@@ -20,7 +20,6 @@ export type View =
   | 'live'
   | 'liveTranslate'
   | 'docAnalyzer'
-  | 'research'
   | 'researchPipeline'
   | 'about'
   | 'demo'

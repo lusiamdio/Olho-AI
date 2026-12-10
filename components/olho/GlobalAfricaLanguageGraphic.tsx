@@ -67,21 +67,21 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
         >
           <defs>
             <radialGradient id="africaFocusGlow" cx="54%" cy="54%" r="34%">
-              <stop offset="0%" stopColor="#DDBB82" stopOpacity="0.28" />
-              <stop offset="55%" stopColor="#397BFF" stopOpacity="0.12" />
-              <stop offset="100%" stopColor="#397BFF" stopOpacity="0" />
+              <stop offset="0%" stopColor="#DDBB82" stopOpacity="0.3" />
+              <stop offset="55%" stopColor="#C9A66B" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#C9A66B" stopOpacity="0" />
             </radialGradient>
 
             <linearGradient id="africaFill" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#397BFF" stopOpacity="0.24" />
-              <stop offset="55%" stopColor="#C9A66B" stopOpacity="0.32" />
-              <stop offset="100%" stopColor="#4DE4E8" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="#896A39" stopOpacity="0.24" />
+              <stop offset="55%" stopColor="#C9A66B" stopOpacity="0.34" />
+              <stop offset="100%" stopColor="#DDBB82" stopOpacity="0.28" />
             </linearGradient>
 
             <linearGradient id="pathwayArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#397BFF" stopOpacity="0.7" />
-              <stop offset="55%" stopColor="#DDBB82" stopOpacity="0.9" />
-              <stop offset="100%" stopColor="#4DE4E8" stopOpacity="0.85" />
+              <stop offset="0%" stopColor="#896A39" stopOpacity="0.72" />
+              <stop offset="55%" stopColor="#C9A66B" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="#DDBB82" stopOpacity="0.95" />
             </linearGradient>
           </defs>
 
@@ -94,7 +94,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
               x2="780"
               y2={y}
               stroke="currentColor"
-              className="text-slate-300/45 dark:text-[#C9A66B]/10"
+              className="text-[#896A39]/15 dark:text-[#C9A66B]/10"
               strokeWidth="0.7"
               strokeDasharray="3 6"
             />
@@ -107,7 +107,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
               x2={x}
               y2="400"
               stroke="currentColor"
-              className="text-slate-300/45 dark:text-[#C9A66B]/10"
+              className="text-[#896A39]/15 dark:text-[#C9A66B]/10"
               strokeWidth="0.7"
               strokeDasharray="3 6"
             />
@@ -118,7 +118,7 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
             <path
               key={`world-${idx}`}
               d={d}
-              className="fill-slate-200/75 stroke-slate-300 dark:fill-[#252A2B]/85 dark:stroke-[#C9A66B]/18"
+              className="fill-[#DED6C6]/80 stroke-[#C9BFA9] dark:fill-[#252A2B]/85 dark:stroke-[#C9A66B]/18"
               strokeWidth="0.8"
             />
           ))}
@@ -130,13 +130,13 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
           <path
             d={africaPath}
             fill="url(#africaFill)"
-            className="stroke-[#2563EB] dark:stroke-[#DDBB82]"
+            className="stroke-[#896A39] dark:stroke-[#DDBB82]"
             strokeWidth="1.5"
           />
           <path
             d={madagascarPath}
             fill="url(#africaFill)"
-            className="stroke-[#2563EB] dark:stroke-[#DDBB82]"
+            className="stroke-[#896A39] dark:stroke-[#DDBB82]"
             strokeWidth="1.2"
           />
 
@@ -171,14 +171,14 @@ const GlobalAfricaLanguageGraphic: React.FC = () => {
                   cx={ox}
                   cy={oy}
                   r="3"
-                  className="fill-[#2563EB]/75 dark:fill-[#4DE4E8]/80"
+                  className="fill-[#896A39]/80 dark:fill-[#C9A66B]/85"
                 />
 
                 <circle
                   cx={tx}
                   cy={ty}
                   r="4.2"
-                  className="fill-[#DDBB82] stroke-[#0B1424] dark:stroke-[#171B1C]"
+                  className="fill-[#DDBB82] stroke-[#171B1C] dark:stroke-[#171B1C]"
                   strokeWidth="1.2"
                 />
               </g>

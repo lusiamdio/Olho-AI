@@ -13,13 +13,13 @@ interface PerspectiveCardProps {
 const PerspectiveCard: React.FC<PerspectiveCardProps> = ({ sector, region, title, insight, delay }) => (
   <ScrollReveal delay={delay}>
     <article className="py-4 flex flex-col justify-between space-y-3">
-      <div className="flex items-center gap-2 text-xs text-[#0891B2] dark:text-[#4DE4E8]">
+      <div className="flex items-center gap-2 text-xs text-[#896A39] dark:text-[#DDBB82]">
         <span className="font-semibold">{sector}</span>
         <span aria-hidden="true">·</span>
-        <span className="text-[#475569] dark:text-[#A7B0C0]">{region}</span>
+        <span className="text-[#5C5447] dark:text-[#B5AEA0]">{region}</span>
       </div>
-      <h3 className="text-lg font-bold text-[#0B1424] dark:text-[#F5F7FA] leading-snug">{title}</h3>
-      <p className="text-sm text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{insight}</p>
+      <h3 className="text-lg font-bold text-[#171B1C] dark:text-[#F2EFE8] leading-snug">{title}</h3>
+      <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">{insight}</p>
     </article>
   </ScrollReveal>
 );
@@ -73,13 +73,13 @@ const TestimonialsPage: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto py-12 px-4 sm:px-6 lg:px-8 space-y-20">
       <ScrollReveal className="text-center max-w-3xl mx-auto space-y-4">
-        <p className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#4DE4E8]">
+        <p className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#DDBB82]">
           Cultural Intelligence Insights
         </p>
-        <h1 className="text-4xl sm:text-5xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+        <h1 className="text-4xl sm:text-5xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
           Understanding Africa's Linguistic Reality
         </h1>
-        <p className="text-base sm:text-lg text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+        <p className="text-base sm:text-lg text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
           Perspectives on regional communication, linguistic diversity, and why cultural intelligence is foundational to scaling across the continent.
         </p>
       </ScrollReveal>
@@ -91,17 +91,17 @@ const TestimonialsPage: React.FC = () => {
       </div>
 
       <ScrollReveal className="pt-4">
-        <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#0B1424] dark:text-[#F5F7FA] mb-6">
+        <h2 className="text-2xl sm:text-3xl font-bold text-center text-[#171B1C] dark:text-[#F2EFE8] mb-6">
           Explore the Intelligence Engine
         </h2>
         <DemoSection />
       </ScrollReveal>
 
       <ScrollReveal className="text-center pt-6 space-y-4">
-        <p className="text-sm text-[#475569] dark:text-[#A7B0C0]">Interested in partnering with Olho AI?</p>
+        <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">Interested in partnering with Olho AI?</p>
         <a
           href="mailto:contact@olho.ai"
-          className="inline-block px-7 py-3 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-sm font-semibold rounded-lg transition-colors"
+          className="inline-block px-7 py-3 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-sm font-semibold rounded-lg transition-colors"
         >
           Contact Our Research & Enterprise Team
         </a>

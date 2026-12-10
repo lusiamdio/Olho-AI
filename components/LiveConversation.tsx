@@ -15,10 +15,10 @@ import { getWsAuthQueryParams, notifyWalletChanged, emitInsufficientTokens } fro
 
 const LiveStatusIndicator: React.FC<{ status: 'idle' | 'connecting' | 'listening' | 'speaking' }> = ({ status }) => {
   const meta = {
-    connecting: { text: 'Connecting', dot: 'bg-[#2563EB] dark:bg-[#397BFF]', color: 'text-[#2563EB] dark:text-[#397BFF]' },
+    connecting: { text: 'Connecting', dot: 'bg-[#896A39] dark:bg-[#C9A66B]', color: 'text-[#896A39] dark:text-[#C9A66B]' },
     listening: { text: 'Listening', dot: 'bg-emerald-500', color: 'text-emerald-600 dark:text-emerald-400' },
-    speaking: { text: 'Speaking', dot: 'bg-[#0891B2] dark:bg-[#4DE4E8]', color: 'text-[#0891B2] dark:text-[#4DE4E8]' },
-    idle: { text: 'Standby', dot: 'bg-slate-400', color: 'text-[#475569] dark:text-[#A7B0C0]' },
+    speaking: { text: 'Speaking', dot: 'bg-[#896A39] dark:bg-[#DDBB82]', color: 'text-[#896A39] dark:text-[#DDBB82]' },
+    idle: { text: 'Standby', dot: 'bg-[#B5AEA0]', color: 'text-[#5C5447] dark:text-[#B5AEA0]' },
   }[status];
 
   return (
@@ -95,7 +95,7 @@ const LiveConversation: React.FC = () => {
     for (let i = 0; i < bufferLength; i++) {
       const barHeight = dataArray[i] / 5;
       const alpha = Math.max(0.25, Math.min(1, barHeight / 40));
-      ctx.fillStyle = i % 2 === 0 ? `rgba(57, 123, 255, ${alpha})` : `rgba(77, 228, 232, ${alpha})`;
+      ctx.fillStyle = i % 2 === 0 ? `rgba(201, 166, 107, ${alpha})` : `rgba(221, 187, 130, ${alpha})`;
       ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
       x += barWidth + 1;
     }
@@ -305,24 +305,24 @@ const LiveConversation: React.FC = () => {
       <div className="flex items-center justify-center h-full animate-fade-in p-4 sm:p-6 overflow-y-auto custom-scrollbar">
         <div className="max-w-[460px] w-full p-6 sm:p-8 rounded-2xl space-y-6">
           <div className="text-center">
-            <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-4 text-[#2563EB] dark:text-[#4DE4E8]">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-4 text-[#896A39] dark:text-[#DDBB82]">
               <LiveIcon className="w-6 h-6" />
             </div>
-            <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">Live Voice Conversation</h1>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">Low-latency bidirectional voice dialogue with cultural adaptation</p>
+            <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">Live Voice Conversation</h1>
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">Low-latency bidirectional voice dialogue with cultural adaptation</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <LanguageSelector label="Language" languages={LANGUAGES} value={targetLang} onChange={setTargetLang} />
             <div className="space-y-1">
-              <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Voice Persona</label>
+              <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Voice Persona</label>
               <select
                 value={voice}
                 onChange={(e) => setVoice(e.target.value)}
-                className="w-full p-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF]"
+                className="w-full p-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
               >
                 {voiceOptions.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-white dark:bg-[#0B1424] text-[#0B1424] dark:text-[#F5F7FA]">
+                  <option key={v.id} value={v.id} className="bg-[#F2EFE8] dark:bg-[#1B1F20] text-[#171B1C] dark:text-[#F2EFE8]">
                     {v.name}
                   </option>
                 ))}
@@ -334,17 +334,17 @@ const LiveConversation: React.FC = () => {
             <ToneSelector label="Target Tone" tones={TONES} value={tone} onChange={setTone} />
 
             <div className="space-y-2">
-              <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Input Source</label>
+              <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Input Source</label>
               <div className="flex rounded-xl p-1 gap-1">
                 <button
                   onClick={() => setInputSource('mic')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${inputSource === 'mic' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${inputSource === 'mic' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}
                 >
                   <MicrophoneIcon className="w-3.5 h-3.5" /> Microphone
                 </button>
                 <button
                   onClick={() => setInputSource('zoom')}
-                  className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${inputSource === 'zoom' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${inputSource === 'zoom' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}
                 >
                   <ZoomIcon className="w-3.5 h-3.5" /> Zoom Audio
                 </button>
@@ -353,29 +353,29 @@ const LiveConversation: React.FC = () => {
 
             {inputSource === 'zoom' && (
               <div className="space-y-2">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Meeting URL</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Meeting URL</label>
                 <input
                   type="text"
                   value={zoomLink}
                   onChange={(e) => setZoomLink(e.target.value)}
                   placeholder="https://zoom.us/j/..."
-                  className="w-full p-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+                  className="w-full p-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                 />
               </div>
             )}
 
             <div className="space-y-2">
-              <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Interpretation Mode</label>
+              <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Interpretation Mode</label>
               <div className="flex rounded-xl p-1 gap-1">
                 <button
                   onClick={() => setNuanceLevel('nuanced')}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${nuanceLevel === 'nuanced' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                  className={`flex-1 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${nuanceLevel === 'nuanced' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}
                 >
                   Cultural Nuance
                 </button>
                 <button
                   onClick={() => setNuanceLevel('literal')}
-                  className={`flex-1 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${nuanceLevel === 'literal' ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white' : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'}`}
+                  className={`flex-1 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${nuanceLevel === 'literal' ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]' : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'}`}
                 >
                   Literal Precision
                 </button>
@@ -386,7 +386,7 @@ const LiveConversation: React.FC = () => {
           <button
             onClick={handleStartConversation}
             disabled={status === 'connecting' || (inputSource === 'zoom' && !zoomLink)}
-            className="w-full py-3 px-4 text-sm font-semibold rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-all disabled:opacity-50 whitespace-nowrap"
+            className="w-full py-3 px-4 text-sm font-semibold rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-all disabled:opacity-50 whitespace-nowrap"
           >
             {status === 'connecting' ? 'Connecting...' : inputSource === 'zoom' ? 'Join Meeting & Listen' : 'Start Voice Session'}
           </button>
@@ -400,7 +400,7 @@ const LiveConversation: React.FC = () => {
     <div className="flex flex-col h-full animate-fade-in overflow-hidden">
       <header className="flex-shrink-0 px-6 py-3.5 flex items-center justify-between">
         <LiveStatusIndicator status={status} />
-        <div className="flex items-center gap-3 text-xs text-[#475569] dark:text-[#A7B0C0]">
+        <div className="flex items-center gap-3 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
           <span>{LANGUAGES.find((l) => l.code === targetLang)?.name}</span>
           <span aria-hidden="true">·</span>
           <span>{voice}</span>
@@ -415,7 +415,7 @@ const LiveConversation: React.FC = () => {
 
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar max-w-4xl w-full mx-auto">
         {conversationHistory.length === 0 && !currentTurn.user && !currentTurn.ai && (
-          <div className="text-center py-16 text-sm text-[#475569] dark:text-[#A7B0C0]">
+          <div className="text-center py-16 text-sm text-[#5C5447] dark:text-[#B5AEA0]">
             Speak naturally into your microphone or type a message below to begin.
           </div>
         )}
@@ -424,8 +424,8 @@ const LiveConversation: React.FC = () => {
             <div
               className={`p-4 rounded-2xl max-w-[82%] text-sm ${
                 turn.role === 'user'
-                  ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white rounded-tr-none'
-                  : 'text-[#0B1424] dark:text-[#F5F7FA] rounded-tl-none'
+                  ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] rounded-tr-none'
+                  : 'text-[#171B1C] dark:text-[#F2EFE8] rounded-tl-none'
               }`}
             >
               <div className="flex items-center justify-between gap-4 mb-1 text-[11px] opacity-80">
@@ -440,14 +440,14 @@ const LiveConversation: React.FC = () => {
           <div className="space-y-3 opacity-75">
             {currentTurn.user && (
               <div className="flex justify-end">
-                <div className="text-[#0B1424] dark:text-[#F5F7FA] p-3 rounded-xl max-w-[80%] text-xs">
+                <div className="text-[#171B1C] dark:text-[#F2EFE8] p-3 rounded-xl max-w-[80%] text-xs">
                   {currentTurn.user}
                 </div>
               </div>
             )}
             {currentTurn.ai && (
               <div className="flex justify-start">
-                <div className="text-[#0B1424] dark:text-[#F5F7FA] p-3 rounded-xl max-w-[80%] text-xs">
+                <div className="text-[#171B1C] dark:text-[#F2EFE8] p-3 rounded-xl max-w-[80%] text-xs">
                   {currentTurn.ai}
                 </div>
               </div>
@@ -464,19 +464,19 @@ const LiveConversation: React.FC = () => {
             value={textMessage}
             onChange={(e) => setTextMessage(e.target.value)}
             placeholder="Send a text prompt into the live voice session..."
-            className="flex-1 px-3.5 py-2.5 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none focus:ring-1 focus:ring-[#2563EB]"
+            className="flex-1 px-3.5 py-2.5 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
           />
           <button
             type="submit"
             disabled={!textMessage.trim()}
-            className="px-4 py-2.5 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold hover:bg-[#1D4ED8] disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap"
+            className="px-4 py-2.5 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap"
           >
             <SendIcon className="w-3.5 h-3.5" /> Send
           </button>
         </form>
         <div className="flex items-center justify-center gap-4">
           <canvas ref={canvasRef} width="180" height="18" className="opacity-80" />
-          <span className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+          <span className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
             {inputSource === 'zoom' ? 'Meeting stream active' : 'Microphone stream active (16kHz PCM)'}
           </span>
         </div>

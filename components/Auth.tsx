@@ -324,7 +324,7 @@ export const Auth: React.FC<AuthProps> = ({
       : 'Sign up to start using Olho AI across 54 African markets.';
 
   return (
-    <div className="min-h-screen w-full bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8] flex flex-col justify-between p-5 sm:p-8 lg:p-10 transition-colors duration-300">
+    <div className="min-h-screen w-full bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8] flex flex-col justify-between p-5 sm:p-8 lg:p-10 transition-colors duration-300">
       {/* Top Minimal Header — no borderlines, no backgrounds */}
       <div className="max-w-6xl w-full mx-auto flex items-center justify-between gap-4">
         {onBackToSite ? (
@@ -345,12 +345,12 @@ export const Auth: React.FC<AuthProps> = ({
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C5447] dark:text-[#C9A66B] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
           >
             {theme === 'dark' ? (
               <Sun className="w-4 h-4 text-[#DDBB82]" />
             ) : (
-              <Moon className="w-4 h-4 text-[#2563EB]" />
+              <Moon className="w-4 h-4 text-[#896A39]" />
             )}
             <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
           </button>
@@ -358,7 +358,7 @@ export const Auth: React.FC<AuthProps> = ({
             <button
               type="button"
               onClick={onBackToSite}
-              className="text-xs font-semibold text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
+              className="text-xs font-semibold text-[#5C5447] dark:text-[#C9A66B] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors whitespace-nowrap"
             >
               Back to site
             </button>
@@ -381,7 +381,7 @@ export const Auth: React.FC<AuthProps> = ({
           >
             <div className="space-y-6">
               <div className="flex items-center justify-between gap-4">
-                <span className="text-xs font-semibold tracking-wider text-[#0891B2] dark:text-[#C9A66B]">
+                <span className="text-xs font-semibold tracking-wider text-[#896A39] dark:text-[#C9A66B]">
                   Trusted Across 54 Markets
                 </span>
                 <div className="flex items-center gap-2">
@@ -393,7 +393,7 @@ export const Auth: React.FC<AuthProps> = ({
                       )
                     }
                     aria-label="Previous testimonial"
-                    className="p-1.5 text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                    className="p-1.5 text-[#5C5447] dark:text-[#C9A66B] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -403,7 +403,7 @@ export const Auth: React.FC<AuthProps> = ({
                       setTestimonialIdx((prev) => (prev + 1) % TESTIMONIALS.length)
                     }
                     aria-label="Next testimonial"
-                    className="p-1.5 text-[#475569] dark:text-[#C9A66B] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                    className="p-1.5 text-[#5C5447] dark:text-[#C9A66B] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -411,18 +411,18 @@ export const Auth: React.FC<AuthProps> = ({
               </div>
 
               <blockquote className="space-y-5 pt-2">
-                <p className="text-xl sm:text-2xl font-medium text-[#0B1424] dark:text-[#F2EFE8] leading-relaxed">
+                <p className="text-xl sm:text-2xl font-medium text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                   &ldquo;{activeTestimonial.quote}&rdquo;
                 </p>
 
                 <footer className="space-y-1.5 pt-2">
-                  <div className="text-sm font-bold text-[#0B1424] dark:text-[#DDBB82]">
+                  <div className="text-sm font-bold text-[#171B1C] dark:text-[#DDBB82]">
                     {activeTestimonial.author}
                   </div>
-                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0] flex flex-wrap items-center gap-1.5">
+                  <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0] flex flex-wrap items-center gap-1.5">
                     <span>{activeTestimonial.role}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[#0B1424] dark:text-[#F2EFE8]">
+                    <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                       {activeTestimonial.organization}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -436,10 +436,10 @@ export const Auth: React.FC<AuthProps> = ({
             <div className="mt-10 pt-6 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <p className="text-[11px] font-medium text-[#64748B] dark:text-[#777C7C]">
+                  <p className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                     Measured Impact
                   </p>
-                  <p className="text-sm font-bold tabular-nums text-[#0891B2] dark:text-[#DDBB82] mt-0.5">
+                  <p className="text-sm font-bold tabular-nums text-[#896A39] dark:text-[#DDBB82] mt-0.5">
                     {activeTestimonial.outcome}
                   </p>
                 </div>
@@ -455,8 +455,8 @@ export const Auth: React.FC<AuthProps> = ({
                       onClick={() => setTestimonialIdx(idx)}
                       className={`h-1.5 rounded-full transition-all ${
                         idx === testimonialIdx
-                          ? 'w-6 bg-[#2563EB] dark:bg-[#DDBB82]'
-                          : 'w-2 hover:bg-slate-400'
+                          ? 'w-6 bg-[#896A39] dark:bg-[#DDBB82]'
+                          : 'w-2 bg-[#5C5447]/30 dark:bg-[#B5AEA0]/30 hover:bg-[#5C5447]/60 dark:hover:bg-[#B5AEA0]/60'
                       }`}
                     />
                   ))}
@@ -465,26 +465,26 @@ export const Auth: React.FC<AuthProps> = ({
 
               <div className="grid grid-cols-3 gap-4 text-left">
                 <div>
-                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                  <p className="text-lg font-bold tabular-nums text-[#171B1C] dark:text-[#F2EFE8]">
                     54
                   </p>
-                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                     African Countries
                   </p>
                 </div>
                 <div>
-                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                  <p className="text-lg font-bold tabular-nums text-[#171B1C] dark:text-[#F2EFE8]">
                     2,000+
                   </p>
-                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                     Dialects & Nuances
                   </p>
                 </div>
                 <div>
-                  <p className="text-lg font-bold tabular-nums text-[#0B1424] dark:text-[#F2EFE8]">
+                  <p className="text-lg font-bold tabular-nums text-[#171B1C] dark:text-[#F2EFE8]">
                     5 Hubs
                   </p>
-                  <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                  <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                     Regional Coverage
                   </p>
                 </div>
@@ -512,10 +512,10 @@ export const Auth: React.FC<AuthProps> = ({
                 <div className="flex justify-center mb-2">
                   <OlhoMark className="w-9 h-9" />
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-brand font-bold text-[#0B1424] dark:text-[#F2EFE8] tracking-tight">
+                <h1 className="text-2xl sm:text-3xl font-brand font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
                   {titleText}
                 </h1>
-                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A7B0C0]">
+                <p className="text-xs sm:text-sm text-[#5C5447] dark:text-[#B5AEA0]">
                   {subtitleText}
                 </p>
               </div>
@@ -534,8 +534,8 @@ export const Auth: React.FC<AuthProps> = ({
                     onClick={() => switchView('signin')}
                     className={`py-2.5 text-xs font-semibold rounded-lg transition-all ${
                       authView === 'signin'
-                        ? 'bg-[#2563EB] dark:bg-[#C9A66B] text-white dark:text-[#171B1C]'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8]'
+                        ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     Sign In
@@ -547,8 +547,8 @@ export const Auth: React.FC<AuthProps> = ({
                     onClick={() => switchView('signup')}
                     className={`py-2.5 text-xs font-semibold rounded-lg transition-all ${
                       authView === 'signup'
-                        ? 'bg-[#2563EB] dark:bg-[#C9A66B] text-white dark:text-[#171B1C]'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F2EFE8]'
+                        ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     Sign Up
@@ -563,7 +563,7 @@ export const Auth: React.FC<AuthProps> = ({
                     type="button"
                     onClick={handleGoogleAuth}
                     disabled={isLoading}
-                    className="w-full py-2.5 px-4 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 text-[#0B1424] dark:text-[#F2EFE8] text-xs sm:text-sm"
+                    className="w-full py-2.5 px-4 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2.5 disabled:opacity-50 text-[#171B1C] dark:text-[#F2EFE8] text-xs sm:text-sm"
                   >
                     <GoogleIcon className="w-4 h-4" />
                     <span>
@@ -571,7 +571,7 @@ export const Auth: React.FC<AuthProps> = ({
                     </span>
                   </button>
 
-                  <div className="my-5 text-center text-[11px] uppercase tracking-widest text-[#64748B] dark:text-[#777C7C]">
+                  <div className="my-5 text-center text-[11px] uppercase tracking-widest text-[#5C5447] dark:text-[#B5AEA0]/75">
                     or
                   </div>
                 </>
@@ -585,12 +585,12 @@ export const Auth: React.FC<AuthProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-name"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Full name
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <UserIcon className="w-4 h-4" />
                           </span>
                           <input
@@ -599,7 +599,7 @@ export const Auth: React.FC<AuthProps> = ({
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             autoComplete="name"
-                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                             placeholder="Your full name"
                             required
                           />
@@ -609,12 +609,12 @@ export const Auth: React.FC<AuthProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-phone"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Phone number
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <Phone className="w-4 h-4" />
                           </span>
                           <input
@@ -623,7 +623,7 @@ export const Auth: React.FC<AuthProps> = ({
                             value={phone}
                             onChange={(e) => setPhone(e.target.value)}
                             autoComplete="tel"
-                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                             placeholder="+234 800 000 0000"
                             required
                           />
@@ -635,12 +635,12 @@ export const Auth: React.FC<AuthProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-company"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Company name
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <Building2 className="w-4 h-4" />
                           </span>
                           <input
@@ -649,7 +649,7 @@ export const Auth: React.FC<AuthProps> = ({
                             value={companyName}
                             onChange={(e) => setCompanyName(e.target.value)}
                             autoComplete="organization"
-                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                             placeholder="Company or organization"
                             required
                           />
@@ -659,41 +659,41 @@ export const Auth: React.FC<AuthProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-role"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Role
                         </label>
                         <div className="relative">
-                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <Briefcase className="w-4 h-4" />
                           </span>
                           <select
                             id="auth-role"
                             value={jobRole}
                             onChange={(e) => setJobRole(e.target.value)}
-                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
+                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
                               jobRole
-                                ? 'text-[#0B1424] dark:text-[#F2EFE8]'
-                                : 'text-[#94A3B8] dark:text-[#777C7C]'
+                                ? 'text-[#171B1C] dark:text-[#F2EFE8]'
+                                : 'text-[#5C5447]/60 dark:text-[#B5AEA0]/50'
                             }`}
                             required
                           >
                             <option
                               value=""
                               disabled
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#94A3B8]"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#5C5447]"
                             >
                               Select your role
                             </option>
                             <optgroup
                               label="C-Level Roles"
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#DDBB82] font-semibold"
                             >
                               {C_LEVEL_ROLES.map((roleOpt) => (
                                 <option
                                   key={roleOpt}
                                   value={roleOpt}
-                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                  className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8]"
                                 >
                                   {roleOpt}
                                 </option>
@@ -701,20 +701,20 @@ export const Auth: React.FC<AuthProps> = ({
                             </optgroup>
                             <optgroup
                               label="Mid-Level Roles"
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#DDBB82] font-semibold"
                             >
                               {MID_LEVEL_ROLES.map((roleOpt) => (
                                 <option
                                   key={roleOpt}
                                   value={roleOpt}
-                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                  className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8]"
                                 >
                                   {roleOpt}
                                 </option>
                               ))}
                             </optgroup>
                           </select>
-                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#777C7C]" />
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5C5447] dark:text-[#B5AEA0]" />
                         </div>
                       </div>
                     </div>
@@ -723,12 +723,12 @@ export const Auth: React.FC<AuthProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-country"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Country of residence
                         </label>
                         <div className="relative">
-                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <Globe className="w-4 h-4" />
                           </span>
                           <select
@@ -736,29 +736,29 @@ export const Auth: React.FC<AuthProps> = ({
                             value={country}
                             onChange={(e) => setCountry(e.target.value)}
                             autoComplete="country-name"
-                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
+                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
                               country
-                                ? 'text-[#0B1424] dark:text-[#F2EFE8]'
-                                : 'text-[#94A3B8] dark:text-[#777C7C]'
+                                ? 'text-[#171B1C] dark:text-[#F2EFE8]'
+                                : 'text-[#5C5447]/60 dark:text-[#B5AEA0]/50'
                             }`}
                             required
                           >
                             <option
                               value=""
                               disabled
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#94A3B8]"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#5C5447]"
                             >
                               Select country
                             </option>
                             <optgroup
                               label="Africa (54 Countries)"
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#DDBB82] font-semibold"
                             >
                               {AFRICAN_COUNTRIES.map((c) => (
                                 <option
                                   key={c}
                                   value={c}
-                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                  className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8]"
                                 >
                                   {c}
                                 </option>
@@ -766,32 +766,32 @@ export const Auth: React.FC<AuthProps> = ({
                             </optgroup>
                             <optgroup
                               label="Global"
-                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                              className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#DDBB82] font-semibold"
                             >
                               {GLOBAL_COUNTRIES.map((c) => (
                                 <option
                                   key={c}
                                   value={c}
-                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                  className="bg-[#F2EFE8] dark:bg-[#171B1C] text-[#171B1C] dark:text-[#F2EFE8]"
                                 >
                                   {c}
                                 </option>
                               ))}
                             </optgroup>
                           </select>
-                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#777C7C]" />
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#5C5447] dark:text-[#B5AEA0]" />
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
                         <label
                           htmlFor="auth-email"
-                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                          className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                         >
                           Email address
                         </label>
                         <div className="relative">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                             <EmailIcon className="w-4 h-4" />
                           </span>
                           <input
@@ -800,7 +800,7 @@ export const Auth: React.FC<AuthProps> = ({
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             autoComplete="email"
-                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                             placeholder="name@company.com"
                             required
                           />
@@ -811,12 +811,12 @@ export const Auth: React.FC<AuthProps> = ({
                     <div className="space-y-1.5">
                       <label
                         htmlFor="auth-company-address"
-                        className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                       >
                         Company address
                       </label>
                       <div className="relative">
-                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                           <MapPin className="w-4 h-4" />
                         </span>
                         <input
@@ -825,7 +825,7 @@ export const Auth: React.FC<AuthProps> = ({
                           value={companyAddress}
                           onChange={(e) => setCompanyAddress(e.target.value)}
                           autoComplete="street-address"
-                          className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                          className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                           placeholder="Street address, city, and office location"
                           required
                         />
@@ -836,12 +836,12 @@ export const Auth: React.FC<AuthProps> = ({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="auth-email"
-                      className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                      className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                     >
                       Email address
                     </label>
                     <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                         <EmailIcon className="w-4 h-4" />
                       </span>
                       <input
@@ -850,7 +850,7 @@ export const Auth: React.FC<AuthProps> = ({
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         autoComplete="email"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                         placeholder="Your email address"
                         required
                       />
@@ -863,7 +863,7 @@ export const Auth: React.FC<AuthProps> = ({
                     <div className="flex items-center justify-between">
                       <label
                         htmlFor="auth-password"
-                        className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        className="block text-xs font-medium text-[#5C5447] dark:text-[#C9A66B]"
                       >
                         {authView === 'signup' ? 'Create a Password' : 'Your Password'}
                       </label>
@@ -871,14 +871,14 @@ export const Auth: React.FC<AuthProps> = ({
                         <button
                           type="button"
                           onClick={() => switchView('forgot')}
-                          className="text-[11px] font-medium text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                          className="text-[11px] font-medium text-[#896A39] dark:text-[#DDBB82] hover:underline"
                         >
                           Forgot your password?
                         </button>
                       )}
                     </div>
                     <div className="relative">
-                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0]">
                         <PasswordIcon className="w-4 h-4" />
                       </span>
                       <input
@@ -889,14 +889,14 @@ export const Auth: React.FC<AuthProps> = ({
                         autoComplete={
                           authView === 'signin' ? 'current-password' : 'new-password'
                         }
-                        className="w-full pl-10 pr-10 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        className="w-full pl-10 pr-10 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] outline-none text-[#171B1C] dark:text-[#F2EFE8] placeholder-[#5C5447]/60 dark:placeholder-[#B5AEA0]/50 text-sm transition-colors"
                         placeholder="Your password"
                         required
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C] hover:text-[#0B1424] dark:hover:text-[#F2EFE8] transition-colors"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] transition-colors"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? (
@@ -932,7 +932,7 @@ export const Auth: React.FC<AuthProps> = ({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="w-full py-3.5 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-sm text-white dark:text-[#171B1C] bg-[#2563EB] hover:bg-[#1D4ED8] dark:bg-gradient-to-r dark:from-[#C9A66B] dark:to-[#DDBB82] dark:hover:brightness-105 disabled:opacity-60"
+                  className="w-full py-3.5 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-sm text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] hover:bg-[#7C6236] dark:bg-gradient-to-r dark:from-[#C9A66B] dark:to-[#DDBB82] dark:hover:brightness-105 disabled:opacity-60"
                 >
                   {isLoading ? (
                     <Spinner />
@@ -951,14 +951,14 @@ export const Auth: React.FC<AuthProps> = ({
               </form>
 
               {/* Bottom Supabase Mode Links + Demo Workspace Link — zero borderlines */}
-              <div className="mt-6 pt-2 text-center space-y-3 text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <div className="mt-6 pt-2 text-center space-y-3 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 {authView === 'signin' && (
                   <p>
                     Don&apos;t have an account?{' '}
                     <button
                       type="button"
                       onClick={() => switchView('signup')}
-                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                      className="font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline"
                     >
                       Sign up
                     </button>
@@ -970,7 +970,7 @@ export const Auth: React.FC<AuthProps> = ({
                     <button
                       type="button"
                       onClick={() => switchView('signin')}
-                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                      className="font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline"
                     >
                       Sign in
                     </button>
@@ -982,7 +982,7 @@ export const Auth: React.FC<AuthProps> = ({
                     <button
                       type="button"
                       onClick={() => switchView('signin')}
-                      className="font-semibold text-[#2563EB] dark:text-[#DDBB82] hover:underline"
+                      className="font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline"
                     >
                       Sign in
                     </button>
@@ -994,7 +994,7 @@ export const Auth: React.FC<AuthProps> = ({
                     <button
                       type="button"
                       onClick={onEnterDemo}
-                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#0891B2] dark:text-[#DDBB82] hover:underline transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline transition-colors"
                     >
                       <span>Access Platform Demo</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1008,7 +1008,7 @@ export const Auth: React.FC<AuthProps> = ({
       </div>
 
       {/* Bottom Caption */}
-      <div className="text-center text-xs text-[#64748B] dark:text-[#777C7C]">
+      <div className="text-center text-xs text-[#5C5447] dark:text-[#B5AEA0]/75">
         Understand Africa. Connect with people. Scale without boundaries.
       </div>
     </div>

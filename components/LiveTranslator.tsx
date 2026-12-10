@@ -150,7 +150,7 @@ const LiveTranslator: React.FC = () => {
     let x = 0;
     for (let i = 0; i < len; i++) {
       const h = isMutedRef.current ? 2 : Math.max(2, (bins[i] / 255) * canvas.height);
-      ctx.fillStyle = i % 2 === 0 ? '#397BFF' : '#4DE4E8';
+      ctx.fillStyle = i % 2 === 0 ? '#C9A66B' : '#DDBB82';
       ctx.fillRect(x, canvas.height - h, barWidth, h);
       x += barWidth + 1;
     }
@@ -335,25 +335,25 @@ const LiveTranslator: React.FC = () => {
     <div className="flex flex-col h-full animate-fade-in p-4 sm:p-6 max-w-6xl mx-auto w-full overflow-hidden">
       <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5">
         <div>
-          <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Live Speech Translation
           </h1>
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">
             Real-time speech-to-speech interpretation with domain glossary hints, transcript search, and operational action extraction
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mr-1">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mr-1">
             <span
               className={`w-2 h-2 rounded-full ${
                 status === 'listening'
                   ? 'bg-emerald-500 animate-pulse'
                   : status === 'speaking'
-                    ? 'bg-[#0891B2] dark:bg-[#4DE4E8] animate-pulse'
+                    ? 'bg-[#896A39] dark:bg-[#DDBB82] animate-pulse'
                     : status === 'connecting'
-                      ? 'bg-[#2563EB] animate-pulse'
-                      : 'bg-slate-400'
+                      ? 'bg-[#896A39] dark:bg-[#C9A66B] animate-pulse'
+                      : 'bg-[#B5AEA0]'
               }`}
             />
             <span>
@@ -367,7 +367,7 @@ const LiveTranslator: React.FC = () => {
                       ? 'Listening'
                       : 'Translating Audio'}
             </span>
-            {isLive && <span className="font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">· {formatDuration(elapsedSeconds)}</span>}
+            {isLive && <span className="font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">· {formatDuration(elapsedSeconds)}</span>}
           </div>
 
           {isLive && (
@@ -377,7 +377,7 @@ const LiveTranslator: React.FC = () => {
               className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap ${
                 isMuted
                   ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-[#0B1424] dark:text-[#F5F7FA]'
+                  : 'text-[#171B1C] dark:text-[#F2EFE8]'
               }`}
             >
               {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -390,7 +390,7 @@ const LiveTranslator: React.FC = () => {
               type="button"
               onClick={startSession}
               disabled={status === 'connecting'}
-              className="px-4 py-2 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold hover:bg-[#1D4ED8] disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
+              className="px-4 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 flex items-center gap-2 whitespace-nowrap"
             >
               <MicrophoneIcon className="w-4 h-4" />
               {status === 'connecting' ? 'Connecting...' : 'Start Interpreter'}
@@ -410,15 +410,15 @@ const LiveTranslator: React.FC = () => {
       {/* Controls Strip */}
       <div className="flex-shrink-0 grid grid-cols-1 md:grid-cols-12 gap-3 py-4">
         <div className="md:col-span-3">
-          <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">Target Spoken Language</label>
+          <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1.5">Target Spoken Language</label>
           <select
             value={targetLanguageCode}
             disabled={isLive}
             onChange={(e) => setTargetLanguageCode(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] outline-none disabled:opacity-60"
           >
             {TARGET_BCP47_LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code} className="bg-white dark:bg-[#0B1424]">
+              <option key={l.code} value={l.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20] text-[#171B1C] dark:text-[#F2EFE8]">
                 {l.name} ({l.code})
               </option>
             ))}
@@ -426,16 +426,16 @@ const LiveTranslator: React.FC = () => {
         </div>
 
         <div className="md:col-span-3">
-          <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">Output Voice Style</label>
+          <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1.5">Output Voice Style</label>
           <select
             value={voice}
             disabled={isLive}
             onChange={(e) => setVoice(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] outline-none disabled:opacity-60"
           >
-            <option value="" className="bg-white dark:bg-[#0B1424]">Mirror Speaker Voice (Automatic)</option>
+            <option value="" className="bg-[#F2EFE8] dark:bg-[#1B1F20] text-[#171B1C] dark:text-[#F2EFE8]">Mirror Speaker Voice (Automatic)</option>
             {LIVE_VOICES.map((v) => (
-              <option key={v.id} value={v.id} className="bg-white dark:bg-[#0B1424]">
+              <option key={v.id} value={v.id} className="bg-[#F2EFE8] dark:bg-[#1B1F20] text-[#171B1C] dark:text-[#F2EFE8]">
                 {v.name}
               </option>
             ))}
@@ -443,7 +443,7 @@ const LiveTranslator: React.FC = () => {
         </div>
 
         <div className="md:col-span-6">
-          <label className="block text-xs font-medium text-[#475569] dark:text-[#A7B0C0] mb-1.5">
+          <label className="block text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] mb-1.5">
             Operational Glossary Hints (Optional, applied at session start)
           </label>
           <input
@@ -452,7 +452,7 @@ const LiveTranslator: React.FC = () => {
             disabled={isLive}
             onChange={(e) => setGlossaryHint(e.target.value)}
             placeholder="e.g. M-Pesa, AfCFTA, Bill of Lading, Escrow Settlement"
-            className="w-full px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-60"
+            className="w-full px-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none disabled:opacity-60"
           />
         </div>
       </div>
@@ -461,13 +461,13 @@ const LiveTranslator: React.FC = () => {
       {turns.length > 0 && (
         <div className="flex-shrink-0 flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Filter captured session transcripts..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
             />
           </div>
 
@@ -476,7 +476,7 @@ const LiveTranslator: React.FC = () => {
               type="button"
               onClick={handleSummarizeActions}
               disabled={isSummarizing}
-              className="px-3 py-1.5 rounded-lg bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold hover:bg-[#1D4ED8] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
             >
               <ListChecks className="w-3.5 h-3.5" />
               <span>{isSummarizing ? 'Extracting Actions...' : 'Extract Action Items'}</span>
@@ -484,7 +484,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={handleCopyAll}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap"
             >
               {copiedAll ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedAll ? 'Copied' : 'Copy Log'}</span>
@@ -492,7 +492,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleExportSession('txt')}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>.txt</span>
@@ -500,7 +500,7 @@ const LiveTranslator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleExportSession('json')}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               <span>.json</span>
@@ -511,7 +511,7 @@ const LiveTranslator: React.FC = () => {
                 setTurns([]);
                 setOpsSummary(null);
               }}
-              className="p-1.5 rounded-lg text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors"
+              className="p-1.5 rounded-lg text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500 transition-colors"
               title="Clear session log"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -531,15 +531,15 @@ const LiveTranslator: React.FC = () => {
         {opsSummary && (
           <div className="p-5 rounded-2xl space-y-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">Session Operational Summary &amp; Action Plan</span>
-              <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">Sentiment: {opsSummary.sentiment}</span>
+              <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">Session Operational Summary &amp; Action Plan</span>
+              <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">Sentiment: {opsSummary.sentiment}</span>
             </div>
-            <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{opsSummary.summary}</p>
+            <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">{opsSummary.summary}</p>
 
             {opsSummary.actionItems?.length > 0 && (
               <div className="overflow-x-auto rounded-xl">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                  <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                     <tr>
                       <th className="p-2.5 font-semibold">Action Item</th>
                       <th className="p-2.5 font-semibold">Owner</th>
@@ -550,10 +550,10 @@ const LiveTranslator: React.FC = () => {
                   <tbody className="">
                     {opsSummary.actionItems.map((item, i) => (
                       <tr key={i}>
-                        <td className="p-2.5 text-[#0B1424] dark:text-[#F5F7FA]">{item.task}</td>
-                        <td className="p-2.5 text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">{item.owner}</td>
-                        <td className="p-2.5 font-mono-tabular text-[#475569] dark:text-[#A7B0C0] whitespace-nowrap">{item.deadline}</td>
-                        <td className="p-2.5 font-semibold text-[#0891B2] dark:text-[#4DE4E8] whitespace-nowrap">{item.priority}</td>
+                        <td className="p-2.5 text-[#171B1C] dark:text-[#F2EFE8]">{item.task}</td>
+                        <td className="p-2.5 text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">{item.owner}</td>
+                        <td className="p-2.5 font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">{item.deadline}</td>
+                        <td className="p-2.5 font-semibold text-[#896A39] dark:text-[#DDBB82] whitespace-nowrap">{item.priority}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -565,13 +565,13 @@ const LiveTranslator: React.FC = () => {
 
         {turns.length === 0 && !activeSource && !activeTranslated ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
-            <div className="w-12 h-12 rounded-xl text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
+            <div className="w-12 h-12 rounded-xl text-[#896A39] dark:text-[#DDBB82] flex items-center justify-center mb-3">
               <TranslateIcon className="w-6 h-6" />
             </div>
-            <h2 className="text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+            <h2 className="text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
               {isLive ? 'Listening — speak in any language' : `Ready to interpret into ${targetLangName}`}
             </h2>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1.5 leading-relaxed">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1.5 leading-relaxed">
               Spoken phrases are interpreted into spoken {targetLangName} audio with synchronized transcripts, glossary hints, and instant action extraction.
             </p>
           </div>
@@ -580,17 +580,17 @@ const LiveTranslator: React.FC = () => {
             {filteredTurns.map((turn, i) => (
               <div key={i} className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl">
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mb-1">
                     <span>Detected Input</span>
                     <span className="font-mono-tabular">{turn.timestamp}</span>
                   </div>
-                  <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{turn.source}</p>
+                  <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">{turn.source}</p>
                 </div>
                 <div className="md:pl-4">
-                  <div className="text-[11px] text-[#2563EB] dark:text-[#4DE4E8] font-medium mb-1">
+                  <div className="text-[11px] text-[#896A39] dark:text-[#DDBB82] font-medium mb-1">
                     {targetLangName} Interpretation
                   </div>
-                  <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed font-medium">{turn.translated}</p>
+                  <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed font-medium">{turn.translated}</p>
                 </div>
               </div>
             ))}
@@ -598,12 +598,12 @@ const LiveTranslator: React.FC = () => {
             {(activeSource || activeTranslated) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl">
                 <div>
-                  <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mb-1">Live Input Stream</div>
-                  <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">{activeSource || '...'}</p>
+                  <div className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mb-1">Live Input Stream</div>
+                  <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8]">{activeSource || '...'}</p>
                 </div>
                 <div className="md:pl-4">
-                  <div className="text-[11px] text-[#2563EB] dark:text-[#4DE4E8] mb-1">Live Translation</div>
-                  <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA]">{activeTranslated || '...'}</p>
+                  <div className="text-[11px] text-[#896A39] dark:text-[#DDBB82] mb-1">Live Translation</div>
+                  <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8]">{activeTranslated || '...'}</p>
                 </div>
               </div>
             )}
@@ -612,7 +612,7 @@ const LiveTranslator: React.FC = () => {
       </div>
 
       {/* Bottom Audio Meter */}
-      <div className="flex-shrink-0 pt-3 flex items-center justify-between text-xs text-[#475569] dark:text-[#A7B0C0]">
+      <div className="flex-shrink-0 pt-3 flex items-center justify-between text-xs text-[#5C5447] dark:text-[#B5AEA0]">
         <span className="font-mono-tabular">16kHz PCM input · 24kHz translated audio · {turns.length} turns captured</span>
         <canvas ref={canvasRef} width={160} height={18} className="opacity-85" />
       </div>

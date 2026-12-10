@@ -65,28 +65,28 @@ const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => {
 
 const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analysis }) => (
   <div className="p-4 rounded-xl mt-4">
-    <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] mb-3 flex items-center gap-2">
+    <h4 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] mb-3 flex items-center gap-2">
       <ThinkingIcon className="w-4 h-4" />
       <span>African Linguistic DNA</span>
     </h4>
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {analysis.glottolog && (
         <div className="space-y-1.5">
-          <h5 className="text-[11px] font-semibold text-[#2563EB] dark:text-[#4DE4E8] flex items-center gap-1.5">
+          <h5 className="text-[11px] font-semibold text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1.5">
             <GlobeIcon className="w-3.5 h-3.5" />
             <span>Glottolog Classification</span>
           </h5>
-          <ul className="space-y-1.5 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+          <ul className="space-y-1.5 text-xs text-[#171B1C] dark:text-[#F2EFE8]">
             <li>
-              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Family Tree</span>
+              <span className="text-[#5C5447] dark:text-[#B5AEA0] block text-[10px]">Family Tree</span>
               {analysis.glottolog.family} &gt; {analysis.glottolog.parent}
             </li>
             <li>
-              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Glottocode</span>
-              <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">{analysis.glottolog.glottocode}</span>
+              <span className="text-[#5C5447] dark:text-[#B5AEA0] block text-[10px]">Glottocode</span>
+              <span className="font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">{analysis.glottolog.glottocode}</span>
             </li>
             <li>
-              <span className="text-[#475569] dark:text-[#A7B0C0] block text-[10px]">Typology</span>
+              <span className="text-[#5C5447] dark:text-[#B5AEA0] block text-[10px]">Typology</span>
               {analysis.glottolog.features}
             </li>
           </ul>
@@ -94,8 +94,8 @@ const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
       )}
 
       <div>
-        <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2">Structural Principles</h5>
-        <ul className="space-y-2 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+        <h5 className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-2">Structural Principles</h5>
+        <ul className="space-y-2 text-xs text-[#171B1C] dark:text-[#F2EFE8]">
           {analysis.structural.tonality && <li><strong>Tonality:</strong> {analysis.structural.tonality}</li>}
           {analysis.structural.nounClasses && <li><strong>Noun Classes:</strong> {analysis.structural.nounClasses}</li>}
           {analysis.structural.phonetics && <li><strong>Phonetics:</strong> {analysis.structural.phonetics}</li>}
@@ -103,8 +103,8 @@ const LinguisticDeepDive: React.FC<{ analysis: LinguisticAnalysis }> = ({ analys
         </ul>
       </div>
       <div>
-        <h5 className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2">Sociolinguistic Context</h5>
-        <ul className="space-y-2 text-xs text-[#0B1424] dark:text-[#F5F7FA]">
+        <h5 className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-2">Sociolinguistic Context</h5>
+        <ul className="space-y-2 text-xs text-[#171B1C] dark:text-[#F2EFE8]">
           {analysis.sociolinguistic.intellectualization && (
             <li><strong>Intellectualization:</strong> {analysis.sociolinguistic.intellectualization}</li>
           )}
@@ -145,14 +145,14 @@ const AuthenticityAuditPanel: React.FC<{
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ShieldCheck className={`w-4 h-4 ${verdictTone}`} />
-          <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+          <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
             Authenticity Audit
           </span>
           <span className={`text-xs font-semibold ${verdictTone}`}>{report.verdict}</span>
         </div>
         <div className="flex items-center gap-3 text-xs font-mono-tabular">
-          <span className="font-bold text-[#0891B2] dark:text-[#4DE4E8]">{report.overallScore}%</span>
-          <span className="text-[#475569] dark:text-[#A7B0C0]">
+          <span className="font-bold text-[#896A39] dark:text-[#DDBB82]">{report.overallScore}%</span>
+          <span className="text-[#5C5447] dark:text-[#B5AEA0]">
             {report.hardwareTelemetry.generationLatencyMs}ms gen · {report.hardwareTelemetry.evaluationLatencyMs}ms eval ·{' '}
             {report.hardwareTelemetry.tokensPerSec} tok/s
           </span>
@@ -163,12 +163,12 @@ const AuthenticityAuditPanel: React.FC<{
         {metrics.map((m) => (
           <div key={m.label} className="space-y-1">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#475569] dark:text-[#A7B0C0] truncate">{m.label}</span>
-              <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{m.value}%</span>
+              <span className="text-[#5C5447] dark:text-[#B5AEA0] truncate">{m.label}</span>
+              <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{m.value}%</span>
             </div>
-            <div className="h-1 w-full rounded-full overflow-hidden bg-slate-200/60 dark:bg-slate-800/80">
+            <div className="h-1 w-full rounded-full overflow-hidden bg-[#E8E2D5] dark:bg-[#202526]">
               <div
-                className="h-full bg-[#2563EB] dark:bg-[#4DE4E8]"
+                className="h-full bg-[#896A39] dark:bg-[#C9A66B]"
                 style={{ width: `${Math.min(100, Math.max(0, m.value))}%` }}
               />
             </div>
@@ -178,10 +178,10 @@ const AuthenticityAuditPanel: React.FC<{
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
         <div className="space-y-1">
-          <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+          <span className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] block">
             Benchmark &amp; Auditor Assessment ({report.benchmarkPack})
           </span>
-          <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">{report.auditorRationale}</p>
+          <p className="text-[#171B1C]/85 dark:text-[#F2EFE8]/85 leading-relaxed">{report.auditorRationale}</p>
           {report.authenticityGaps && report.authenticityGaps !== 'No material authenticity gaps detected.' && (
             <p className="text-amber-600 dark:text-amber-400 text-[11px] mt-1">
               Note: {report.authenticityGaps}
@@ -189,10 +189,10 @@ const AuthenticityAuditPanel: React.FC<{
           )}
         </div>
         <div className="space-y-1.5">
-          <span className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0] block">
+          <span className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] block">
             Verified Checks &amp; Continuous Baseline
           </span>
-          <ul className="space-y-0.5 text-[11px] text-[#0B1424]/80 dark:text-[#F5F7FA]/80">
+          <ul className="space-y-0.5 text-[11px] text-[#171B1C]/80 dark:text-[#F2EFE8]/80">
             {report.matchedCriteria.map((c, idx) => (
               <li key={idx}>• {c}</li>
             ))}
@@ -202,7 +202,7 @@ const AuthenticityAuditPanel: React.FC<{
               className={`text-[11px] font-mono-tabular ${
                 report.continuousMonitoring.driftDetected
                   ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-[#475569] dark:text-[#A7B0C0]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0]'
               }`}
             >
               Rolling baseline: {report.continuousMonitoring.priorAverageScore}% (
@@ -215,7 +215,7 @@ const AuthenticityAuditPanel: React.FC<{
       </div>
 
       {report.attestation && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
           <span className="truncate">
             Certificate {report.attestation.reportCode} · SHA-256 {report.attestation.payloadHash.slice(0, 14)}… ·{' '}
             ${report.hardwareTelemetry.estimatedCostPer1kUsd}/1k req ({report.hardwareTelemetry.hostCpuCores} vCPU)
@@ -225,14 +225,14 @@ const AuthenticityAuditPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => onCopyUrl(report.attestation!.verifyUrl!)}
-                className="text-[#2563EB] dark:text-[#4DE4E8] hover:underline flex items-center gap-1"
+                className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
                 <span>{copied ? 'Link Copied' : 'Copy Verify Link'}</span>
               </button>
               <a
                 href={report.attestation.verifyUrl}
-                className="text-[#0891B2] dark:text-[#4DE4E8] hover:underline flex items-center gap-1"
+                className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
               >
                 <ExternalLink className="w-3 h-3" />
                 <span>Verify Certificate</span>
@@ -592,10 +592,10 @@ const Studio: React.FC<StudioProps> = ({
       {/* Studio Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4">
         <div>
-          <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Localization Studio
           </h1>
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">
             Operational localization, terminology governance, and multi-market launch strategy across African regions
           </p>
         </div>
@@ -615,8 +615,8 @@ const Studio: React.FC<StudioProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                    : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                    ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                    : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                 }`}
               >
                 {tab.label}
@@ -629,13 +629,13 @@ const Studio: React.FC<StudioProps> = ({
             onClick={() => setShowGlossary((v) => !v)}
             className={`px-3 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
               showGlossary
-                ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                : 'text-[#0B1424] dark:text-[#F5F7FA]'
+                ? 'text-[#896A39] dark:text-[#DDBB82]'
+                : 'text-[#171B1C] dark:text-[#F2EFE8]'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>Glossary Lock</span>
-            <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">({glossaryTerms.length})</span>
+            <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">({glossaryTerms.length})</span>
           </button>
         </div>
       </div>
@@ -645,10 +645,10 @@ const Studio: React.FC<StudioProps> = ({
         <div className="p-4 sm:p-5 rounded-2xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+              <h2 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                 Terminology &amp; Brand Lock Rules
               </h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 Enforce standardized domain translations or keep brand names verbatim across every target language.
               </p>
             </div>
@@ -660,7 +660,7 @@ const Studio: React.FC<StudioProps> = ({
               value={newGlossarySource}
               onChange={(e) => setNewGlossarySource(e.target.value)}
               placeholder="Source term (e.g. M-Pesa, AfCFTA, Escrow)"
-              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
             />
             <input
               type="text"
@@ -668,20 +668,20 @@ const Studio: React.FC<StudioProps> = ({
               disabled={newGlossaryVerbatim}
               onChange={(e) => setNewGlossaryTarget(e.target.value)}
               placeholder={newGlossaryVerbatim ? 'Kept verbatim (Do Not Translate)' : 'Approved local equivalent'}
-              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none disabled:opacity-50"
+              className="sm:col-span-4 px-3 py-2 rounded-xl text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none disabled:opacity-50"
             />
-            <label className="sm:col-span-2 flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+            <label className="sm:col-span-2 flex items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={newGlossaryVerbatim}
                 onChange={(e) => setNewGlossaryVerbatim(e.target.checked)}
-                className="rounded text-[#2563EB]"
+                className="rounded accent-[#896A39] dark:accent-[#C9A66B]"
               />
               <span>Do not translate</span>
             </label>
             <button
               type="submit"
-              className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold hover:bg-[#1D4ED8] flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Add Rule
             </button>
@@ -692,16 +692,16 @@ const Studio: React.FC<StudioProps> = ({
               {glossaryTerms.map((term, idx) => (
                 <div key={`${term.source}-${idx}`} className="py-2 flex items-center justify-between gap-4 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] truncate">{term.source}</span>
-                    <span aria-hidden="true" className="text-[#475569] dark:text-[#A7B0C0]">→</span>
-                    <span className="text-[#0891B2] dark:text-[#4DE4E8] truncate">
+                    <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8] truncate">{term.source}</span>
+                    <span aria-hidden="true" className="text-[#5C5447] dark:text-[#B5AEA0]">→</span>
+                    <span className="text-[#896A39] dark:text-[#DDBB82] truncate">
                       {term.lockVerbatim ? 'Keep Verbatim' : term.target}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleRemoveGlossaryTerm(idx)}
-                    className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors shrink-0"
+                    className="p-1 text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500 transition-colors shrink-0"
                     aria-label="Remove glossary rule"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -728,23 +728,23 @@ const Studio: React.FC<StudioProps> = ({
                   type="button"
                   onClick={handleSwapLanguages}
                   title="Swap source and target languages"
-                  className="p-2.5 rounded-lg text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] transition-colors shrink-0"
+                  className="p-2.5 rounded-lg text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors shrink-0"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
                 </button>
               </div>
 
               <div className="flex flex-col">
-                <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">
+                <label className="text-[10px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-1">
                   Regional Dialect
                 </label>
                 <select
                   value={targetRegion}
                   onChange={(e) => setTargetRegion(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                  className="w-full py-2 px-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
                 >
                   {availableRegions.map((reg) => (
-                    <option key={reg} value={reg} className="bg-white dark:bg-[#0B1424]">
+                    <option key={reg} value={reg} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                       {reg}
                     </option>
                   ))}
@@ -753,10 +753,10 @@ const Studio: React.FC<StudioProps> = ({
             </>
           ) : (
             <div className="sm:col-span-2 flex flex-col">
-              <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">
+              <label className="text-[10px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-1">
                 Active Target Markets ({selectedMarkets.length}/6)
               </label>
-              <div className="py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] truncate font-mono-tabular">
+              <div className="py-2 px-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] truncate font-mono-tabular">
                 {selectedMarkets.map((m) => `${m.langName} (${m.region})`).join(' · ')}
               </div>
             </div>
@@ -765,14 +765,14 @@ const Studio: React.FC<StudioProps> = ({
           <ToneSelector label="Persona & Register" tones={TONES} value={tone} onChange={setTone} />
 
           <div className="flex flex-col">
-            <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">Asset Class</label>
+            <label className="text-[10px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-1">Asset Class</label>
             <select
               value={assetType}
               onChange={(e) => setAssetType(e.target.value)}
-              className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+              className="w-full py-2 px-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none"
             >
               {ASSET_TYPES.map((t) => (
-                <option key={t} value={t} className="bg-white dark:bg-[#0B1424]">
+                <option key={t} value={t} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                   {t}
                 </option>
               ))}
@@ -780,13 +780,13 @@ const Studio: React.FC<StudioProps> = ({
           </div>
 
           <div className="flex flex-col">
-            <label className="text-[10px] font-semibold text-[#475569] dark:text-[#A7B0C0] mb-1">Campaign / Ops Context</label>
+            <label className="text-[10px] font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-1">Campaign / Ops Context</label>
             <input
               type="text"
               value={context}
               onChange={(e) => setContext(e.target.value)}
               placeholder="e.g. Fintech Q4 merchant rollout"
-              className="w-full py-2 px-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50"
+              className="w-full py-2 px-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50"
             />
           </div>
         </div>
@@ -794,10 +794,10 @@ const Studio: React.FC<StudioProps> = ({
         {activeTab === 'rollout' && (
           <div className="pt-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[#475569] dark:text-[#A7B0C0]">
+              <span className="font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                 Select up to 6 regional hubs for simultaneous localization &amp; launch risk assessment:
               </span>
-              <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+              <span className="font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
                 {selectedMarkets.length} selected
               </span>
             </div>
@@ -811,8 +811,8 @@ const Studio: React.FC<StudioProps> = ({
                     onClick={() => toggleMarket(m)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                       active
-                        ? 'bg-[#2563EB] dark:bg-[#397BFF] text-white'
-                        : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                        ? 'bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C]'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                     }`}
                   >
                     {m.langName} · {m.region}
@@ -825,12 +825,12 @@ const Studio: React.FC<StudioProps> = ({
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
           <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+            <label className="flex items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0] cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={includeBackTranslation}
                 onChange={(e) => setIncludeBackTranslation(e.target.checked)}
-                className="rounded text-[#2563EB]"
+                className="rounded accent-[#896A39] dark:accent-[#C9A66B]"
               />
               <span>Back-translation QA check</span>
             </label>
@@ -838,7 +838,7 @@ const Studio: React.FC<StudioProps> = ({
             <button
               type="button"
               onClick={() => importFileRef.current?.click()}
-              className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] flex items-center gap-1.5 whitespace-nowrap"
+              className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82] flex items-center gap-1.5 whitespace-nowrap"
             >
               <FileUp className="w-3.5 h-3.5" />
               <span>Import .txt / .csv / .json</span>
@@ -858,7 +858,7 @@ const Studio: React.FC<StudioProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExport(activeTab === 'batch' || activeTab === 'rollout' ? 'csv' : 'md')}
-                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{activeTab === 'single' ? 'Export Brief (.md)' : 'Export CSV'}</span>
@@ -866,7 +866,7 @@ const Studio: React.FC<StudioProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExport('json')}
-                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#0B1424] dark:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-3 py-2 rounded-lg text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>JSON</span>
@@ -878,7 +878,7 @@ const Studio: React.FC<StudioProps> = ({
               type="button"
               onClick={handleRun}
               disabled={isLoading || !sourceText.trim()}
-              className="px-5 py-2 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-white text-xs font-semibold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+              className="px-5 py-2 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
             >
               {isLoading ? (
                 <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -912,14 +912,14 @@ const Studio: React.FC<StudioProps> = ({
         {/* Left: Source Asset Editor */}
         <div className="lg:col-span-5 flex flex-col rounded-2xl p-5 min-h-[340px]">
           <div className="flex justify-between items-center mb-3">
-            <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+            <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
               {activeTab === 'batch' ? 'Batch Localization Strings (One per line)' : 'Source Asset Draft'}
             </span>
             {sourceText && (
               <button
                 type="button"
                 onClick={() => setSourceText('')}
-                className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]"
+                className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]"
               >
                 Clear
               </button>
@@ -933,9 +933,9 @@ const Studio: React.FC<StudioProps> = ({
                 ? 'Paste UI strings, notification templates, or survey lines (one per line)...'
                 : 'Paste marketing copy, executive announcement, policy notice, or product copy...'
             }
-            className="flex-1 w-full bg-transparent resize-none focus:outline-none text-sm leading-relaxed text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/50 dark:placeholder:text-[#A7B0C0]/40 overflow-y-auto custom-scrollbar"
+            className="flex-1 w-full bg-transparent resize-none focus:outline-none text-sm leading-relaxed text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/50 dark:placeholder:text-[#B5AEA0]/40 overflow-y-auto custom-scrollbar"
           />
-          <div className="pt-3 mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+          <div className="pt-3 mt-2 flex items-center justify-between text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
             <span>{sourceText.split('\n').filter((l) => l.trim()).length} lines</span>
             <span>{sourceText.length} chars</span>
           </div>
@@ -944,10 +944,10 @@ const Studio: React.FC<StudioProps> = ({
         {/* Right: Operational Output */}
         <div className="lg:col-span-7 flex flex-col rounded-2xl p-5 min-h-[340px] relative">
           {isLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#F6F8FC]/95 dark:bg-[#080B12]/95 backdrop-blur-sm z-10 rounded-2xl">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#F2EFE8]/95 dark:bg-[#171B1C]/95 backdrop-blur-sm z-10 rounded-2xl">
               <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 border-2 border-[#2563EB] dark:border-[#4DE4E8] border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs font-medium text-[#0891B2] dark:text-[#4DE4E8]">
+                <div className="w-8 h-8 border-2 border-[#896A39] dark:border-[#DDBB82] border-t-transparent rounded-full animate-spin" />
+                <span className="text-xs font-medium text-[#896A39] dark:text-[#DDBB82]">
                   Running regional localization &amp; strategy checks...
                 </span>
               </div>
@@ -960,17 +960,17 @@ const Studio: React.FC<StudioProps> = ({
               (activeTab === 'batch' && batchResults.length === 0) ||
               (activeTab === 'rollout' && !strategyResult)) && (
               <div className="flex-1 flex flex-col items-center justify-center text-center max-w-md mx-auto py-12">
-                <div className="w-11 h-11 rounded-xl text-[#2563EB] dark:text-[#4DE4E8] flex items-center justify-center mb-3">
+                <div className="w-11 h-11 rounded-xl text-[#896A39] dark:text-[#DDBB82] flex items-center justify-center mb-3">
                   {activeTab === 'rollout' ? <Layers className="w-5 h-5" /> : <TranslateIcon className="w-5 h-5" />}
                 </div>
-                <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   {activeTab === 'rollout'
                     ? 'Multi-Market Localization & Strategy Brief'
                     : activeTab === 'batch'
                       ? 'Batch Operational String Processing'
                       : 'Culturally Grounded Localization'}
                 </h3>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1.5 leading-relaxed">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1.5 leading-relaxed">
                   {activeTab === 'rollout'
                     ? 'Generate adapted copy across multiple African dialects alongside channel cadence, stakeholder etiquette, and regulatory risk mitigations.'
                     : 'Localize with regional dialect precision, glossary lock enforcement, linguistic DNA analysis, and back-translation verification.'}
@@ -982,8 +982,8 @@ const Studio: React.FC<StudioProps> = ({
           {activeTab === 'single' && translationResult && (
             <div className="space-y-5 overflow-y-auto custom-scrollbar pr-1">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-                <div className="flex items-center gap-2 text-xs text-[#475569] dark:text-[#A7B0C0]">
-                  <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8]">Localized Output</span>
+                <div className="flex items-center gap-2 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                  <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">Localized Output</span>
                   <span aria-hidden="true">·</span>
                   <span>{targetRegion}</span>
                   <span aria-hidden="true">·</span>
@@ -993,7 +993,7 @@ const Studio: React.FC<StudioProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy('main', translationResult.culturallyAwareTranslation)}
-                    className="px-2.5 py-1 rounded-lg text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
+                    className="px-2.5 py-1 rounded-lg text-xs text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1 whitespace-nowrap"
                   >
                     {copiedStates['main'] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedStates['main'] ? 'Copied' : 'Copy'}</span>
@@ -1001,30 +1001,30 @@ const Studio: React.FC<StudioProps> = ({
                 </div>
               </div>
 
-              <div className="text-base leading-relaxed text-[#0B1424] dark:text-[#F5F7FA] font-medium">
+              <div className="text-base leading-relaxed text-[#171B1C] dark:text-[#F2EFE8] font-medium">
                 <MarkdownRenderer content={translationResult.culturallyAwareTranslation} />
               </div>
 
               {translationResult.pronunciation && (
-                <div className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0] px-3 py-2 rounded-lg">
-                  <span className="text-[#0891B2] dark:text-[#4DE4E8] font-semibold">Pronunciation: </span>
+                <div className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] px-3 py-2 rounded-lg">
+                  <span className="text-[#896A39] dark:text-[#DDBB82] font-semibold">Pronunciation: </span>
                   {translationResult.pronunciation}
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]">Literal Reference</h4>
-                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0] italic">
+                  <h4 className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Literal Reference</h4>
+                  <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0] italic">
                     <MarkdownRenderer content={translationResult.directTranslation} />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5">
+                  <h4 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1.5">
                     <InfoIcon className="w-3.5 h-3.5" />
                     <span>Cultural &amp; QA Verification</span>
                   </h4>
-                  <div className="text-xs text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                  <div className="text-xs text-[#171B1C]/85 dark:text-[#F2EFE8]/85 leading-relaxed">
                     <MarkdownRenderer content={translationResult.explanation} />
                   </div>
                 </div>
@@ -1047,27 +1047,27 @@ const Studio: React.FC<StudioProps> = ({
             <div className="space-y-6 overflow-y-auto custom-scrollbar pr-1">
               <div className="space-y-3 pb-4">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8] flex items-center gap-1.5">
+                  <h3 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" />
                     <span>Executive Localization Strategy Brief</span>
                   </h3>
-                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                  <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                     {strategyResult.marketVariants.length} target markets
                   </span>
                 </div>
-                <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                   {strategyResult.strategyBrief.executiveFraming}
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs pt-2">
                   <div>
-                    <span className="font-semibold text-[#475569] dark:text-[#A7B0C0] block mb-1">Stakeholder Hierarchy</span>
-                    <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                    <span className="font-semibold text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Stakeholder Hierarchy</span>
+                    <p className="text-[#171B1C]/85 dark:text-[#F2EFE8]/85 leading-relaxed">
                       {strategyResult.strategyBrief.stakeholderHierarchyNotes}
                     </p>
                   </div>
                   <div>
-                    <span className="font-semibold text-[#475569] dark:text-[#A7B0C0] block mb-1">Launch Readiness</span>
-                    <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85 leading-relaxed">
+                    <span className="font-semibold text-[#5C5447] dark:text-[#B5AEA0] block mb-1">Launch Readiness</span>
+                    <p className="text-[#171B1C]/85 dark:text-[#F2EFE8]/85 leading-relaxed">
                       {strategyResult.strategyBrief.launchReadinessSummary}
                     </p>
                   </div>
@@ -1077,15 +1077,15 @@ const Studio: React.FC<StudioProps> = ({
               {/* Channel Cadence */}
               {strategyResult.strategyBrief.channelCadence?.length > 0 && (
                 <div className="space-y-2.5">
-                  <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Distribution Channel Cadence</h4>
+                  <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Distribution Channel Cadence</h4>
                   <div className="rounded-xl">
                     {strategyResult.strategyBrief.channelCadence.map((c, idx) => (
                       <div key={idx} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div className="space-y-0.5">
-                          <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">{c.channel}</span>
-                          <p className="text-[#475569] dark:text-[#A7B0C0]">{c.recommendation}</p>
+                          <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{c.channel}</span>
+                          <p className="text-[#5C5447] dark:text-[#B5AEA0]">{c.recommendation}</p>
                         </div>
-                        <span className="font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8] shrink-0">{c.timing}</span>
+                        <span className="font-mono-tabular text-[#896A39] dark:text-[#DDBB82] shrink-0">{c.timing}</span>
                       </div>
                     ))}
                   </div>
@@ -1095,10 +1095,10 @@ const Studio: React.FC<StudioProps> = ({
               {/* Cultural & Regulatory Risk Matrix */}
               {strategyResult.strategyBrief.culturalAndRegulatoryRisks?.length > 0 && (
                 <div className="space-y-2.5">
-                  <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Cultural &amp; Regulatory Risk Matrix</h4>
+                  <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Cultural &amp; Regulatory Risk Matrix</h4>
                   <div className="overflow-x-auto rounded-xl">
                     <table className="w-full text-left text-xs">
-                      <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                      <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                         <tr>
                           <th className="p-2.5 font-semibold">Severity</th>
                           <th className="p-2.5 font-semibold">Market</th>
@@ -1120,9 +1120,9 @@ const Studio: React.FC<StudioProps> = ({
                             >
                               {r.severity}
                             </td>
-                            <td className="p-2.5 font-medium text-[#0B1424] dark:text-[#F5F7FA] whitespace-nowrap">{r.market}</td>
-                            <td className="p-2.5 text-[#475569] dark:text-[#A7B0C0]">{r.risk}</td>
-                            <td className="p-2.5 text-[#0B1424] dark:text-[#F5F7FA]">{r.mitigation}</td>
+                            <td className="p-2.5 font-medium text-[#171B1C] dark:text-[#F2EFE8] whitespace-nowrap">{r.market}</td>
+                            <td className="p-2.5 text-[#5C5447] dark:text-[#B5AEA0]">{r.risk}</td>
+                            <td className="p-2.5 text-[#171B1C] dark:text-[#F2EFE8]">{r.mitigation}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1133,16 +1133,16 @@ const Studio: React.FC<StudioProps> = ({
 
               {/* Market Variants */}
               <div className="space-y-3">
-                <h4 className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Market Localization Matrix</h4>
+                <h4 className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Market Localization Matrix</h4>
                 {strategyResult.marketVariants.map((variant, idx) => (
                   <div key={idx} className="p-4 rounded-xl space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-[#2563EB] dark:text-[#4DE4E8]">{variant.targetLang}</span>
+                        <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">{variant.targetLang}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#475569] dark:text-[#A7B0C0]">{variant.targetRegion}</span>
+                        <span className="text-[#5C5447] dark:text-[#B5AEA0]">{variant.targetRegion}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                        <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                           Glossary: {variant.glossaryCompliance}
                         </span>
                       </div>
@@ -1150,7 +1150,7 @@ const Studio: React.FC<StudioProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopy(`var-${idx}`, variant.localizedCopy)}
-                          className="text-xs text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1 whitespace-nowrap"
+                          className="text-xs text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1 whitespace-nowrap"
                         >
                           {copiedStates[`var-${idx}`] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>Copy</span>
@@ -1158,18 +1158,18 @@ const Studio: React.FC<StudioProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                    <p className="text-sm font-medium text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                       {variant.localizedCopy}
                     </p>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-xs">
                       <div>
-                        <span className="text-[#475569] dark:text-[#A7B0C0] font-semibold block mb-0.5">Back-Translation QA</span>
-                        <p className="text-[#475569] dark:text-[#A7B0C0] italic">{variant.literalBackTranslation}</p>
+                        <span className="text-[#5C5447] dark:text-[#B5AEA0] font-semibold block mb-0.5">Back-Translation QA</span>
+                        <p className="text-[#5C5447] dark:text-[#B5AEA0] italic">{variant.literalBackTranslation}</p>
                       </div>
                       <div>
-                        <span className="text-[#475569] dark:text-[#A7B0C0] font-semibold block mb-0.5">Cultural Rationale</span>
-                        <p className="text-[#0B1424]/85 dark:text-[#F5F7FA]/85">{variant.culturalRationale}</p>
+                        <span className="text-[#5C5447] dark:text-[#B5AEA0] font-semibold block mb-0.5">Cultural Rationale</span>
+                        <p className="text-[#171B1C]/85 dark:text-[#F2EFE8]/85">{variant.culturalRationale}</p>
                       </div>
                     </div>
                   </div>
@@ -1189,10 +1189,10 @@ const Studio: React.FC<StudioProps> = ({
           {activeTab === 'batch' && batchResults.length > 0 && (
             <div className="space-y-3 overflow-y-auto custom-scrollbar pr-1">
               <div className="flex items-center justify-between text-xs pb-2">
-                <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   Localized String Queue ({batchResults.length} items)
                 </span>
-                <span className="text-[#475569] dark:text-[#A7B0C0] font-mono-tabular">
+                <span className="text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
                   {targetLang} · {targetRegion}
                 </span>
               </div>
@@ -1207,23 +1207,23 @@ const Studio: React.FC<StudioProps> = ({
                 <div key={idx} className="p-3.5 rounded-xl space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0] block">
+                      <span className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] block">
                         #{idx + 1} · {item.original}
                       </span>
-                      <p className="text-sm font-medium text-[#0891B2] dark:text-[#4DE4E8] mt-1">
+                      <p className="text-sm font-medium text-[#896A39] dark:text-[#DDBB82] mt-1">
                         {item.culturallyAwareTranslation}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleCopy(`batch-${idx}`, item.culturallyAwareTranslation)}
-                      className="p-1.5 text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] shrink-0"
+                      className="p-1.5 text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] shrink-0"
                     >
                       {copiedStates[`batch-${idx}`] ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                     </button>
                   </div>
-                  <div className="text-xs text-[#475569] dark:text-[#A7B0C0]">
-                    <strong className="text-[#0B1424] dark:text-[#F5F7FA]">Note:</strong> {item.explanation}
+                  <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                    <strong className="text-[#171B1C] dark:text-[#F2EFE8]">Note:</strong> {item.explanation}
                   </div>
                 </div>
               ))}

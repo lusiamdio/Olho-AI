@@ -278,9 +278,9 @@ const ResearchPipeline: React.FC = () => {
   };
 
   const renderAgentIcon = (agentId: ResearchAgentFinding['agentId']) => {
-    if (agentId === 'empirical_analyst') return <BarChart3 className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />;
-    if (agentId === 'institutional_policy') return <Scale className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />;
-    return <ShieldCheck className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />;
+    if (agentId === 'empirical_analyst') return <BarChart3 className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />;
+    if (agentId === 'institutional_policy') return <Scale className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />;
+    return <ShieldCheck className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />;
   };
 
   const stageLabelForEmpty = (stageNum: number) => {
@@ -301,18 +301,18 @@ const ResearchPipeline: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <h1 className="font-brand text-2xl font-bold text-[#0B1424] dark:text-[#F5F7FA] tracking-tight">
+          <h1 className="font-brand text-2xl font-bold text-[#171B1C] dark:text-[#F2EFE8] tracking-tight">
             Traceable Research Pipeline
           </h1>
-          <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1 max-w-2xl">
+          <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1 max-w-2xl">
             End-to-end 7-stage evidence workflow: question scoping, research planning, academic source discovery,
             ranked evidence extraction, parallel multi-agent verification, synthesis, and exportable report.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-[#475569] dark:text-[#A7B0C0] font-mono-tabular whitespace-nowrap shrink-0">
+        <div className="flex items-center gap-3 text-xs text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular whitespace-nowrap shrink-0">
           <span>Estimated Run Cost:</span>
-          <span className="font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
+          <span className="font-semibold text-[#896A39] dark:text-[#DDBB82]">
             {estimatedTokenCost} tokens
           </span>
         </div>
@@ -321,7 +321,7 @@ const ResearchPipeline: React.FC = () => {
       {/* Stage 1: Question Submission Form */}
       <form onSubmit={handleLaunchPipeline} className="space-y-4">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
-          <span className="text-[#475569] dark:text-[#A7B0C0] font-medium">Sample Inquiries:</span>
+          <span className="text-[#5C5447] dark:text-[#B5AEA0] font-medium">Sample Inquiries:</span>
           {PRESET_QUESTIONS.map((preset) => (
             <button
               key={preset.label}
@@ -331,7 +331,7 @@ const ResearchPipeline: React.FC = () => {
                 setRegion(preset.region);
                 setDisciplinaryLens(preset.lens);
               }}
-              className="text-xs font-medium text-[#2563EB] dark:text-[#4DE4E8] hover:underline whitespace-nowrap shrink-0"
+              className="text-xs font-medium text-[#896A39] dark:text-[#DDBB82] hover:underline whitespace-nowrap shrink-0"
             >
               {preset.label}
             </button>
@@ -344,19 +344,19 @@ const ResearchPipeline: React.FC = () => {
             onChange={(e) => setQuestion(e.target.value)}
             rows={3}
             placeholder="Pose a complex, multi-faceted research question requiring cross-source verification..."
-            className="w-full p-3 rounded-lg bg-transparent text-sm text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none resize-y"
+            className="w-full p-3 rounded-lg bg-transparent text-sm text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none resize-y"
           />
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Regional Scope</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Regional Scope</label>
               <select
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
-                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
               >
                 {REGIONS.map((r) => (
-                  <option key={r} value={r} className="bg-white dark:bg-[#0B1424]">
+                  <option key={r} value={r} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                     {r}
                   </option>
                 ))}
@@ -364,14 +364,14 @@ const ResearchPipeline: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Disciplinary Lens</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Disciplinary Lens</label>
               <select
                 value={disciplinaryLens}
                 onChange={(e) => setDisciplinaryLens(e.target.value)}
-                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#0B1424] dark:text-[#F5F7FA] focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#171B1C] dark:text-[#F2EFE8] focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
               >
                 {DISCIPLINARY_LENSES.map((lens) => (
-                  <option key={lens} value={lens} className="bg-white dark:bg-[#0B1424]">
+                  <option key={lens} value={lens} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                     {lens}
                   </option>
                 ))}
@@ -379,7 +379,7 @@ const ResearchPipeline: React.FC = () => {
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                 Optional Institutional Seed URLs (comma-separated)
               </label>
               <input
@@ -387,7 +387,7 @@ const ResearchPipeline: React.FC = () => {
                 value={seedUrlsText}
                 onChange={(e) => setSeedUrlsText(e.target.value)}
                 placeholder="https://au.int/..., https://worldbank.org/..."
-                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/50 dark:placeholder:text-[#A7B0C0]/40 focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] outline-none"
+                className="h-9 px-2.5 rounded-lg bg-transparent text-xs text-[#171B1C] dark:text-[#F2EFE8] placeholder:text-[#5C5447]/50 dark:placeholder:text-[#B5AEA0]/40 focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] outline-none"
               />
             </div>
           </div>
@@ -399,7 +399,7 @@ const ResearchPipeline: React.FC = () => {
                 <span>{error}</span>
               </p>
             ) : (
-              <span className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+              <span className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                 Every stage saves traceable intermediate evidence and citations before proceeding.
               </span>
             )}
@@ -407,7 +407,7 @@ const ResearchPipeline: React.FC = () => {
             <button
               type="submit"
               disabled={isRunning}
-              className="h-9 px-4 rounded-lg bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="h-9 px-4 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               {isRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               <span>{isRunning ? 'Executing Pipeline...' : 'Run 7-Stage Pipeline'}</span>
@@ -419,7 +419,7 @@ const ResearchPipeline: React.FC = () => {
       {/* Past Saved Runs Strip */}
       {!loadingHistory && runs.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">
+          <div className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
             Traceable Research History ({runs.length})
           </div>
           <div className="flex items-center gap-4 overflow-x-auto pb-1 custom-scrollbar">
@@ -435,8 +435,8 @@ const ResearchPipeline: React.FC = () => {
                   }}
                   className={`flex items-center gap-2.5 py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors shrink-0 max-w-[280px] ${
                     isSelected
-                      ? 'text-[#2563EB] dark:text-[#4DE4E8] font-semibold'
-                      : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                      ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                   }`}
                 >
                   <span
@@ -477,15 +477,15 @@ const ResearchPipeline: React.FC = () => {
                   onClick={() => setSelectedStage(st.stageNumber)}
                   className={`flex flex-col items-start text-left p-2.5 rounded-lg transition-colors ${
                     isViewing
-                      ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                      : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                      ? 'text-[#896A39] dark:text-[#DDBB82]'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
                   }`}
                 >
                   <div className="flex items-center gap-1.5 w-full">
                     {st.status === 'completed' ? (
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     ) : st.status === 'running' ? (
-                      <Loader2 className="w-3.5 h-3.5 text-[#2563EB] dark:text-[#4DE4E8] animate-spin shrink-0" />
+                      <Loader2 className="w-3.5 h-3.5 text-[#896A39] dark:text-[#DDBB82] animate-spin shrink-0" />
                     ) : st.status === 'failed' ? (
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     ) : (
@@ -509,42 +509,42 @@ const ResearchPipeline: React.FC = () => {
             {selectedStage === 1 && (
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     1. Research Question Intake
                   </h2>
-                  <span className="text-xs font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                  <span className="text-xs font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                     Run {activeRun.id}
                   </span>
                 </div>
-                <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">{activeRun.question}</p>
+                <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">{activeRun.question}</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                   <div>
-                    <div className="text-[#475569] dark:text-[#A7B0C0]">Region</div>
-                    <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] mt-0.5">{activeRun.region}</div>
+                    <div className="text-[#5C5447] dark:text-[#B5AEA0]">Region</div>
+                    <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8] mt-0.5">{activeRun.region}</div>
                   </div>
                   <div>
-                    <div className="text-[#475569] dark:text-[#A7B0C0]">Disciplinary Lens</div>
-                    <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA] mt-0.5">
+                    <div className="text-[#5C5447] dark:text-[#B5AEA0]">Disciplinary Lens</div>
+                    <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8] mt-0.5">
                       {activeRun.disciplinaryLens}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[#475569] dark:text-[#A7B0C0]">Validated Seed URLs</div>
-                    <div className="font-semibold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA] mt-0.5">
+                    <div className="text-[#5C5447] dark:text-[#B5AEA0]">Validated Seed URLs</div>
+                    <div className="font-semibold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8] mt-0.5">
                       {activeRun.seedUrls.length}
                     </div>
                   </div>
                 </div>
                 {activeRun.seedUrls.length > 0 && (
                   <div className="space-y-1 text-xs">
-                    <div className="text-[#475569] dark:text-[#A7B0C0] font-medium">Seed References</div>
+                    <div className="text-[#5C5447] dark:text-[#B5AEA0] font-medium">Seed References</div>
                     {activeRun.seedUrls.map((u) => (
                       <a
                         key={u}
                         href={u}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 text-[#2563EB] dark:text-[#4DE4E8] hover:underline truncate"
+                        className="flex items-center gap-1.5 text-[#896A39] dark:text-[#DDBB82] hover:underline truncate"
                       >
                         <ExternalLink className="w-3 h-3 shrink-0" />
                         <span className="truncate">{u}</span>
@@ -558,50 +558,50 @@ const ResearchPipeline: React.FC = () => {
             {/* STAGE 2 */}
             {selectedStage === 2 && (
               <section className="space-y-5">
-                <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   2. Research Planning & Decomposition
                 </h2>
                 {!activeRun.plan ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(2)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(2)}</p>
                 ) : (
                   <div className="space-y-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                       <div className="space-y-1.5">
-                        <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Normalized Question</div>
-                        <p className="text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                        <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Normalized Question</div>
+                        <p className="text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                           {activeRun.plan.normalizedQuestion}
                         </p>
                       </div>
                       <div className="space-y-1.5">
-                        <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Scope & Methodology</div>
-                        <p className="text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                        <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Scope & Methodology</div>
+                        <p className="text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                           {activeRun.plan.scopeAndAssumptions} {activeRun.plan.methodology}
                         </p>
                       </div>
                     </div>
 
                     <div className="space-y-4">
-                      <div className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                      <div className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                         Research Objectives & Sub-Questions ({activeRun.plan.objectives.length})
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {activeRun.plan.objectives.map((obj) => (
                           <div key={obj.id} className="space-y-2">
                             <div className="flex items-baseline gap-2">
-                              <span className="text-xs font-mono-tabular font-bold text-[#2563EB] dark:text-[#4DE4E8]">
+                              <span className="text-xs font-mono-tabular font-bold text-[#896A39] dark:text-[#DDBB82]">
                                 {obj.id}
                               </span>
-                              <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                              <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                                 {obj.objective}
                               </span>
                             </div>
-                            <ul className="space-y-1 pl-4 text-xs text-[#475569] dark:text-[#A7B0C0] list-disc">
+                            <ul className="space-y-1 pl-4 text-xs text-[#5C5447] dark:text-[#B5AEA0] list-disc">
                               {obj.subQuestions.map((sq, i) => (
                                 <li key={i}>{sq}</li>
                               ))}
                             </ul>
-                            <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
-                              <span className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">Search Queries: </span>
+                            <div className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
+                              <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">Search Queries: </span>
                               {obj.searchQueries.join(' · ')}
                             </div>
                           </div>
@@ -617,20 +617,20 @@ const ResearchPipeline: React.FC = () => {
             {selectedStage === 3 && (
               <section className="space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     3. Academic & Institutional Source Discovery
                   </h2>
-                  <span className="text-xs font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+                  <span className="text-xs font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
                     {activeRun.sources.length} Sources Indexed
                   </span>
                 </div>
                 {activeRun.sources.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(3)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(3)}</p>
                 ) : (
                   <div className="space-y-4">
                     {activeRun.searchQueriesExecuted.length > 0 && (
-                      <div className="text-xs text-[#475569] dark:text-[#A7B0C0]">
-                        <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Executed Queries: </span>
+                      <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
+                        <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Executed Queries: </span>
                         {activeRun.searchQueriesExecuted.join('  |  ')}
                       </div>
                     )}
@@ -639,23 +639,23 @@ const ResearchPipeline: React.FC = () => {
                         <div key={src.id} className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 py-2">
                           <div className="space-y-1 min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="text-xs font-mono-tabular font-bold text-[#2563EB] dark:text-[#4DE4E8]">
+                              <span className="text-xs font-mono-tabular font-bold text-[#896A39] dark:text-[#DDBB82]">
                                 [{src.index}]
                               </span>
                               <a
                                 href={src.uri}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] inline-flex items-center gap-1.5"
+                                className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] inline-flex items-center gap-1.5"
                               >
                                 <span>{src.title}</span>
                                 <ExternalLink className="w-3 h-3 shrink-0" />
                               </a>
                             </div>
-                            <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{src.relevanceNote}</p>
+                            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{src.relevanceNote}</p>
                           </div>
-                          <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0] sm:text-right shrink-0 space-y-0.5">
-                            <div className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">
+                          <div className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] sm:text-right shrink-0 space-y-0.5">
+                            <div className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                               {src.publisherOrInstitution}
                             </div>
                             <div>
@@ -674,42 +674,42 @@ const ResearchPipeline: React.FC = () => {
             {selectedStage === 4 && (
               <section className="space-y-5">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     4. Evidence Extraction, Indexing & Ranking
                   </h2>
-                  <span className="text-xs font-mono-tabular text-[#0891B2] dark:text-[#4DE4E8]">
+                  <span className="text-xs font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
                     {activeRun.evidence.length} Ranked Units
                   </span>
                 </div>
                 {activeRun.evidence.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(4)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(4)}</p>
                 ) : (
                   <div className="space-y-4">
                     {activeRun.evidence.map((ev) => (
                       <div key={ev.id} className="space-y-1.5 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono-tabular font-bold text-[#2563EB] dark:text-[#4DE4E8]">
+                            <span className="text-xs font-mono-tabular font-bold text-[#896A39] dark:text-[#DDBB82]">
                               {ev.id}
                             </span>
-                            <span className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">
+                            <span className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">
                               {ev.objectiveId} · {ev.evidenceType} · Citation [{ev.sourceIndex}]
                             </span>
                           </div>
-                          <div className="text-xs font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
-                            Rank <span className="font-bold text-[#0891B2] dark:text-[#4DE4E8]">{ev.compositeRankScore}</span>/100
-                            <span className="text-[#475569] dark:text-[#A7B0C0] ml-2">
+                          <div className="text-xs font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">
+                            Rank <span className="font-bold text-[#896A39] dark:text-[#DDBB82]">{ev.compositeRankScore}</span>/100
+                            <span className="text-[#5C5447] dark:text-[#B5AEA0] ml-2">
                               (Rel {ev.relevanceScore} / Auth {ev.authorityScore})
                             </span>
                           </div>
                         </div>
-                        <div className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <div className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                           {ev.claimOrFinding}
                         </div>
-                        <p className="text-xs text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                        <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                           “{ev.groundedExcerpt}”
                         </p>
-                        <div className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                        <div className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                           Limitation: {ev.limitations}
                         </div>
                       </div>
@@ -722,11 +722,11 @@ const ResearchPipeline: React.FC = () => {
             {/* STAGE 5 */}
             {selectedStage === 5 && (
               <section className="space-y-5">
-                <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                   5. Multi-Agent Independent Investigation
                 </h2>
                 {activeRun.agentFindings.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(5)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(5)}</p>
                 ) : (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     {activeRun.agentFindings.map((agent) => (
@@ -734,19 +734,19 @@ const ResearchPipeline: React.FC = () => {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             {renderAgentIcon(agent.agentId)}
-                            <h3 className="text-sm font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                            <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                               {agent.agentName}
                             </h3>
                           </div>
-                          <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">{agent.specialty}</p>
+                          <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">{agent.specialty}</p>
                         </div>
 
-                        <p className="text-xs text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                        <p className="text-xs text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                           {agent.executiveSummary}
                         </p>
 
                         <div className="space-y-2.5">
-                          <div className="text-[11px] font-semibold text-[#475569] dark:text-[#A7B0C0]">
+                          <div className="text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">
                             Claim Verification Ledger
                           </div>
                           {agent.claimVerifications.map((cv, idx) => (
@@ -763,19 +763,19 @@ const ResearchPipeline: React.FC = () => {
                                 >
                                   {cv.verdict}
                                 </span>
-                                <span className="font-mono-tabular text-[11px] text-[#475569] dark:text-[#A7B0C0]">
+                                <span className="font-mono-tabular text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
                                   {cv.confidence}% · {cv.evidenceIds.join(', ')} [{cv.sourceCitations.join(',')}]
                                 </span>
                               </div>
-                              <div className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">{cv.claim}</div>
-                              <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">{cv.rationale}</p>
+                              <div className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">{cv.claim}</div>
+                              <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">{cv.rationale}</p>
                             </div>
                           ))}
                         </div>
 
                         {agent.gapsIdentified.length > 0 && (
-                          <div className="space-y-1 text-[11px] text-[#475569] dark:text-[#A7B0C0]">
-                            <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Gaps Flagged</div>
+                          <div className="space-y-1 text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
+                            <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Gaps Flagged</div>
                             <ul className="list-disc pl-4 space-y-0.5">
                               {agent.gapsIdentified.map((g, idx) => (
                                 <li key={idx}>{g}</li>
@@ -794,20 +794,20 @@ const ResearchPipeline: React.FC = () => {
             {selectedStage === 6 && (
               <section className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-4">
-                  <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                  <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                     6. Research Synthesis, Contradictions & Limitations
                   </h2>
                   {activeRun.synthesis && (
                     <div className="flex items-center gap-5 text-xs font-mono-tabular">
                       <span>
                         Confidence:{' '}
-                        <strong className="text-[#0891B2] dark:text-[#4DE4E8]">
+                        <strong className="text-[#896A39] dark:text-[#DDBB82]">
                           {activeRun.synthesis.overallConfidence}%
                         </strong>
                       </span>
                       <span>
                         Evidence Coverage:{' '}
-                        <strong className="text-[#0891B2] dark:text-[#4DE4E8]">
+                        <strong className="text-[#896A39] dark:text-[#DDBB82]">
                           {activeRun.synthesis.evidenceCoveragePct}%
                         </strong>
                       </span>
@@ -816,25 +816,25 @@ const ResearchPipeline: React.FC = () => {
                 </div>
 
                 {!activeRun.synthesis ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(6)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(6)}</p>
                 ) : (
                   <div className="space-y-6">
                     <div className="space-y-3">
-                      <div className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                      <div className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                         Consolidated Cross-Agent Themes
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         {activeRun.synthesis.consolidatedThemes.map((t, idx) => (
                           <div key={idx} className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                              <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                                 {t.theme}
                               </span>
-                              <span className="text-[11px] font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">
+                              <span className="text-[11px] font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
                                 {t.confidence} · [{t.citations.join(', ')}]
                               </span>
                             </div>
-                            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] leading-relaxed">{t.summary}</p>
+                            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">{t.summary}</p>
                           </div>
                         ))}
                       </div>
@@ -842,28 +842,28 @@ const ResearchPipeline: React.FC = () => {
 
                     {activeRun.synthesis.contradictions.length > 0 && (
                       <div className="space-y-3">
-                        <div className="text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <div className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                           Explicit Contradictions Across Sources
                         </div>
                         <div className="space-y-3">
                           {activeRun.synthesis.contradictions.map((c, idx) => (
                             <div key={idx} className="space-y-1.5 text-xs">
                               <div className="font-semibold text-amber-600 dark:text-amber-400">{c.topic}</div>
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[#475569] dark:text-[#A7B0C0]">
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-[#5C5447] dark:text-[#B5AEA0]">
                                 <div>
-                                  <span className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">
+                                  <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                                     Position A [{c.citationsA.join(', ')}]:{' '}
                                   </span>
                                   {c.positionA}
                                 </div>
                                 <div>
-                                  <span className="font-medium text-[#0B1424] dark:text-[#F5F7FA]">
+                                  <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">
                                     Position B [{c.citationsB.join(', ')}]:{' '}
                                   </span>
                                   {c.positionB}
                                 </div>
                               </div>
-                              <div className="text-[11px] text-[#0B1424] dark:text-[#F5F7FA]">
+                              <div className="text-[11px] text-[#171B1C] dark:text-[#F2EFE8]">
                                 Resolution Assessment: {c.resolutionAssessment}
                               </div>
                             </div>
@@ -874,18 +874,18 @@ const ResearchPipeline: React.FC = () => {
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                       <div className="space-y-1.5">
-                        <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                        <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                           Methodological Limitations
                         </div>
-                        <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#A7B0C0]">
+                        <ul className="list-disc pl-4 space-y-1 text-[#5C5447] dark:text-[#B5AEA0]">
                           {activeRun.synthesis.methodologicalLimitations.map((lim, i) => (
                             <li key={i}>{lim}</li>
                           ))}
                         </ul>
                       </div>
                       <div className="space-y-1.5">
-                        <div className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">Remaining Evidence Gaps</div>
-                        <ul className="list-disc pl-4 space-y-1 text-[#475569] dark:text-[#A7B0C0]">
+                        <div className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Remaining Evidence Gaps</div>
+                        <ul className="list-disc pl-4 space-y-1 text-[#5C5447] dark:text-[#B5AEA0]">
                           {activeRun.synthesis.evidenceGaps.map((gap, i) => (
                             <li key={i}>{gap}</li>
                           ))}
@@ -902,8 +902,8 @@ const ResearchPipeline: React.FC = () => {
               <section className="space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
-                    <h2 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                    <BookOpen className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
+                    <h2 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                       7. Final Evidence-Backed Research Document
                     </h2>
                   </div>
@@ -913,7 +913,7 @@ const ResearchPipeline: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleExportPdf}
-                        className="h-8 px-3 rounded-lg bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] text-[#F5F7FA] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="h-8 px-3 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export PDF</span>
@@ -921,7 +921,7 @@ const ResearchPipeline: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleExportMarkdown}
-                        className="h-8 px-3 rounded-lg text-xs font-semibold text-[#0B1424] dark:text-[#F5F7FA] hover:text-[#2563EB] dark:hover:text-[#4DE4E8] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="h-8 px-3 rounded-lg text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         <span>Export Markdown</span>
@@ -929,7 +929,7 @@ const ResearchPipeline: React.FC = () => {
                       <button
                         type="button"
                         onClick={handleExportJson}
-                        className="h-8 px-3 rounded-lg text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                        className="h-8 px-3 rounded-lg text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8] flex items-center gap-1.5 whitespace-nowrap shrink-0"
                       >
                         <FileCode2 className="w-3.5 h-3.5" />
                         <span>Trace JSON</span>
@@ -939,33 +939,33 @@ const ResearchPipeline: React.FC = () => {
                 </div>
 
                 {!activeRun.finalReport ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">{stageLabelForEmpty(7)}</p>
+                  <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{stageLabelForEmpty(7)}</p>
                 ) : (
                   <article className="space-y-6 max-w-4xl">
                     <header className="space-y-1.5">
-                      <h3 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                      <h3 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                         {activeRun.finalReport.title}
                       </h3>
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0]">
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                         {activeRun.finalReport.subtitle} · Charged{' '}
                         <span className="font-mono-tabular font-semibold">{activeRun.tokensCharged}</span> tokens
                       </p>
                     </header>
 
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#2563EB] dark:text-[#4DE4E8]">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#896A39] dark:text-[#DDBB82]">
                         Executive Summary
                       </h4>
-                      <p className="text-sm text-[#0B1424] dark:text-[#F5F7FA] leading-relaxed">
+                      <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] leading-relaxed">
                         {activeRun.finalReport.executiveSummary}
                       </p>
                     </div>
 
                     <div className="space-y-2">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#2563EB] dark:text-[#4DE4E8]">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-[#896A39] dark:text-[#DDBB82]">
                         Methodology & Verification Architecture
                       </h4>
-                      <p className="text-xs text-[#475569] dark:text-[#A7B0C0] leading-relaxed">
+                      <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] leading-relaxed">
                         {activeRun.finalReport.methodologySection}
                       </p>
                     </div>
@@ -977,17 +977,17 @@ const ResearchPipeline: React.FC = () => {
                       return (
                         <div key={idx} className="space-y-2">
                           <div className="flex items-baseline justify-between gap-2">
-                            <h4 className="font-brand text-base font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                            <h4 className="font-brand text-base font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                               {sec.heading}
                             </h4>
                             {sec.citations?.length > 0 && (
-                              <span className="text-[11px] font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                              <span className="text-[11px] font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                 Citations [{sec.citations.join(', ')}]
                               </span>
                             )}
                           </div>
                           <div
-                            className="prose prose-sm dark:prose-invert max-w-none text-[#0B1424] dark:text-[#F5F7FA]"
+                            className="prose prose-sm dark:prose-invert max-w-none text-[#171B1C] dark:text-[#F2EFE8]"
                             dangerouslySetInnerHTML={{ __html: safeHtml }}
                           />
                         </div>
@@ -996,24 +996,24 @@ const ResearchPipeline: React.FC = () => {
 
                     {activeRun.finalReport.policyAndStrategicRecommendations.length > 0 && (
                       <div className="space-y-3">
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#2563EB] dark:text-[#4DE4E8]">
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#896A39] dark:text-[#DDBB82]">
                           Strategic & Policy Recommendations
                         </h4>
                         <div className="space-y-2.5">
                           {activeRun.finalReport.policyAndStrategicRecommendations.map((rec, idx) => (
                             <div key={idx} className="text-xs space-y-0.5">
                               <div className="flex items-center gap-2">
-                                <CircleDot className="w-3 h-3 text-[#0891B2] dark:text-[#4DE4E8] shrink-0" />
-                                <span className="font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                                <CircleDot className="w-3 h-3 text-[#896A39] dark:text-[#DDBB82] shrink-0" />
+                                <span className="font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                                   {rec.priority} — {rec.stakeholder}
                                 </span>
                                 {rec.supportingCitations?.length > 0 && (
-                                  <span className="font-mono-tabular text-[#475569] dark:text-[#A7B0C0]">
+                                  <span className="font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0]">
                                     [{rec.supportingCitations.join(', ')}]
                                   </span>
                                 )}
                               </div>
-                              <p className="pl-5 text-[#475569] dark:text-[#A7B0C0]">{rec.recommendation}</p>
+                              <p className="pl-5 text-[#5C5447] dark:text-[#B5AEA0]">{rec.recommendation}</p>
                             </div>
                           ))}
                         </div>
@@ -1022,24 +1022,24 @@ const ResearchPipeline: React.FC = () => {
 
                     {activeRun.finalReport.bibliography.length > 0 && (
                       <div className="space-y-2">
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#2563EB] dark:text-[#4DE4E8]">
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-[#896A39] dark:text-[#DDBB82]">
                           Traceable Bibliography
                         </h4>
-                        <ol className="space-y-1.5 text-xs text-[#475569] dark:text-[#A7B0C0]">
+                        <ol className="space-y-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                           {activeRun.finalReport.bibliography.map((bib) => (
                             <li key={bib.index} className="flex items-start gap-2">
-                              <span className="font-mono-tabular font-semibold text-[#0B1424] dark:text-[#F5F7FA]">
+                              <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
                                 [{bib.index}]
                               </span>
                               <div className="min-w-0">
-                                <span className="text-[#0B1424] dark:text-[#F5F7FA] font-medium">{bib.title}</span>
+                                <span className="text-[#171B1C] dark:text-[#F2EFE8] font-medium">{bib.title}</span>
                                 {' — '}
                                 <span>{bib.publisher} ({bib.sourceType}). </span>
                                 <a
                                   href={bib.uri}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-[#2563EB] dark:text-[#4DE4E8] hover:underline break-all"
+                                  className="text-[#896A39] dark:text-[#DDBB82] hover:underline break-all"
                                 >
                                   {bib.uri}
                                 </a>

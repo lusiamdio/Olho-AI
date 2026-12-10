@@ -34,10 +34,10 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
       <ScrollReveal className={isLandingSection ? 'container mx-auto px-4 sm:px-6 lg:px-8' : ''}>
         {isLandingSection && (
           <div className="text-center max-w-3xl mx-auto">
-            <h2 className="text-3xl sm:text-4xl font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+            <h2 className="text-3xl sm:text-4xl font-bold text-[#171B1C] dark:text-[#F2EFE8]">
               Experience Olho AI Intelligence
             </h2>
-            <p className="mt-4 text-[#475569] dark:text-[#A7B0C0]">
+            <p className="mt-4 text-[#5C5447] dark:text-[#B5AEA0]">
               Compare literal translation against culturally adapted communication across African linguistic contexts.
             </p>
           </div>
@@ -45,30 +45,30 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
         <div className="mt-8 max-w-4xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2 block">
+              <label className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-2 block">
                 Source Expression (English)
               </label>
               <textarea
                 value={sourceText}
                 onChange={(e) => setSourceText(e.target.value)}
                 rows={3}
-                className="w-full p-3.5 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition resize-none"
+                className="w-full p-3.5 rounded-xl text-sm text-[#171B1C] dark:text-[#F2EFE8] focus:outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] transition resize-none"
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0] mb-2 block">
+              <label className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0] mb-2 block">
                 Target Language
               </label>
               <select
                 value={targetLang}
                 onChange={(e) => setTargetLang(e.target.value)}
-                className="w-full p-3.5 rounded-xl text-sm text-[#0B1424] dark:text-[#F5F7FA] focus:outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#397BFF] transition"
+                className="w-full p-3.5 rounded-xl text-sm text-[#171B1C] dark:text-[#F2EFE8] focus:outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B] transition"
               >
-                <option value="sw" className="bg-white dark:bg-[#080B12]">Swahili</option>
-                <option value="yo" className="bg-white dark:bg-[#080B12]">Yoruba</option>
-                <option value="zu" className="bg-white dark:bg-[#080B12]">Zulu</option>
-                <option value="ha" className="bg-white dark:bg-[#080B12]">Hausa</option>
-                <option value="pt" className="bg-white dark:bg-[#080B12]">Portuguese (Angola / Mozambique)</option>
+                <option value="sw" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Swahili</option>
+                <option value="yo" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Yoruba</option>
+                <option value="zu" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Zulu</option>
+                <option value="ha" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Hausa</option>
+                <option value="pt" className="bg-[#F2EFE8] dark:bg-[#1B1F20]">Portuguese (Angola / Mozambique)</option>
               </select>
             </div>
           </div>
@@ -76,7 +76,7 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
             <button
               onClick={handleTranslate}
               disabled={isLoading}
-              className="px-7 py-2.5 bg-[#2563EB] dark:bg-[#397BFF] hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] text-[#F5F7FA] text-sm font-semibold rounded-lg disabled:opacity-50 disabled:cursor-wait transition-colors"
+              className="px-7 py-2.5 bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-[#F2EFE8] dark:text-[#171B1C] text-sm font-semibold rounded-lg disabled:opacity-50 disabled:cursor-wait transition-colors"
             >
               {isLoading ? 'Translating...' : 'Run Cultural Translation'}
             </button>
@@ -86,23 +86,23 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
             <div className="mt-10 animate-fade-in">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div>
-                  <h4 className="text-xs font-semibold text-[#0891B2] dark:text-[#4DE4E8]">
+                  <h4 className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82]">
                     Culturally Adapted Output
                   </h4>
-                  <p className="mt-2 text-[#0B1424] dark:text-[#F5F7FA] text-lg italic">
+                  <p className="mt-2 text-[#171B1C] dark:text-[#F2EFE8] text-lg italic">
                     "{translationResult.culturallyAwareTranslation}"
                   </p>
                 </div>
                 <div className="text-sm space-y-3">
                   <div>
-                    <h4 className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]">Literal Translation</h4>
-                    <p className="mt-1 text-[#475569] dark:text-[#A7B0C0]/80 italic">
+                    <h4 className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Literal Translation</h4>
+                    <p className="mt-1 text-[#5C5447] dark:text-[#B5AEA0]/80 italic">
                       "{translationResult.directTranslation}"
                     </p>
                   </div>
                   <div>
-                    <h4 className="text-xs font-semibold text-[#475569] dark:text-[#A7B0C0]">Cultural Context</h4>
-                    <p className="mt-1 text-[#475569] dark:text-[#A7B0C0]">{translationResult.explanation}</p>
+                    <h4 className="text-xs font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Cultural Context</h4>
+                    <p className="mt-1 text-[#5C5447] dark:text-[#B5AEA0]">{translationResult.explanation}</p>
                   </div>
                 </div>
               </div>

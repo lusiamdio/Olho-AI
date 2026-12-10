@@ -395,20 +395,20 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
       {/* Top Account Strip */}
       <div className="rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#2563EB] to-[#0891B2] dark:from-[#397BFF] dark:to-[#4DE4E8] flex items-center justify-center font-brand font-bold text-white text-lg shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#896A39] to-[#7C6236] dark:from-[#C9A66B] dark:to-[#DDBB82] flex items-center justify-center font-brand font-bold text-[#F2EFE8] dark:text-[#171B1C] text-lg shrink-0">
             {user.name?.charAt(0).toUpperCase() || 'U'}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-brand text-xl font-bold text-[#0B1424] dark:text-[#F5F7FA] truncate">
+              <h1 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8] truncate">
                 {user.name || 'Workspace User'}
               </h1>
-              <span className="text-xs text-[#475569] dark:text-[#A7B0C0]" aria-hidden="true">·</span>
-              <span className="text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] whitespace-nowrap">
+              <span className="text-xs text-[#5C5447] dark:text-[#B5AEA0]" aria-hidden="true">·</span>
+              <span className="text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] whitespace-nowrap">
                 {user.plan === 'Free' ? 'Free Forever Plan' : `${user.plan} Plan`}
               </span>
             </div>
-            <p className="text-xs text-[#475569] dark:text-[#A7B0C0] truncate mt-0.5">
+            <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] truncate mt-0.5">
               {user.email}
               {profession ? ` · ${profession}` : ''}
               {companyName ? ` · ${companyName}` : ''}
@@ -419,20 +419,20 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
         <div className="grid grid-cols-3 gap-6 pt-4 md:pt-0 md:pl-6 shrink-0">
           <div>
-            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Available</p>
-            <p className="text-base font-bold font-mono-tabular text-[#2563EB] dark:text-[#4DE4E8]">
+            <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Available</p>
+            <p className="text-base font-bold font-mono-tabular text-[#896A39] dark:text-[#DDBB82]">
               {availableTokens.toLocaleString()}
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Free Reset</p>
-            <p className="text-base font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+            <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Free Reset</p>
+            <p className="text-base font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">
               {daysUntilReset}d
             </p>
           </div>
           <div>
-            <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0]">Requests</p>
-            <p className="text-base font-bold font-mono-tabular text-[#0B1424] dark:text-[#F5F7FA]">
+            <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">Requests</p>
+            <p className="text-base font-bold font-mono-tabular text-[#171B1C] dark:text-[#F2EFE8]">
               {totalRequests.toLocaleString()}
             </p>
           </div>
@@ -449,8 +449,8 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               onClick={() => setActiveTab(t.id)}
               className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 activeTab === t.id
-                  ? 'text-[#2563EB] dark:text-[#4DE4E8]'
-                  : 'text-[#475569] dark:text-[#A7B0C0] hover:text-[#0B1424] dark:hover:text-[#F5F7FA]'
+                  ? 'text-[#896A39] dark:text-[#DDBB82]'
+                  : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
               }`}
             >
               {t.icon}
@@ -463,7 +463,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
           <button
             type="button"
             onClick={onOpenBilling}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2563EB] dark:text-[#4DE4E8] rounded-xl transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] rounded-xl transition-colors whitespace-nowrap shrink-0"
           >
             <span>Manage Tokens &amp; Billing</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -480,17 +480,17 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
           >
             <div className="flex items-center justify-between gap-4 pb-4">
               <div>
-                <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+                <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                   Operator Identity
                 </h2>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                   Context shared across Localization Studio briefs and meeting intelligence.
                 </p>
               </div>
               <button
                 type="submit"
                 disabled={isSavingIdentity}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors flex items-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>{isSavingIdentity ? 'Saving...' : 'Save Changes'}</span>
@@ -511,114 +511,114 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Display Name</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Display Name</label>
                 <div className="relative">
-                  <UserLucide className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <UserLucide className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Role / Profession</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Role / Profession</label>
                 <div className="relative">
-                  <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={profession}
                     onChange={(e) => setProfession(e.target.value)}
                     placeholder="e.g. CEO / Head of Localization"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Company Name</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Company Name</label>
                 <div className="relative">
-                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="Company or organization"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Phone Number</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Phone Number</label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+234 800 000 0000"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Country of Residence</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Country of Residence</label>
                 <div className="relative">
-                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
                     placeholder="e.g. Nigeria, Kenya, South Africa"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Company Address</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Company Address</label>
                 <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#5C5447] dark:text-[#B5AEA0]" />
                   <input
                     type="text"
                     value={companyAddress}
                     onChange={(e) => setCompanyAddress(e.target.value)}
                     placeholder="Street address, city"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] bg-transparent placeholder:text-[#5C5447]/60 dark:placeholder:text-[#B5AEA0]/50 outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#C9A66B]"
                   />
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Professional Bio</label>
+              <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Professional Bio</label>
               <textarea
                 value={bio}
                 onChange={(e) => setBio(e.target.value)}
                 rows={3}
                 placeholder="Describe your markets, organization, or editorial focus..."
-                className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+                className="w-full p-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none resize-none"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Focus Markets &amp; Topics</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Focus Markets &amp; Topics</label>
                 <textarea
                   value={interests}
                   onChange={(e) => setInterests(e.target.value)}
                   rows={2}
                   placeholder="e.g. East Africa Fintech, Lusophone Trade"
-                  className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+                  className="w-full p-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none resize-none"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Operational Goals</label>
+                <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Operational Goals</label>
                 <textarea
                   value={goals}
                   onChange={(e) => setGoals(e.target.value)}
                   rows={2}
                   placeholder="e.g. Multiregional campaign compliance & speed"
-                  className="w-full p-3 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none resize-none"
+                  className="w-full p-3 rounded-lg text-xs text-[#171B1C] dark:text-[#F2EFE8] outline-none resize-none"
                 />
               </div>
             </div>
@@ -626,36 +626,36 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
           {/* Right Column: Account Quota Snapshot */}
           <div className="rounded-xl p-6 space-y-5">
-            <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA] pb-4">
+            <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8] pb-4">
               Allowance &amp; Consumption
             </h2>
             <div className="space-y-3 text-xs">
               <div className="flex justify-between items-center">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">Monthly Free Remaining</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">Monthly Free Remaining</span>
                 <span className="font-mono-tabular font-semibold">
                   {freeRemaining.toLocaleString()} / {freeAllowance.toLocaleString()}
                 </span>
               </div>
-              <div className="h-1.5 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-[#171B1C]/10 dark:bg-[#F2EFE8]/10 overflow-hidden">
                 <div
-                  className="h-full bg-[#2563EB] dark:bg-[#4DE4E8] transition-all"
+                  className="h-full bg-[#896A39] dark:bg-[#C9A66B] transition-all"
                   style={{ width: `${Math.min(100, Math.round((freeRemaining / Math.max(1, freeAllowance)) * 100))}%` }}
                 />
               </div>
               <div className="flex justify-between items-center pt-2">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">Purchased Tokens</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">Purchased Tokens</span>
                 <span className="font-mono-tabular font-semibold">{purchasedTokens.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">Lifetime Tokens Used</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">Lifetime Tokens Used</span>
                 <span className="font-mono-tabular font-semibold">{totalConsumed.toLocaleString()}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">Meeting Insights Cost</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">Meeting Insights Cost</span>
                 <span className="font-semibold text-emerald-600 dark:text-emerald-400">0 tokens (Free)</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-[#475569] dark:text-[#A7B0C0]">Next UTC Cycle Refresh</span>
+                <span className="text-[#5C5447] dark:text-[#B5AEA0]">Next UTC Cycle Refresh</span>
                 <span className="font-mono-tabular font-semibold">In {daysUntilReset} days</span>
               </div>
             </div>
@@ -684,10 +684,10 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
             <div>
-              <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+              <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                 Default Localization &amp; Studio Engine Settings
               </h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                 Configure your baseline language pair, regional dialect, register, and quality-assurance switches.
               </p>
             </div>
@@ -710,7 +710,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               <button
                 type="submit"
                 disabled={isSavingPrefs || prefsLoading || !prefs}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] dark:hover:bg-[#2c6ae8] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {isSavingPrefs ? 'Saving...' : 'Save Preferences'}
               </button>
@@ -724,19 +724,19 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
           )}
 
           {prefsLoading || !prefs ? (
-            <div className="py-10 text-center text-xs text-[#475569] dark:text-[#A7B0C0]">Loading preferences...</div>
+            <div className="py-10 text-center text-xs text-[#5C5447] dark:text-[#B5AEA0]">Loading preferences...</div>
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Source</label>
+                  <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Default Source</label>
                   <select
                     value={prefs.defaultSourceLang}
                     onChange={(e) => setPrefs({ ...prefs, defaultSourceLang: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
                     {prioritizedLanguages.map((lang) => (
-                      <option key={`src-${lang.code}`} value={lang.code}>
+                      <option key={`src-${lang.code}`} value={lang.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {lang.name}
                       </option>
                     ))}
@@ -744,7 +744,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Target</label>
+                  <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Default Target</label>
                   <select
                     value={prefs.defaultTargetLang}
                     onChange={(e) =>
@@ -753,7 +753,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
                     {prioritizedLanguages.map((lang) => (
-                      <option key={`tgt-${lang.code}`} value={lang.code}>
+                      <option key={`tgt-${lang.code}`} value={lang.code} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {lang.name}
                       </option>
                     ))}
@@ -761,14 +761,14 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Regional Variant</label>
+                  <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Regional Variant</label>
                   <select
                     value={prefs.defaultRegion}
                     onChange={(e) => setPrefs({ ...prefs, defaultRegion: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
                     {regionOptions.map((reg) => (
-                      <option key={reg} value={reg}>
+                      <option key={reg} value={reg} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {reg}
                       </option>
                     ))}
@@ -776,14 +776,14 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Default Register / Tone</label>
+                  <label className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] block">Default Register / Tone</label>
                   <select
                     value={prefs.defaultTone}
                     onChange={(e) => setPrefs({ ...prefs, defaultTone: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg text-xs outline-none"
                   >
                     {TONES.map((t) => (
-                      <option key={t.name} value={t.name}>
+                      <option key={t.name} value={t.name} className="bg-[#F2EFE8] dark:bg-[#1B1F20]">
                         {t.name}
                       </option>
                     ))}
@@ -797,11 +797,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     type="checkbox"
                     checked={prefs.autoBackTranslation}
                     onChange={(e) => setPrefs({ ...prefs, autoBackTranslation: e.target.checked })}
-                    className="mt-0.5 accent-[#2563EB]"
+                    className="mt-0.5 accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                   <div>
                     <p className="text-xs font-semibold">Auto Back-Translation Verification</p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                       Include literal back-translation audit notes on commercial and legal rollouts.
                     </p>
                   </div>
@@ -812,11 +812,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     type="checkbox"
                     checked={prefs.preservePlaceholders}
                     onChange={(e) => setPrefs({ ...prefs, preservePlaceholders: e.target.checked })}
-                    className="mt-0.5 accent-[#2563EB]"
+                    className="mt-0.5 accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                   <div>
                     <p className="text-xs font-semibold">Preserve Code &amp; Variable Placeholders</p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                       Keep interpolation tokens like {'{{name}}'}, {'{count}'}, and %s untouched in UI localization.
                     </p>
                   </div>
@@ -827,11 +827,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     type="checkbox"
                     checked={prefs.includePhonetics}
                     onChange={(e) => setPrefs({ ...prefs, includePhonetics: e.target.checked })}
-                    className="mt-0.5 accent-[#2563EB]"
+                    className="mt-0.5 accent-[#896A39] dark:accent-[#C9A66B]"
                   />
                   <div>
                     <p className="text-xs font-semibold">Phonetic &amp; Pronunciation Guide</p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                       Generate tonal pronunciation cues alongside translated idioms and voice scripts.
                     </p>
                   </div>
@@ -840,7 +840,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                 <div className="p-3.5 rounded-lg flex items-center justify-between gap-4">
                   <div>
                     <p className="text-xs font-semibold">Low-Token Warning Threshold</p>
-                    <p className="text-[11px] text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                       Highlight balance warnings below this threshold.
                     </p>
                   </div>
@@ -866,10 +866,10 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
         <div className="rounded-xl p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
             <div>
-              <h2 className="font-brand text-base font-bold text-[#0B1424] dark:text-[#F5F7FA]">
+              <h2 className="font-brand text-base font-bold text-[#171B1C] dark:text-[#F2EFE8]">
                 Workspace Terminology Lock &amp; Brand Glossary
               </h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                 Standardize brand marks, regulatory clauses, and technical terms across teams.
               </p>
             </div>
@@ -895,7 +895,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
           <form onSubmit={handleAddTerm} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-3 space-y-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Source Term</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Source Term</label>
               <input
                 type="text"
                 value={newSourceTerm}
@@ -905,7 +905,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               />
             </div>
             <div className="md:col-span-3 space-y-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Localized Equivalent</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Localized Equivalent</label>
               <input
                 type="text"
                 value={newLockVerbatim ? newSourceTerm : newTargetTerm}
@@ -916,7 +916,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               />
             </div>
             <div className="md:col-span-3 space-y-1">
-              <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Context Note</label>
+              <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Context Note</label>
               <input
                 type="text"
                 value={newTermNotes}
@@ -926,19 +926,19 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               />
             </div>
             <div className="md:col-span-3 flex items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-[#475569] dark:text-[#A7B0C0] cursor-pointer whitespace-nowrap">
+              <label className="flex items-center gap-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0] cursor-pointer whitespace-nowrap">
                 <input
                   type="checkbox"
                   checked={newLockVerbatim}
                   onChange={(e) => setNewLockVerbatim(e.target.checked)}
-                  className="accent-[#2563EB]"
+                  className="accent-[#896A39] dark:accent-[#C9A66B]"
                 />
                 <span>Do-Not-Translate</span>
               </label>
               <button
                 type="submit"
                 disabled={isAddingTerm}
-                className="ml-auto px-3.5 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
+                className="ml-auto px-3.5 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] transition-colors flex items-center gap-1 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Rule</span>
@@ -950,15 +950,15 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
           {filteredGlossary.length === 0 ? (
             <div className="py-10 text-center rounded-xl">
-              <p className="text-sm font-medium text-[#0B1424] dark:text-[#F5F7FA]">No glossary terms added yet</p>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-1">
+              <p className="text-sm font-medium text-[#171B1C] dark:text-[#F2EFE8]">No glossary terms added yet</p>
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-1">
                 Add product names, brand phrases, or regulated terms above to enforce consistent localization.
               </p>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl">
               <table className="w-full text-left text-xs">
-                <thead className="text-[#475569] dark:text-[#A7B0C0]">
+                <thead className="text-[#5C5447] dark:text-[#B5AEA0]">
                   <tr>
                     <th className="py-2.5 px-4 font-semibold">Source Term</th>
                     <th className="py-2.5 px-4 font-semibold">Target Rule</th>
@@ -972,15 +972,15 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     <tr key={term.id} className="">
                       <td className="py-2.5 px-4 font-semibold">{term.source}</td>
                       <td className="py-2.5 px-4 font-mono-tabular">{term.target}</td>
-                      <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">
+                      <td className="py-2.5 px-4 text-[#5C5447] dark:text-[#B5AEA0]">
                         {term.lockVerbatim ? 'Locked Verbatim' : 'Mapped Translation'}
                       </td>
-                      <td className="py-2.5 px-4 text-[#475569] dark:text-[#A7B0C0]">{term.notes || '—'}</td>
+                      <td className="py-2.5 px-4 text-[#5C5447] dark:text-[#B5AEA0]">{term.notes || '—'}</td>
                       <td className="py-2.5 px-4 text-right">
                         <button
                           type="button"
                           onClick={() => handleDeleteTerm(term.id)}
-                          className="p-1 text-[#475569] dark:text-[#A7B0C0] hover:text-red-500 transition-colors"
+                          className="p-1 text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500 transition-colors"
                           title="Remove term"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1003,10 +1003,10 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
             <div className="flex items-center justify-between pb-4">
               <div>
                 <h2 className="font-brand text-base font-bold flex items-center gap-2">
-                  <Users className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                  <Users className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                   <span>Workspace Collaborators</span>
                 </h2>
-                <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5 font-mono-tabular">
+                <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5 font-mono-tabular">
                   {teamEmails.length} / 10 active seats
                 </p>
               </div>
@@ -1032,7 +1032,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               <button
                 type="submit"
                 disabled={teamEmails.length >= 10 || !inviteEmail.trim()}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 Add Seat
               </button>
@@ -1045,7 +1045,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
             )}
 
             {teamEmails.length === 0 ? (
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] py-4 text-center rounded-lg">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] py-4 text-center rounded-lg">
                 No team collaborators added yet.
               </p>
             ) : (
@@ -1054,11 +1054,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                   <div key={email} className="flex items-center justify-between px-3 py-2.5 text-xs">
                     <span className="truncate font-medium">{email}</span>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[#475569] dark:text-[#A7B0C0]">Collaborator</span>
+                      <span className="text-[#5C5447] dark:text-[#B5AEA0]">Collaborator</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveTeamMember(email)}
-                        className="text-[#475569] dark:text-[#A7B0C0] hover:text-red-500"
+                        className="text-[#5C5447] dark:text-[#B5AEA0] hover:text-red-500"
                         title="Remove collaborator"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1074,10 +1074,10 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
           <div className="rounded-xl p-6 space-y-4">
             <div className="pb-4">
               <h2 className="font-brand text-base font-bold flex items-center gap-2">
-                <Lock className="w-4 h-4 text-[#2563EB] dark:text-[#4DE4E8]" />
+                <Lock className="w-4 h-4 text-[#896A39] dark:text-[#DDBB82]" />
                 <span>Credentials &amp; Account Portability</span>
               </h2>
-              <p className="text-xs text-[#475569] dark:text-[#A7B0C0] mt-0.5">
+              <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
                 Signed in as {user.email} · {isDemo ? 'Demo Explorer Session' : 'Verified Account'}
               </p>
             </div>
@@ -1085,7 +1085,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
             <form onSubmit={handleSecurityUpdate} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">New Password</label>
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">New Password</label>
                   <input
                     type="password"
                     value={newPassword}
@@ -1096,7 +1096,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[11px] font-medium text-[#475569] dark:text-[#A7B0C0]">Confirm Password</label>
+                  <label className="text-[11px] font-medium text-[#5C5447] dark:text-[#B5AEA0]">Confirm Password</label>
                   <input
                     type="password"
                     value={confirmPassword}
@@ -1119,7 +1119,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
               <button
                 type="submit"
                 disabled={securityLoading}
-                className="px-4 py-2 bg-[#2563EB] dark:bg-[#397BFF] text-white text-xs font-semibold rounded-lg hover:bg-[#1D4ED8] disabled:opacity-50"
+                className="px-4 py-2 bg-[#896A39] dark:bg-[#C9A66B] text-[#F2EFE8] dark:text-[#171B1C] text-xs font-semibold rounded-lg hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] disabled:opacity-50"
               >
                 {securityLoading ? 'Updating...' : 'Update Password'}
               </button>

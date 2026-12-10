@@ -34,7 +34,7 @@ Key Features:
         title: "4. Intelligence Suite & Contracts",
         body: `Live Translation: Real-time speech-to-speech interpretation with glossary hints and transcript export.
 Document Analyzer: Compliance audits, action plan extraction, structured tables, and grounded Q&A.
-Web Research: Live grounded market, regulatory, and competitive research briefs.
+Research Pipeline: 7-stage traceable multi-agent research workflow with citations, contradictions, and exportable reports.
 Contracts (54 African Jurisdictions): Generate, edit, localize, send, receive, digitally sign, share tracked links, and analyze counterparty engagement across all 54 African countries.`
     },
     {
@@ -62,21 +62,21 @@ export const generateOperationalManual = () => {
     let cursorY = margin;
 
     // --- COVER PAGE ---
-    doc.setFillColor(8, 11, 18); // Midnight black #080B12
+    doc.setFillColor(23, 27, 28); // Architectural charcoal #171B1C
     doc.rect(0, 0, pageWidth, pageHeight, 'F');
 
     // Title
-    doc.setTextColor(57, 123, 255); // Electric blue #397BFF
+    doc.setTextColor(221, 187, 130); // Champagne gold #DDBB82
     doc.setFont("helvetica", "bold");
     doc.setFontSize(32);
     doc.text("OLHO AI", pageWidth / 2, pageHeight / 3, { align: "center" });
 
-    doc.setTextColor(245, 247, 250);
+    doc.setTextColor(242, 239, 232); // Warm ivory #F2EFE8
     doc.setFontSize(22);
     doc.text("Operational Manual", pageWidth / 2, (pageHeight / 3) + 15, { align: "center" });
 
     doc.setFontSize(12);
-    doc.setTextColor(167, 176, 192);
+    doc.setTextColor(201, 166, 107); // Architectural gold #C9A66B
     doc.text("Intelligence without cultural boundaries | 2026", pageWidth / 2, pageHeight - 30, { align: "center" });
 
     // --- CONTENT PAGES ---
