@@ -2,6 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   User as UserLucide,
   Briefcase,
+  Building2,
+  Phone,
+  Globe,
+  MapPin,
   SlidersHorizontal,
   BookMarked,
   Users,
@@ -58,7 +62,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
   // Identity state
   const [name, setName] = useState(user.name);
-  const [profession, setProfession] = useState(user.profession || '');
+  const [profession, setProfession] = useState(user.job_role || user.profession || '');
+  const [companyName, setCompanyName] = useState(user.company_name || '');
+  const [phone, setPhone] = useState(user.phone || '');
+  const [country, setCountry] = useState(user.country || '');
+  const [companyAddress, setCompanyAddress] = useState(user.company_address || '');
   const [bio, setBio] = useState(user.bio || '');
   const [interests, setInterests] = useState(user.interests || '');
   const [goals, setGoals] = useState(user.goals || '');
@@ -100,7 +108,11 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
 
   useEffect(() => {
     setName(user.name);
-    setProfession(user.profession || '');
+    setProfession(user.job_role || user.profession || '');
+    setCompanyName(user.company_name || '');
+    setPhone(user.phone || '');
+    setCountry(user.country || '');
+    setCompanyAddress(user.company_address || '');
     setBio(user.bio || '');
     setInterests(user.interests || '');
     setGoals(user.goals || '');
@@ -170,13 +182,37 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
     setIdentityStatus(null);
     try {
       if (!isDemo) {
+        const { error: metaError } = await supabase.auth.updateUser({
+          data: {
+            name,
+            profession,
+            job_role: profession,
+            company_name: companyName,
+            phone,
+            country,
+            company_address: companyAddress,
+          },
+        });
+        if (metaError) throw metaError;
         const { error } = await supabase
           .from('profiles')
           .update({ name, profession, bio, interests, goals })
           .eq('id', user.id);
         if (error) throw error;
       }
-      onUpdateUser({ ...user, name, profession, bio, interests, goals });
+      onUpdateUser({
+        ...user,
+        name,
+        profession,
+        job_role: profession,
+        company_name: companyName,
+        phone,
+        country,
+        company_address: companyAddress,
+        bio,
+        interests,
+        goals,
+      });
       setIdentityStatus({ type: 'success', text: 'Profile details updated.' });
       setTimeout(() => setIdentityStatus(null), 3000);
     } catch (err: any) {
@@ -375,6 +411,8 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
             <p className="text-xs text-[#475569] dark:text-[#A7B0C0] truncate mt-0.5">
               {user.email}
               {profession ? ` · ${profession}` : ''}
+              {companyName ? ` · ${companyName}` : ''}
+              {country ? ` · ${country}` : ''}
             </p>
           </div>
         </div>
@@ -480,7 +518,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] outline-none"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
                   />
                 </div>
               </div>
@@ -492,8 +530,60 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
                     type="text"
                     value={profession}
                     onChange={(e) => setProfession(e.target.value)}
-                    placeholder="e.g. Regional Expansion Lead"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none"
+                    placeholder="e.g. CEO / Head of Localization"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Company Name</label>
+                <div className="relative">
+                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="text"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Company or organization"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Phone Number</label>
+                <div className="relative">
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+234 800 000 0000"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Country of Residence</label>
+                <div className="relative">
+                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="text"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    placeholder="e.g. Nigeria, Kenya, South Africa"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-[#475569] dark:text-[#A7B0C0] block">Company Address</label>
+                <div className="relative">
+                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#475569] dark:text-[#A7B0C0]" />
+                  <input
+                    type="text"
+                    value={companyAddress}
+                    onChange={(e) => setCompanyAddress(e.target.value)}
+                    placeholder="Street address, city"
+                    className="w-full pl-9 pr-3 py-2 rounded-lg text-xs text-[#0B1424] dark:text-[#F5F7FA] bg-transparent placeholder:text-[#475569]/60 dark:placeholder:text-[#A7B0C0]/50 outline-none focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82]"
                   />
                 </div>
               </div>

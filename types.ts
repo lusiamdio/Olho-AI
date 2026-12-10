@@ -296,6 +296,11 @@ export interface User {
   plan: UserPlan;
   token_balance?: number;
   purchased_tokens?: number;
+  company_name?: string;
+  job_role?: string;
+  phone?: string;
+  country?: string;
+  company_address?: string;
   bio?: string;
   profession?: string;
   interests?: string;
@@ -303,6 +308,17 @@ export interface User {
   onboarding_completed?: boolean;
   team_members?: string[];
   trial_start_date?: string; // ISO string for trial start
+}
+
+export interface SignUpPayload {
+  name: string;
+  email: string;
+  password: string;
+  companyName: string;
+  jobRole: string;
+  phone: string;
+  country: string;
+  companyAddress: string;
 }
 
 export interface ScheduledMeeting {

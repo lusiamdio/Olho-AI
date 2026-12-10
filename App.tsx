@@ -10,7 +10,7 @@ import {
 } from './services/tokenClient';
 
 // --- MAIN APPLICATION IMPORTS --- //
-import type { User, View, TranslationMode, Conversation, LibraryItem, UserRole, TokenWallet, TokenTransaction } from './types';
+import type { User, SignUpPayload, View, TranslationMode, Conversation, LibraryItem, UserRole, TokenWallet, TokenTransaction } from './types';
 
 // Import all components needed for the app
 import { Auth } from './components/Auth';
@@ -133,11 +133,38 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         const fetchUserData = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (session?.user) {
+                const meta = (session.user.user_metadata || {}) as Record<string, any>;
                 const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
                 if (data) {
-                    const user = data as User;
+                    const user: User = {
+                        ...(data as User),
+                        name: (data as User).name || meta.name || session.user.email?.split('@')[0] || 'User',
+                        profession: (data as User).profession || meta.job_role || meta.profession,
+                        company_name: (data as User).company_name || meta.company_name,
+                        job_role: (data as User).job_role || meta.job_role,
+                        phone: (data as User).phone || meta.phone,
+                        country: (data as User).country || meta.country,
+                        company_address: (data as User).company_address || meta.company_address,
+                    };
                     setCurrentUser(user);
                     if (wasSignup && !user.onboarding_completed) {
+                        setCurrentView('onboarding');
+                    }
+                } else {
+                    setCurrentUser({
+                        id: session.user.id,
+                        name: meta.name || session.user.email?.split('@')[0] || 'User',
+                        email: session.user.email || '',
+                        role: 'user',
+                        plan: 'Free',
+                        profession: meta.job_role || meta.profession,
+                        company_name: meta.company_name,
+                        job_role: meta.job_role,
+                        phone: meta.phone,
+                        country: meta.country,
+                        company_address: meta.company_address,
+                    });
+                    if (wasSignup) {
                         setCurrentView('onboarding');
                     }
                 }
@@ -591,19 +618,36 @@ const App: React.FC = () => {
         return !error;
     };
 
-    const handleSignUp = async (name: string, email: string, pass: string) => {
+    const handleSignUp = async (payload: SignUpPayload) => {
         wasJustSignedUpRef.current = true;
         const { data, error } = await supabase.auth.signUp({
-            email,
-            password: pass,
+            email: payload.email,
+            password: payload.password,
             options: {
-                data: { name },
+                data: {
+                    name: payload.name,
+                    profession: payload.jobRole,
+                    company_name: payload.companyName,
+                    job_role: payload.jobRole,
+                    phone: payload.phone,
+                    country: payload.country,
+                    company_address: payload.companyAddress,
+                },
                 emailRedirectTo: window.location.origin,
             },
         });
         if (error) {
             setAuthError(error.message);
             return { success: false };
+        }
+        if (data.session?.user) {
+            await supabase
+                .from('profiles')
+                .update({
+                    name: payload.name,
+                    profession: payload.jobRole,
+                })
+                .eq('id', data.session.user.id);
         }
         return {
             success: true,

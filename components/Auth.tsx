@@ -9,11 +9,62 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   ArrowRight,
+  Building2,
+  Briefcase,
+  Phone,
+  Globe,
+  MapPin,
 } from 'lucide-react';
 import { UserIcon, EmailIcon, PasswordIcon, GoogleIcon } from './Icons';
 import OlhoLogo, { OlhoMark } from './olho/OlhoLogo';
 import { useTheme } from '../contexts/ThemeContext';
+import { AFRICAN_JURISDICTIONS } from '../constants/africanJurisdictions';
+import type { SignUpPayload } from '../types';
+
+export const C_LEVEL_ROLES = [
+  'CEO — Chief Executive Officer',
+  'COO — Chief Operating Officer',
+  'CFO — Chief Financial Officer',
+  'CTO — Chief Technology Officer',
+  'CMO — Chief Marketing Officer',
+  'CLO — Chief Legal Officer / General Counsel',
+  'CPO — Chief Product Officer',
+  'Founder / Managing Director',
+];
+
+export const MID_LEVEL_ROLES = [
+  'VP / Director of Operations',
+  'Head of Localization & Language',
+  'Legal & Compliance Manager',
+  'Product Manager',
+  'Operations Manager',
+  'Regional Marketing Lead',
+  'Engineering / Solutions Lead',
+  'Team Lead / Project Manager',
+];
+
+const AFRICAN_COUNTRIES = [...AFRICAN_JURISDICTIONS]
+  .map((j) => j.name)
+  .sort((a, b) => a.localeCompare(b));
+
+const GLOBAL_COUNTRIES = [
+  'United Kingdom',
+  'United States',
+  'France',
+  'Portugal',
+  'Germany',
+  'United Arab Emirates',
+  'Singapore',
+  'Brazil',
+  'Canada',
+  'Netherlands',
+  'Switzerland',
+  'India',
+  'China',
+  'Other',
+];
 
 const Spinner = () => (
   <svg
@@ -89,7 +140,7 @@ export interface SignUpResult {
 
 interface AuthProps {
   onLogin: (email: string, pass: string) => Promise<boolean>;
-  onSignUp: (name: string, email: string, pass: string) => Promise<SignUpResult>;
+  onSignUp: (payload: SignUpPayload) => Promise<SignUpResult>;
   onGoogleLogin: () => Promise<void>;
   onResetPassword?: (email: string) => Promise<boolean>;
   onEnterDemo?: () => void;
@@ -118,6 +169,11 @@ export const Auth: React.FC<AuthProps> = ({
   const [testimonialIdx, setTestimonialIdx] = useState(0);
 
   const [name, setName] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [jobRole, setJobRole] = useState('');
+  const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState('');
+  const [companyAddress, setCompanyAddress] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isAdminLogin, setIsAdminLogin] = useState(false);
@@ -183,13 +239,38 @@ export const Auth: React.FC<AuthProps> = ({
         return;
       }
 
-      if (!name.trim() || !email.trim() || !password) {
-        setError('Full name, email address, and password are required.');
+      if (
+        !name.trim() ||
+        !companyName.trim() ||
+        !jobRole.trim() ||
+        !phone.trim() ||
+        !country.trim() ||
+        !companyAddress.trim() ||
+        !email.trim() ||
+        !password
+      ) {
+        setError('Please complete all required organization and account fields.');
         setIsLoading(false);
         return;
       }
 
-      const result = await onSignUp(name.trim(), email.trim(), password);
+      const phoneDigits = phone.replace(/\D/g, '');
+      if (phoneDigits.length < 6) {
+        setError('Please enter a valid phone number.');
+        setIsLoading(false);
+        return;
+      }
+
+      const result = await onSignUp({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        companyName: companyName.trim(),
+        jobRole: jobRole.trim(),
+        phone: phone.trim(),
+        country: country.trim(),
+        companyAddress: companyAddress.trim(),
+      });
       if (!result.success) {
         setIsLoading(false);
       } else if (result.needsConfirmation) {
@@ -421,7 +502,11 @@ export const Auth: React.FC<AuthProps> = ({
               isSignInLayout ? 'lg:order-1' : 'lg:order-2'
             } flex items-center justify-center`}
           >
-            <div className="w-full max-w-md py-4 sm:py-6 flex flex-col justify-center">
+            <div
+              className={`w-full ${
+                authView === 'signup' ? 'max-w-xl' : 'max-w-md'
+              } py-4 sm:py-6 flex flex-col justify-center`}
+            >
               {/* Panel Header */}
               <div className="text-center space-y-2 mb-6">
                 <div className="flex justify-center mb-2">
@@ -494,55 +579,284 @@ export const Auth: React.FC<AuthProps> = ({
 
               {/* Auth Form — borderless inputs */}
               <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-                {authView === 'signup' && (
+                {authView === 'signup' ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-name"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Full name
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <UserIcon className="w-4 h-4" />
+                          </span>
+                          <input
+                            id="auth-name"
+                            type="text"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            autoComplete="name"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            placeholder="Your full name"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-phone"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Phone number
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <Phone className="w-4 h-4" />
+                          </span>
+                          <input
+                            id="auth-phone"
+                            type="tel"
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            autoComplete="tel"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            placeholder="+234 800 000 0000"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-company"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Company name
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <Building2 className="w-4 h-4" />
+                          </span>
+                          <input
+                            id="auth-company"
+                            type="text"
+                            value={companyName}
+                            onChange={(e) => setCompanyName(e.target.value)}
+                            autoComplete="organization"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            placeholder="Company or organization"
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-role"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Role
+                        </label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <Briefcase className="w-4 h-4" />
+                          </span>
+                          <select
+                            id="auth-role"
+                            value={jobRole}
+                            onChange={(e) => setJobRole(e.target.value)}
+                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
+                              jobRole
+                                ? 'text-[#0B1424] dark:text-[#F2EFE8]'
+                                : 'text-[#94A3B8] dark:text-[#777C7C]'
+                            }`}
+                            required
+                          >
+                            <option
+                              value=""
+                              disabled
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#94A3B8]"
+                            >
+                              Select your role
+                            </option>
+                            <optgroup
+                              label="C-Level Roles"
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                            >
+                              {C_LEVEL_ROLES.map((roleOpt) => (
+                                <option
+                                  key={roleOpt}
+                                  value={roleOpt}
+                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                >
+                                  {roleOpt}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup
+                              label="Mid-Level Roles"
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                            >
+                              {MID_LEVEL_ROLES.map((roleOpt) => (
+                                <option
+                                  key={roleOpt}
+                                  value={roleOpt}
+                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                >
+                                  {roleOpt}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#777C7C]" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-country"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Country of residence
+                        </label>
+                        <div className="relative">
+                          <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <Globe className="w-4 h-4" />
+                          </span>
+                          <select
+                            id="auth-country"
+                            value={country}
+                            onChange={(e) => setCountry(e.target.value)}
+                            autoComplete="country-name"
+                            className={`w-full appearance-none pl-10 pr-9 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-sm transition-colors ${
+                              country
+                                ? 'text-[#0B1424] dark:text-[#F2EFE8]'
+                                : 'text-[#94A3B8] dark:text-[#777C7C]'
+                            }`}
+                            required
+                          >
+                            <option
+                              value=""
+                              disabled
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#94A3B8]"
+                            >
+                              Select country
+                            </option>
+                            <optgroup
+                              label="Africa (54 Countries)"
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                            >
+                              {AFRICAN_COUNTRIES.map((c) => (
+                                <option
+                                  key={c}
+                                  value={c}
+                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                >
+                                  {c}
+                                </option>
+                              ))}
+                            </optgroup>
+                            <optgroup
+                              label="Global"
+                              className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#DDBB82] font-semibold"
+                            >
+                              {GLOBAL_COUNTRIES.map((c) => (
+                                <option
+                                  key={c}
+                                  value={c}
+                                  className="bg-[#F6F8FC] dark:bg-[#171B1C] text-[#0B1424] dark:text-[#F2EFE8]"
+                                >
+                                  {c}
+                                </option>
+                              ))}
+                            </optgroup>
+                          </select>
+                          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] dark:text-[#777C7C]" />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="auth-email"
+                          className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                        >
+                          Email address
+                        </label>
+                        <div className="relative">
+                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                            <EmailIcon className="w-4 h-4" />
+                          </span>
+                          <input
+                            id="auth-email"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            autoComplete="email"
+                            className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                            placeholder="name@company.com"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="auth-company-address"
+                        className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
+                      >
+                        Company address
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
+                          <MapPin className="w-4 h-4" />
+                        </span>
+                        <input
+                          id="auth-company-address"
+                          type="text"
+                          value={companyAddress}
+                          onChange={(e) => setCompanyAddress(e.target.value)}
+                          autoComplete="street-address"
+                          className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                          placeholder="Street address, city, and office location"
+                          required
+                        />
+                      </div>
+                    </div>
+                  </>
+                ) : (
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="auth-name"
+                      htmlFor="auth-email"
                       className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
                     >
-                      Full name
+                      Email address
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
-                        <UserIcon className="w-4 h-4" />
+                        <EmailIcon className="w-4 h-4" />
                       </span>
                       <input
-                        id="auth-name"
-                        type="text"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        autoComplete="name"
-                        className="w-full pl-10 pr-4 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
-                        placeholder="Your full name"
+                        id="auth-email"
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        autoComplete="email"
+                        className="w-full pl-10 pr-4 py-3 rounded-xl bg-transparent focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
+                        placeholder="Your email address"
                         required
                       />
                     </div>
                   </div>
                 )}
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="auth-email"
-                    className="block text-xs font-medium text-[#334155] dark:text-[#C9A66B]"
-                  >
-                    Email address
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#64748B] dark:text-[#777C7C]">
-                      <EmailIcon className="w-4 h-4" />
-                    </span>
-                    <input
-                      id="auth-email"
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      autoComplete="email"
-                      className="w-full pl-10 pr-4 py-3 rounded-xl focus:ring-1 focus:ring-[#2563EB] dark:focus:ring-[#DDBB82] outline-none text-[#0B1424] dark:text-[#F2EFE8] placeholder-[#94A3B8] dark:placeholder-[#777C7C] text-sm transition-colors"
-                      placeholder="Your email address"
-                      required
-                    />
-                  </div>
-                </div>
 
                 {authView !== 'forgot' && (
                   <div className="space-y-1.5">
