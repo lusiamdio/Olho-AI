@@ -77,6 +77,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         sourceLang?: string;
         targetLang?: string;
         tone?: string;
+        translation?: Conversation['messages'][number]['translation'] | null;
     } | null>(null);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -88,8 +89,14 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     const [deletingConversationId, setDeletingConversationId] = useState<number | null>(null);
 
     const [offlinePacks, setOfflinePacks] = useState<string[]>(() => {
-        const savedPacks = localStorage.getItem('offlinePacks');
-        return savedPacks ? JSON.parse(savedPacks) : [];
+        try {
+            const savedPacks = localStorage.getItem('offlinePacks');
+            if (!savedPacks) return [];
+            const parsed = JSON.parse(savedPacks);
+            return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+        } catch {
+            return [];
+        }
     });
     const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
@@ -234,7 +241,16 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         if (!currentUser) return;
         fetchLibraryItems();
 
-        if (isDemo) return;
+        if (isDemo) {
+            try {
+                const raw = localStorage.getItem('olho_demo_briefs');
+                const parsed = raw ? JSON.parse(raw) : [];
+                if (Array.isArray(parsed)) setConversations(parsed);
+            } catch {
+                setConversations([]);
+            }
+            return;
+        }
 
         const fetchConversations = async () => {
             const { data } = await supabase.from('conversations').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
@@ -285,10 +301,150 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         setIsSidebarOpen(false);
     };
 
-    const handleSelectConversation = (_id: number) => {
+    const handleSelectConversation = async (id: number) => {
+        const selected = conversations.find((c) => c.id === id) as (Omit<Conversation, 'messages'> & { messages?: Conversation['messages'] }) | undefined;
+        if (selected) {
+            let loadedText = '';
+            let loadedTranslation: Conversation['messages'][number]['translation'] | null = null;
+            let loadedMessages: Conversation['messages'] = Array.isArray(selected.messages) ? selected.messages : [];
+
+            if (!isDemo && loadedMessages.length === 0) {
+                try {
+                    const { data: msgRows } = await supabase
+                        .from('chat_messages')
+                        .select('*')
+                        .eq('conversation_id', id)
+                        .order('created_at', { ascending: true });
+                    if (Array.isArray(msgRows)) {
+                        loadedMessages = msgRows as Conversation['messages'];
+                    }
+                } catch {
+                    // ignore transient history read failures
+                }
+            }
+
+            const firstUserMsg = loadedMessages.find((m) => m.role === 'user');
+            const latestAiMsg = [...loadedMessages].reverse().find((m) => m.role === 'ai' && m.translation);
+            if (firstUserMsg?.originalText) loadedText = firstUserMsg.originalText;
+            if (latestAiMsg?.translation) loadedTranslation = latestAiMsg.translation;
+
+            setActiveConversation({ ...selected, messages: loadedMessages });
+            setStudioPrefill({
+                text: loadedText,
+                sourceLang: resolveLangCode(selected.source_lang, 'en'),
+                targetLang: resolveLangCode(selected.target_lang, 'sw'),
+                tone: selected.tone || 'Business',
+                translation: loadedTranslation,
+            });
+            setStudioResetKey((k) => k + 1);
+        }
         setCurrentView('chat');
         setCurrentMode('studio');
         setIsSidebarOpen(false);
+    };
+
+    const handleSaveStudioBrief = async (brief: {
+        sourceText: string;
+        sourceLang: string;
+        targetLang: string;
+        tone: string;
+        translation: NonNullable<Conversation['messages'][number]['translation']>;
+    }) => {
+        if (!currentUser) return;
+        const rawTitle = brief.sourceText.replace(/\s+/g, ' ').trim();
+        const title = rawTitle.length > 52 ? `${rawTitle.slice(0, 49)}...` : rawTitle || 'Localization Brief';
+        const now = new Date().toISOString();
+
+        if (isDemo) {
+            const localId = Date.now();
+            const entry: Conversation = {
+                id: localId,
+                user_id: currentUser.id,
+                title,
+                source_lang: brief.sourceLang,
+                target_lang: brief.targetLang,
+                tone: brief.tone,
+                created_at: now,
+                messages: [
+                    {
+                        id: localId + 1,
+                        conversation_id: localId,
+                        role: 'user',
+                        originalText: brief.sourceText,
+                        created_at: now,
+                    },
+                    {
+                        id: localId + 2,
+                        conversation_id: localId,
+                        role: 'ai',
+                        originalText: brief.sourceText,
+                        translation: brief.translation,
+                        created_at: now,
+                    },
+                ],
+            };
+            setConversations((prev) => {
+                const next = [entry, ...prev].slice(0, 20);
+                try {
+                    localStorage.setItem('olho_demo_briefs', JSON.stringify(next));
+                } catch {
+                    // ignore storage quota errors
+                }
+                return next;
+            });
+            setActiveConversation(entry);
+            return;
+        }
+
+        try {
+            const { data: created, error: convErr } = await supabase
+                .from('conversations')
+                .insert({
+                    user_id: currentUser.id,
+                    title,
+                    source_lang: brief.sourceLang,
+                    target_lang: brief.targetLang,
+                    tone: brief.tone,
+                })
+                .select()
+                .single();
+            if (convErr || !created) return;
+
+            await supabase.from('chat_messages').insert([
+                {
+                    conversation_id: created.id,
+                    role: 'user',
+                    originalText: brief.sourceText,
+                    isOfflineTranslation: isOffline,
+                },
+                {
+                    conversation_id: created.id,
+                    role: 'ai',
+                    originalText: brief.sourceText,
+                    translation: brief.translation,
+                    isOfflineTranslation: isOffline,
+                },
+            ]);
+
+            setConversations((prev) => [created, ...prev]);
+            setActiveConversation({ ...created, messages: [] });
+        } catch {
+            // non-fatal brief history save error
+        }
+    };
+
+    const handleToggleOfflinePack = (langCode: string) => {
+        setOfflinePacks((prev) => {
+            const next = prev.includes(langCode)
+                ? prev.filter((c) => c !== langCode)
+                : [...prev, langCode];
+            try {
+                localStorage.setItem('offlinePacks', JSON.stringify(next));
+            } catch {
+                // ignore storage quota errors
+            }
+            return next;
+        });
     };
 
     const handleAddItem = async (item: Omit<LibraryItem, 'id'>) => {
@@ -312,15 +468,26 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
             const id = deletingConversationId;
             
             // Optimistic UI update
-            setConversations(prev => prev.filter(c => c.id !== id));
+            setConversations((prev) => {
+                const next = prev.filter((c) => c.id !== id);
+                if (isDemo) {
+                    try {
+                        localStorage.setItem('olho_demo_briefs', JSON.stringify(next));
+                    } catch {
+                        // ignore
+                    }
+                }
+                return next;
+            });
             
             // If deleting the active chat, reset to new chat
             if (activeConversation?.id === id) {
                 handleNewChat();
             }
 
-            // Perform DB deletion
-            await supabase.from('conversations').delete().eq('id', id);
+            if (!isDemo) {
+                await supabase.from('conversations').delete().eq('id', id);
+            }
             
             // Close modal
             setIsDeleteModalOpen(false);
@@ -467,6 +634,8 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                         initialSourceLang={studioPrefill?.sourceLang}
                         initialTargetLang={studioPrefill?.targetLang}
                         initialTone={studioPrefill?.tone}
+                        initialTranslation={studioPrefill?.translation}
+                        onSaveBrief={handleSaveStudioBrief}
                     />
                 );
         }
@@ -516,7 +685,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
               onUpgrade={() => { setInsufficientMessage(null); setIsUpgradeModalOpen(true); }}
               isOffline={isOffline}
               offlinePacks={offlinePacks}
-              onToggleOfflinePack={() => {}}
+              onToggleOfflinePack={handleToggleOfflinePack}
           />
           <div className="flex flex-col flex-1 h-full min-w-0 overflow-hidden relative">
               <Header
@@ -585,6 +754,7 @@ const App: React.FC = () => {
         return new URLSearchParams(window.location.search).get('eval_report_token');
     });
     const [appState, setAppState] = useState<{ show: boolean; initialView?: View; wasSignup?: boolean; authMode?: 'signin' | 'signup' }>({ show: false });
+    const [showLandingOverlay, setShowLandingOverlay] = useState(false);
     const [isDemoMode, setIsDemoMode] = useState(false);
     const [session, setSession] = useState<any>(null);
     const [loading, setLoading] = useState(true);
@@ -658,13 +828,22 @@ const App: React.FC = () => {
             return { success: false };
         }
         if (data.session?.user) {
-            await supabase
+            const { error: profileError } = await supabase
                 .from('profiles')
-                .update({
+                .upsert({
+                    id: data.session.user.id,
                     name: payload.name,
+                    email: payload.email,
                     profession: payload.jobRole,
-                })
-                .eq('id', data.session.user.id);
+                    company_name: payload.companyName,
+                    job_role: payload.jobRole,
+                    phone: payload.phone,
+                    country: payload.country,
+                    company_address: payload.companyAddress,
+                });
+            if (profileError) {
+                console.warn('Unable to sync user profile on signup:', profileError.message);
+            }
         }
         return {
             success: true,
@@ -736,13 +915,29 @@ const App: React.FC = () => {
         );
     }
 
+    if (showLandingOverlay) {
+        return (
+            <OlhoLandingPage
+                initialView="home"
+                isAuthenticated={true}
+                onStartStudio={(view) => {
+                    setShowLandingOverlay(false);
+                    if (view) {
+                        setAppState((prev) => ({ ...prev, initialView: view }));
+                    }
+                }}
+            />
+        );
+    }
+
     return (
         <TranslatorApp
-            onShowLanding={() => setAppState({ show: false })}
+            onShowLanding={() => setShowLandingOverlay(true)}
             initialView={appState.initialView}
             wasSignup={wasJustSignedUpRef.current}
             isDemo={isDemoMode}
             onExitDemo={() => {
+                setShowLandingOverlay(false);
                 setIsDemoMode(false);
                 setAppState({ show: false });
             }}

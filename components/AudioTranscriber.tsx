@@ -75,7 +75,13 @@ const AudioTranscriber: React.FC = () => {
             "xmlns='http://www.w3.org/TR/REC-html40'>" +
             "<head><meta charset='utf-8'><title>Transcription</title></head><body>";
         const footer = "</body></html>";
-        const content = header + transcript.replace(/\n/g, '<br />') + footer;
+        const escapedTranscript = transcript
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const content = header + escapedTranscript.replace(/\n/g, '<br />') + footer;
 
         const blob = new Blob(['\ufeff', content], {
             type: 'application/msword'

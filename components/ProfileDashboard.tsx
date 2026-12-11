@@ -267,11 +267,12 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
   };
 
   const handleDeleteTerm = async (id: string) => {
+    setGlossaryError(null);
     try {
       await deleteProfileGlossaryTerm(id);
       setGlossary((prev) => prev.filter((t) => t.id !== id));
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setGlossaryError(err?.message || 'Unable to delete glossary term.');
     }
   };
 
@@ -335,6 +336,7 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
   };
 
   const handleRemoveTeamMember = async (email: string) => {
+    setTeamStatus(null);
     const nextTeam = teamEmails.filter((e) => e !== email);
     try {
       if (!isDemo) {
@@ -343,8 +345,8 @@ const ProfileDashboard: React.FC<ProfileDashboardProps> = ({
       }
       setTeamEmails(nextTeam);
       onUpdateUser({ ...user, team_members: nextTeam });
-    } catch {
-      // ignore
+    } catch (err: any) {
+      setTeamStatus({ type: 'error', text: err?.message || 'Unable to remove collaborator.' });
     }
   };
 

@@ -24,6 +24,7 @@ import {
   fetchResearchPipelineRuns,
   deleteResearchPipelineRunRecord,
   streamResearchPipeline,
+  safeHttpUrl,
 } from '../services/tokenClient';
 
 const REGIONS = [
@@ -538,18 +539,28 @@ const ResearchPipeline: React.FC = () => {
                 {activeRun.seedUrls.length > 0 && (
                   <div className="space-y-1 text-xs">
                     <div className="text-[#5C5447] dark:text-[#B5AEA0] font-medium">Seed References</div>
-                    {activeRun.seedUrls.map((u) => (
-                      <a
-                        key={u}
-                        href={u}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1.5 text-[#896A39] dark:text-[#DDBB82] hover:underline truncate"
-                      >
-                        <ExternalLink className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{u}</span>
-                      </a>
-                    ))}
+                    {activeRun.seedUrls.map((u) => {
+                      const safeSeed = safeHttpUrl(u);
+                      if (!safeSeed) {
+                        return (
+                          <span key={u} className="block text-[#5C5447] dark:text-[#B5AEA0] truncate">
+                            {u}
+                          </span>
+                        );
+                      }
+                      return (
+                        <a
+                          key={u}
+                          href={safeSeed}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 text-[#896A39] dark:text-[#DDBB82] hover:underline truncate"
+                        >
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{safeSeed}</span>
+                        </a>
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -642,15 +653,27 @@ const ResearchPipeline: React.FC = () => {
                               <span className="text-xs font-mono-tabular font-bold text-[#896A39] dark:text-[#DDBB82]">
                                 [{src.index}]
                               </span>
-                              <a
-                                href={src.uri}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] inline-flex items-center gap-1.5"
-                              >
-                                <span>{src.title}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" />
-                              </a>
+                              {(() => {
+                                const safeSrcUri = safeHttpUrl(src.uri);
+                                if (!safeSrcUri) {
+                                  return (
+                                    <span className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8]">
+                                      {src.title}
+                                    </span>
+                                  );
+                                }
+                                return (
+                                  <a
+                                    href={safeSrcUri}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] inline-flex items-center gap-1.5"
+                                  >
+                                    <span>{src.title}</span>
+                                    <ExternalLink className="w-3 h-3 shrink-0" />
+                                  </a>
+                                );
+                              })()}
                             </div>
                             <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">{src.relevanceNote}</p>
                           </div>
@@ -1035,14 +1058,20 @@ const ResearchPipeline: React.FC = () => {
                                 <span className="text-[#171B1C] dark:text-[#F2EFE8] font-medium">{bib.title}</span>
                                 {' — '}
                                 <span>{bib.publisher} ({bib.sourceType}). </span>
-                                <a
-                                  href={bib.uri}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-[#896A39] dark:text-[#DDBB82] hover:underline break-all"
-                                >
-                                  {bib.uri}
-                                </a>
+                                {(() => {
+                                  const safeBibUri = safeHttpUrl(bib.uri);
+                                  if (!safeBibUri) return null;
+                                  return (
+                                    <a
+                                      href={safeBibUri}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-[#896A39] dark:text-[#DDBB82] hover:underline break-all"
+                                    >
+                                      {safeBibUri}
+                                    </a>
+                                  );
+                                })()}
                               </div>
                             </li>
                           ))}

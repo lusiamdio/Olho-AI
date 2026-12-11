@@ -72,6 +72,8 @@ import {
   listUserResearchPipelineRuns,
   getResearchPipelineRunById,
   deleteResearchPipelineRun,
+  createContactInquiry,
+  listRecentPlatformActivity,
   type WalletSnapshot,
   type DbContractRecord,
   type DbResearchPipelineRun,
@@ -191,21 +193,6 @@ async function safeParseResponseJson<T = Record<string, any>>(resp: globalThis.R
       error: `Upstream service returned non-JSON text (HTTP ${resp.status}).`,
     } as unknown as T;
   }
-}
-
-function cosineSimilarity(a: number[], b: number[]): number {
-  const len = Math.min(a.length, b.length);
-  if (len === 0) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < len; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom === 0 ? 0 : dot / denom;
 }
 
 const translationSchema = {
@@ -348,6 +335,25 @@ async function verifySupabaseJwt(token: string): Promise<{ userId: string; email
   }
 }
 
+async function verifySupabaseAdmin(jwt: string, userId: string): Promise<boolean> {
+  try {
+    const resp = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=role`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${jwt}`,
+        },
+      }
+    );
+    if (!resp.ok) return false;
+    const rows: any = await safeParseResponseJson(resp);
+    return Array.isArray(rows) && rows[0]?.role === 'admin';
+  } catch {
+    return false;
+  }
+}
+
 async function resolveRequestUser(req: express.Request): Promise<{ ok: true; user: ResolvedUser } | { ok: false; status: number; error: string }> {
   const authHeader = String(req.headers.authorization || '').trim();
   if (authHeader.toLowerCase().startsWith('bearer ')) {
@@ -386,10 +392,36 @@ async function resolveRequestUser(req: express.Request): Promise<{ ok: true; use
   return { ok: false, status: 401, error: 'Please sign in or use Demo Explorer to continue.' };
 }
 
+async function resolveSseOrRequestUser(
+  req: express.Request
+): Promise<{ ok: true; user: ResolvedUser } | { ok: false; status: number; error: string }> {
+  const headerResult = await resolveRequestUser(req);
+  if (headerResult.ok) return headerResult;
+  const queryToken = String(req.query?.authToken || '').trim();
+  if (queryToken) {
+    const verified = await verifySupabaseJwt(queryToken);
+    if (!verified) {
+      return { ok: false, status: 401, error: 'Your session has expired. Please sign in again.' };
+    }
+    return {
+      ok: true,
+      user: { userId: verified.userId, email: verified.email, jwt: queryToken, isDemo: false },
+    };
+  }
+  if (String(req.query?.demo || '') === '1') {
+    return {
+      ok: true,
+      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
+    };
+  }
+  return headerResult;
+}
+
 function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
   try {
     const parsed = new URL(String(rawUrl || '').trim());
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    if (parsed.username || parsed.password) return null;
     const host = parsed.hostname.toLowerCase();
     if (!host) return null;
     if (
@@ -402,7 +434,7 @@ function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
     ) {
       return null;
     }
-    // Block private IPv4 / loopback / link-local CIDR blocks
+    // Block private IPv4 / loopback / link-local / CGNAT / multicast blocks
     const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
     if (ipv4) {
       const a = Number(ipv4[1]);
@@ -411,9 +443,11 @@ function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
         a === 127 ||
         a === 10 ||
         a === 0 ||
+        (a === 100 && b >= 64 && b <= 127) ||
         (a === 169 && b === 254) ||
         (a === 172 && b >= 16 && b <= 31) ||
-        (a === 192 && b === 168)
+        (a === 192 && b === 168) ||
+        a >= 224
       ) {
         return null;
       }
@@ -422,6 +456,7 @@ function validateOutboundIntegrationUrl(rawUrl: string): URL | null {
     if (
       cleanV6 === '::' ||
       cleanV6 === '::1' ||
+      cleanV6.startsWith('::ffff:') ||
       cleanV6.startsWith('fe80:') ||
       cleanV6.startsWith('fc') ||
       cleanV6.startsWith('fd')
@@ -1112,7 +1147,7 @@ async function fetchAndNormalizeTranscriptArtifact(artifactUrl: string): Promise
   if (!isAllowedArtifactUrl(artifactUrl)) {
     throw new Error('Blocked untrusted transcription artifact URL.');
   }
-  const resp = await fetch(artifactUrl);
+  const resp = await fetch(artifactUrl, { redirect: 'error', signal: AbortSignal.timeout(15000) });
   if (!resp.ok) {
     throw new Error(`Failed to download transcription artifact (${resp.status}).`);
   }
@@ -1248,6 +1283,87 @@ async function startServer() {
   // Healthcheck
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
+  });
+
+  // --- PUBLIC RATE LIMITER & CONTACT / SHOWCASE ENDPOINTS ---
+  const publicRateWindows = new Map<string, number[]>();
+  function checkPublicRateLimit(req: express.Request, bucket: string, maxRequests: number, windowMs: number): boolean {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const key = `${bucket}:${ip}`;
+    const now = Date.now();
+    const recent = (publicRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
+    if (recent.length >= maxRequests) {
+      publicRateWindows.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    publicRateWindows.set(key, recent);
+    if (publicRateWindows.size > 2000) {
+      for (const [k, list] of publicRateWindows.entries()) {
+        if (list.every((ts) => now - ts >= windowMs)) publicRateWindows.delete(k);
+      }
+    }
+    return true;
+  }
+
+  app.post('/api/contact', (req, res) => {
+    try {
+      if (!checkPublicRateLimit(req, 'contact', 10, 60_000)) {
+        return res.status(429).json({ error: 'Too many contact submissions. Please wait a minute and retry.' });
+      }
+      const name = String(req.body?.name || '').trim();
+      const company = String(req.body?.company || '').trim();
+      const email = String(req.body?.email || '').trim();
+      const message = String(req.body?.message || '').trim();
+      if (!name || !email || !message) {
+        return res.status(400).json({ error: 'Full name, email address, and message are required.' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Please provide a valid work email address.' });
+      }
+      if (message.length < 5 || message.length > 5000) {
+        return res.status(400).json({ error: 'Message must be between 5 and 5,000 characters.' });
+      }
+      const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim() || null;
+      const saved = createContactInquiry({ name, company, email, message, ipAddress: clientIp });
+      res.status(201).json({ ok: true, inquiryId: saved.id, createdAt: saved.createdAt });
+    } catch (err) {
+      sendJsonError(res, err, 'saving contact inquiry');
+    }
+  });
+
+  app.post('/api/public/showcase-translate', async (req, res) => {
+    try {
+      if (!checkPublicRateLimit(req, 'showcase', 15, 60_000)) {
+        return res.status(429).json({ error: 'Preview rate limit reached. Sign in to Olho Studio for unlimited runs.' });
+      }
+      const text = String(req.body?.text || '').trim();
+      const targetLang = String(req.body?.targetLang || 'sw').trim().slice(0, 24);
+      const tone = String(req.body?.tone || 'Business').trim().slice(0, 40) || 'Business';
+      const targetRegion = String(req.body?.targetRegion || 'General').trim().slice(0, 80) || 'General';
+      if (!text) {
+        return res.status(400).json({ error: 'Please enter a short phrase to preview.' });
+      }
+      if (text.length > 280) {
+        return res.status(400).json({ error: 'Public preview supports up to 280 characters. Open Olho Studio for full assets.' });
+      }
+      const prompt = `You are an Enterprise Cultural Localization AI specializing in African and global languages.
+Localize the source phrase from en to ${targetLang} with a ${tone} tone${targetRegion !== 'General' ? ` tailored for ${targetRegion}` : ''}.
+Return JSON with directTranslation, culturallyAwareTranslation, explanation, and pronunciation.
+Source Text: "${text}"`;
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: translationSchema,
+        },
+      });
+      const parsed = JSON.parse((response.text || '{}').trim());
+      res.json(parsed);
+    } catch (err) {
+      sendJsonError(res, err, 'running public showcase localization');
+    }
   });
 
   // --- BILLING, TOKEN WALLET & REAL-TIME PAYMENTS (STRIPE + PAYPAL) ---
@@ -1967,6 +2083,7 @@ async function startServer() {
             'X-Olho-Signature': `sha256=${sig}`,
           },
           body: payload,
+          redirect: 'error',
           signal: AbortSignal.timeout(6000),
         });
         statusCode = resp.status;
@@ -2081,6 +2198,7 @@ async function startServer() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body,
+          redirect: 'error',
           signal: AbortSignal.timeout(6000),
         });
         statusCode = resp.status;
@@ -2110,7 +2228,11 @@ async function startServer() {
   });
 
   // --- MEETINGBAAS v2 AGENT INFRASTRUCTURE ---
-  app.get('/api/meeting-agent/config', (req, res) => {
+  app.get('/api/meeting-agent/config', async (req, res) => {
+    const resolved = await resolveRequestUser(req);
+    if (resolved.ok === false) {
+      return res.status(resolved.status).json({ error: resolved.error });
+    }
     const { httpBase, wsBase } = getBaseUrls(req);
     res.json({
       configured: Boolean(getMeetingBaasKey()),
@@ -2124,7 +2246,11 @@ async function startServer() {
     });
   });
 
-  app.get('/api/meeting-agent/events', (req, res) => {
+  app.get('/api/meeting-agent/events', async (req, res) => {
+    const resolved = await resolveSseOrRequestUser(req);
+    if (resolved.ok === false) {
+      return res.status(resolved.status).json({ error: resolved.error });
+    }
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -2150,8 +2276,12 @@ async function startServer() {
     });
   });
 
-  app.get('/api/meeting-agent/bots', async (_req, res) => {
+  app.get('/api/meeting-agent/bots', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       let remoteBots: any[] = [];
       let listNote: string | null = null;
       if (getMeetingBaasKey()) {
@@ -2198,8 +2328,12 @@ async function startServer() {
     }
   });
 
-  app.get('/api/meeting-agent/analytics', async (_req, res) => {
+  app.get('/api/meeting-agent/analytics', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       let note: string | null = null;
       if (getMeetingBaasKey()) {
         try {
@@ -2269,6 +2403,10 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const {
         meetingUrl,
         botName = 'Olho Cultural Agent',
@@ -2418,13 +2556,17 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots/scheduled', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { meetingUrl, botName = 'Olho Scheduled Agent', joinAt, transcriptionProvider = 'gladia' } = req.body;
       const safeUrl = validateMeetingUrl(String(meetingUrl || ''));
       if (!safeUrl) {
         return res.status(400).json({ error: 'Provide a valid Zoom, Google Meet, or Microsoft Teams URL.' });
       }
-      if (!joinAt) {
-        return res.status(400).json({ error: 'Scheduled join timestamp is required.' });
+      if (!joinAt || Number.isNaN(Date.parse(String(joinAt)))) {
+        return res.status(400).json({ error: 'A valid scheduled join timestamp is required.' });
       }
 
       const { httpBase } = getBaseUrls(req);
@@ -2452,6 +2594,10 @@ async function startServer() {
 
   app.get('/api/meeting-agent/bots/:botId', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { botId } = req.params;
       const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}`);
       const d = mbResponse?.data || mbResponse;
@@ -2479,6 +2625,10 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots/:botId/transcript', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { botId } = req.params;
       let bot = trackedBots.get(botId);
 
@@ -2542,6 +2692,10 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots/:botId/leave', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { botId } = req.params;
       const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/leave`, {
         method: 'POST',
@@ -2563,6 +2717,10 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots/:botId/resend-webhook', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { botId } = req.params;
       const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/resend-webhook`, {
         method: 'POST',
@@ -2576,6 +2734,10 @@ async function startServer() {
 
   app.post('/api/meeting-agent/bots/:botId/retry-callback', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { botId } = req.params;
       const mbResponse = await meetingBaasFetch(`/v2/bots/${encodeURIComponent(botId)}/retry-callback`, {
         method: 'POST',
@@ -2700,11 +2862,12 @@ async function startServer() {
   app.post('/api/meeting-agent/webhook', async (req: any, res) => {
     try {
       const webhookSecret = (process.env.MEETING_BAAS_WEBHOOK_SECRET || '').trim();
-      if (webhookSecret) {
-        const rawBody = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body || {});
-        if (!verifySvixWebhook(rawBody, req.headers, webhookSecret)) {
-          return res.status(401).json({ error: 'Invalid SVIX webhook signature.' });
-        }
+      if (!webhookSecret) {
+        return res.status(401).json({ error: 'Webhook verification requires MEETING_BAAS_WEBHOOK_SECRET.' });
+      }
+      const rawBody = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body || {});
+      if (!verifySvixWebhook(rawBody, req.headers, webhookSecret)) {
+        return res.status(401).json({ error: 'Invalid SVIX webhook signature.' });
       }
 
       const idempotencyKey =
@@ -3137,9 +3300,6 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
   // --- LOCALIZATION STUDIO & CONTENT ROUTES (SERVER-SIDE WITH BUILT-IN AUTHENTICITY EVALUATION) ---
   app.post('/api/gemini/translate', async (req, res) => {
     try {
-      const meter = await preflightTokenCheck(req, res, 'translate');
-      if (!meter) return;
-
       const {
         text,
         sourceLang,
@@ -3152,6 +3312,12 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
         assetType = 'General Communication',
         includeBackTranslation = false,
       } = req.body;
+      const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+      if ((!text || !String(text).trim()) && !hasAttachments) {
+        return res.status(400).json({ error: 'Provide source text or an attachment to translate.' });
+      }
+      const meter = await preflightTokenCheck(req, res, 'translate');
+      if (!meter) return;
       const regionInstruction = targetRegion && targetRegion !== 'General'
         ? `STRICT REGIONAL LOCALIZATION: You are translating specifically for ${targetRegion}. Use vocabulary, idioms, and social etiquette specific to ${targetRegion}.`
         : 'Standard Localization: Translate for a general audience of the target language.';
@@ -3232,9 +3398,6 @@ Source Text: "${text}"`;
 
   app.post('/api/gemini/batch-translate', async (req, res) => {
     try {
-      const meter = await preflightTokenCheck(req, res, 'batch-translate');
-      if (!meter) return;
-
       const {
         texts,
         sourceLang,
@@ -3246,6 +3409,14 @@ Source Text: "${text}"`;
         glossaryTerms = [],
         assetType = 'Enterprise Strings',
       } = req.body;
+      if (!Array.isArray(texts) || texts.length === 0 || texts.every((t: any) => !String(t || '').trim())) {
+        return res.status(400).json({ error: 'Provide at least one non-empty text item for batch translation.' });
+      }
+      if (texts.length > 100) {
+        return res.status(400).json({ error: 'Batch translation supports up to 100 items per request.' });
+      }
+      const meter = await preflightTokenCheck(req, res, 'batch-translate');
+      if (!meter) return;
       const regionInstruction = targetRegion && targetRegion !== 'General' ? `Target Region: ${targetRegion}.` : '';
       const glottologPrompt = glottologInfo
         ? `\n[GLOTTOLOG] Family: ${glottologInfo.family} > ${glottologInfo.parent}. Features: ${glottologInfo.features}`
@@ -3473,10 +3644,13 @@ Return structured JSON with:
 
   app.post('/api/gemini/localize-email', async (req, res) => {
     try {
+      const { subject, body, targetLang, tone, context, targetRegion } = req.body;
+      if (!String(body || '').trim() && !String(subject || '').trim()) {
+        return res.status(400).json({ error: 'Email subject or body text is required for localization.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'localize-email');
       if (!meter) return;
 
-      const { subject, body, targetLang, tone, context, targetRegion } = req.body;
       const regionContext = targetRegion ? `Target Region: ${targetRegion}.` : '';
       const prompt = `Role: Executive Assistant & Cultural Liaison.
 Task: Localize this email into ${targetLang} with a ${tone} tone.
@@ -3504,10 +3678,16 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/tts', async (req, res) => {
     try {
+      const { text, voiceName = 'Kore' } = req.body;
+      if (!String(text || '').trim()) {
+        return res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      }
+      if (String(text).length > 4000) {
+        return res.status(400).json({ error: 'Speech synthesis input must be 4,000 characters or fewer.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'tts');
       if (!meter) return;
 
-      const { text, voiceName = 'Kore' } = req.body;
       const response = await ttsAi.models.generateContent({
         model: 'gemini-3.8-flash-lite-tts',
         contents: [{ role: 'user', parts: [{ text: String(text || '') }] }],
@@ -3517,6 +3697,9 @@ Return JSON: { subject, body, culturalTips }.`;
         },
       });
       const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || '';
+      if (!audioBase64) {
+        return res.status(502).json({ error: 'Speech synthesis did not return audio output.' });
+      }
       if (!finalizeTokenCharge(meter.user, meter.cost, 'Text-to-speech synthesis', res)) return;
       res.json({ audioBase64 });
     } catch (err) {
@@ -3526,10 +3709,13 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/transcribe', async (req, res) => {
     try {
+      const { mimeType, data, style = 'normal' } = req.body;
+      if (!String(mimeType || '').trim() || !String(data || '').trim()) {
+        return res.status(400).json({ error: 'Audio MIME type and encoded audio data are required.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'transcribe');
       if (!meter) return;
 
-      const { mimeType, data, style = 'normal' } = req.body;
       const prompt = `Transcribe audio accurately. Style: ${style}. Preserve technical, medical, legal, and regional terms accurately.`;
       const response = await ai.models.generateContent({
         model: 'gemini-3.5-transcribe',
@@ -3545,10 +3731,13 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/translate-script', async (req, res) => {
     try {
+      const { scriptText, sourceLang, targetLang, tone, targetRegion } = req.body;
+      if (!String(scriptText || '').trim()) {
+        return res.status(400).json({ error: 'Script text is required for script translation.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'translate-script');
       if (!meter) return;
 
-      const { scriptText, sourceLang, targetLang, tone, targetRegion } = req.body;
       const regionPrompt = targetRegion ? `Localize strictly for ${targetRegion}.` : '';
       const prompt = `Translate script from ${sourceLang} to ${targetLang} (${tone}). ${regionPrompt} Keep screenplay formatting, adapt for regional cultural resonance while preserving plot points.\nText:\n${scriptText}`;
       const response = await ai.models.generateContent({
@@ -3565,10 +3754,13 @@ Return JSON: { subject, body, culturalTips }.`;
 
   app.post('/api/gemini/translate-book-chunk', async (req, res) => {
     try {
+      const { chunkText, chunkIndex, totalChunks, sourceLang, targetLang, tone, config } = req.body;
+      if (!String(chunkText || '').trim()) {
+        return res.status(400).json({ error: 'Chunk text is required for book translation.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'translate-book-chunk');
       if (!meter) return;
 
-      const { chunkText, chunkIndex, totalChunks, sourceLang, targetLang, tone, config } = req.body;
       const systemInstruction = `Long-form literary translation. Translate meaning, intent, emotion, and cultural significance specific to the target region. Adapt idioms and proverbs faithfully when direct equivalents do not exist.`;
       const prompt = `Source Language: ${sourceLang}
 Target Language: ${targetLang}
@@ -3604,7 +3796,14 @@ Return valid JSON matching schema.`;
   // MEETING INSIGHTS: Free forever & does not consume user tokens
   app.post('/api/gemini/summarize-meeting', async (req, res) => {
     try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
       const { transcript, summaryLangName = 'English' } = req.body;
+      if (!String(transcript || '').trim()) {
+        return res.status(400).json({ error: 'Meeting transcript text is required to generate insights.' });
+      }
       const prompt = `Analyze the provided meeting transcript and return a structured JSON report in ${summaryLangName}.
 Extract clear summary, keyPoints, decisions, actionItems (task, owner, deadline, priority), culturalInsights (tone, hierarchy, idioms), and sentiment.
 Transcript:
@@ -3650,10 +3849,12 @@ Transcript:
 
   app.post('/api/gemini/script-analysis', async (req, res) => {
     try {
+      const { tool, scriptText, translatedText, sourceLang, targetLang } = req.body;
+      if (!String(scriptText || '').trim()) {
+        return res.status(400).json({ error: 'Script text is required for analysis.' });
+      }
       const meter = await preflightTokenCheck(req, res, 'script-analysis');
       if (!meter) return;
-
-      const { tool, scriptText, translatedText, sourceLang, targetLang } = req.body;
       let prompt = '';
       let responseSchema: any = undefined;
 
@@ -4698,6 +4899,12 @@ Ground all claims strictly in the attached document. If information is absent fr
       sendSse('run_update', { run });
     };
 
+    const assertClientOpen = () => {
+      if (clientClosed || res.writableEnded) {
+        throw Object.assign(new Error('Research stream closed by client.'), { status: 499 });
+      }
+    };
+
     let activeStage = 1;
 
     try {
@@ -4763,6 +4970,8 @@ Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each o
         `Decomposed into ${Array.isArray(parsedPlan.objectives) ? parsedPlan.objectives.length : 0} research objectives and ${plannedQueries.length} targeted queries.`
       );
 
+      assertClientOpen();
+      assertClientOpen();
       // STAGE 3: SOURCE DISCOVERY (Google Search Grounding + URL Context)
       activeStage = 3;
       markStageRunning(3, 'Querying academic publications, institutional datasets, and regulatory filings.');
@@ -4893,6 +5102,8 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
         `Indexed ${sources.length} traceable sources across ${run.searchQueriesExecuted.length} search queries.`
       );
 
+      assertClientOpen();
+      assertClientOpen();
       // STAGE 4: EVIDENCE EXTRACTION, INDEXING & RANKING
       activeStage = 4;
       markStageRunning(4, 'Extracting claim-level evidence excerpts and scoring relevance and source authority.');
@@ -4991,6 +5202,8 @@ Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score r
         `Processed and ranked ${rankedEvidence.length} evidence units across ${sources.length} indexed sources.`
       );
 
+      assertClientOpen();
+      assertClientOpen();
       // STAGE 5: MULTI-AGENT INVESTIGATION (3 parallel specialized verification agents)
       activeStage = 5;
       markStageRunning(5, 'Dispatching 3 specialist agents in parallel to independently verify extracted claims.');
@@ -5105,6 +5318,8 @@ Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, a
         `Completed independent verification across ${agentResults.length} specialist agents.`
       );
 
+      assertClientOpen();
+      assertClientOpen();
       // STAGE 6: RESEARCH SYNTHESIS
       activeStage = 6;
       markStageRunning(6, 'Consolidating cross-agent findings, citations, limitations, and explicit contradictions.');
@@ -5186,6 +5401,7 @@ ${JSON.stringify(agentResults, null, 2)}`,
         `Synthesized ${run.synthesis.consolidatedThemes.length} themes, ${run.synthesis.contradictions.length} contradictions, and ${run.synthesis.evidenceCoveragePct}% evidence coverage.`
       );
 
+      assertClientOpen();
       // STAGE 7: FINAL RESEARCH REPORT
       activeStage = 7;
       markStageRunning(7, 'Compiling publication-grade structured research document with full bibliography.');
@@ -5322,7 +5538,15 @@ Write rigorous academic/institutional prose using inline citation brackets like 
       markStageCompleted(7, `Generated final report with ${bibliography.length} cited references.`);
       sendSse('complete', { run, wallet: charge.wallet, tokensCharged: charge.tokensCharged });
       res.end();
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.status === 499 || clientClosed) {
+        run.status = 'failed';
+        run.errorMessage = 'Research stream interrupted before completion.';
+        run.updatedAt = new Date().toISOString();
+        saveResearchPipelineRun(run);
+        if (!res.writableEnded) res.end();
+        return;
+      }
       const info = getErrorInfo(err);
       if (info.status === 400 || info.status === 401 || info.status === 403) {
         console.warn(`[API Permission/Config - research pipeline stage ${activeStage}]: ${info.message}`);
@@ -5344,6 +5568,23 @@ Write rigorous academic/institutional prose using inline citation brackets like 
         res.end();
       }
     }
+  });
+
+  app.get('/api/admin/activity', async (req, res) => {
+    const resolved = await resolveRequestUser(req);
+    if (resolved.ok === false) {
+      return res.status(resolved.status).json({ error: resolved.error });
+    }
+    if (resolved.user.isDemo || !resolved.user.jwt) {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    const isAdmin = await verifySupabaseAdmin(resolved.user.jwt, resolved.user.userId);
+    if (!isAdmin) {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    const limitParam = Number(req.query?.limit || 30);
+    const events = listRecentPlatformActivity(Number.isFinite(limitParam) ? limitParam : 30);
+    return res.json({ events });
   });
 
   // Unmatched /api/* requests must always return JSON (never fall through to HTML SPA)
@@ -5626,17 +5867,16 @@ Write rigorous academic/institutional prose using inline citation brackets like 
 
     const scope = url.searchParams.get('scope') || '';
     const isFreeMeetingScribe = url.pathname === '/ws/live-scribe' && scope === 'meeting';
-    let wsUser: ResolvedUser | null = null;
+    const resolvedWs = await resolveWsUser(url);
+    if (resolvedWs.ok === false) {
+      safeSend({ type: 'error', message: resolvedWs.error });
+      cleanup();
+      clientWs.close(1008, resolvedWs.error);
+      return;
+    }
+    let wsUser: ResolvedUser | null = isFreeMeetingScribe ? null : resolvedWs.user;
 
-    if (!isFreeMeetingScribe) {
-      const resolvedWs = await resolveWsUser(url);
-      if (resolvedWs.ok === false) {
-        safeSend({ type: 'error', message: resolvedWs.error });
-        cleanup();
-        clientWs.close(1008, resolvedWs.error);
-        return;
-      }
-      wsUser = resolvedWs.user;
+    if (!isFreeMeetingScribe && wsUser) {
       const initialWallet = getOrCreateWallet(wsUser.userId, wsUser.email);
       if (initialWallet.availableTokens < 3) {
         safeSend({

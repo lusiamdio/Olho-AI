@@ -1870,6 +1870,15 @@ export function signPublicContract(params: {
   if (!cleanName || !cleanSig) {
     return { ok: false, status: 400, error: 'Signer full name and signature capture are required.' };
   }
+  const isSafeTypedSig = cleanSig.startsWith('typed:') && cleanSig.slice(6).trim().length > 0 && cleanSig.length <= 240;
+  const isSafeRasterImageSig = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cleanSig);
+  if (!isSafeTypedSig && !isSafeRasterImageSig) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Signature must be a typed signature or a valid PNG/JPEG signature image.',
+    };
+  }
   if (cleanSig.length > 260_000) {
     return { ok: false, status: 400, error: 'Signature payload exceeds maximum allowed size.' };
   }
@@ -2950,6 +2959,159 @@ export function deleteResearchPipelineRun(userId: string, id: string): boolean {
   return res.changes > 0;
 }
 
+// --- CONTACT INQUIRIES PERSISTENCE ---
+db.exec(`
+  CREATE TABLE IF NOT EXISTS contact_inquiries (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    company TEXT NOT NULL DEFAULT '',
+    email TEXT NOT NULL,
+    message TEXT NOT NULL,
+    ip_address TEXT,
+    created_at TEXT NOT NULL
+  );
 
+  CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created
+    ON contact_inquiries(created_at DESC);
+`);
 
+export interface DbContactInquiry {
+  id: string;
+  name: string;
+  company: string;
+  email: string;
+  message: string;
+  createdAt: string;
+}
+
+export function createContactInquiry(input: {
+  name: string;
+  company?: string;
+  email: string;
+  message: string;
+  ipAddress?: string | null;
+}): DbContactInquiry {
+  const id = `inq_${crypto.randomBytes(8).toString('hex')}`;
+  const createdAt = new Date().toISOString();
+  const name = input.name.trim().slice(0, 120);
+  const company = String(input.company || '').trim().slice(0, 160);
+  const email = input.email.trim().slice(0, 160);
+  const message = input.message.trim().slice(0, 5000);
+  const ip = input.ipAddress ? String(input.ipAddress).slice(0, 80) : null;
+
+  db.prepare(
+    `INSERT INTO contact_inquiries (id, name, company, email, message, ip_address, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, name, company, email, message, ip, createdAt);
+
+  return { id, name, company, email, message, createdAt };
+}
+
+export interface PlatformActivityItem {
+  id: string;
+  category: 'billing' | 'eval' | 'research' | 'contract' | 'inquiry';
+  actor: string;
+  action: string;
+  timestamp: string;
+}
+
+export function listRecentPlatformActivity(limit = 30): PlatformActivityItem[] {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(limit || 30)));
+  const items: PlatformActivityItem[] = [];
+
+  try {
+    const txRows = db
+      .prepare(
+        `SELECT t.id, t.kind, t.description, t.created_at, u.email
+         FROM token_transactions t
+         LEFT JOIN user_token_accounts u ON u.user_id = t.user_id
+         ORDER BY t.created_at DESC
+         LIMIT ?`
+      )
+      .all(safeLimit) as any[];
+    for (const r of txRows) {
+      items.push({
+        id: `tx-${r.id}`,
+        category: 'billing',
+        actor: r.email || 'Workspace User',
+        action: String(r.description || r.kind || 'Token transaction'),
+        timestamp: String(r.created_at),
+      });
+    }
+  } catch {
+    // ignore missing table
+  }
+
+  try {
+    const evalRows = db
+      .prepare(
+        `SELECT id, title, model_id, overall_score, created_at, user_id
+         FROM eval_runs
+         ORDER BY created_at DESC
+         LIMIT ?`
+      )
+      .all(safeLimit) as any[];
+    for (const r of evalRows) {
+      items.push({
+        id: `eval-${r.id}`,
+        category: 'eval',
+        actor: String(r.user_id || 'Evaluator'),
+        action: `Evaluated ${r.model_id} (${r.overall_score}%): ${r.title}`,
+        timestamp: String(r.created_at),
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const resRows = db
+      .prepare(
+        `SELECT id, question, status, current_stage, updated_at, user_id
+         FROM research_pipeline_runs
+         ORDER BY updated_at DESC
+         LIMIT ?`
+      )
+      .all(safeLimit) as any[];
+    for (const r of resRows) {
+      const q = String(r.question || '').trim();
+      const shortQ = q.length > 60 ? `${q.slice(0, 57)}...` : q;
+      items.push({
+        id: `res-${r.id}`,
+        category: 'research',
+        actor: String(r.user_id || 'Researcher'),
+        action: `Research pipeline (${r.status}, stage ${r.current_stage}/7): ${shortQ}`,
+        timestamp: String(r.updated_at),
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const inqRows = db
+      .prepare(
+        `SELECT id, name, company, email, created_at
+         FROM contact_inquiries
+         ORDER BY created_at DESC
+         LIMIT ?`
+      )
+      .all(safeLimit) as any[];
+    for (const r of inqRows) {
+      items.push({
+        id: `inq-${r.id}`,
+        category: 'inquiry',
+        actor: r.email || r.name || 'Visitor',
+        action: `Submitted contact inquiry${r.company ? ` (${r.company})` : ''}`,
+        timestamp: String(r.created_at),
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  return items
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+    .slice(0, safeLimit);
+}
 

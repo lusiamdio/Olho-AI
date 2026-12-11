@@ -20,7 +20,7 @@ const DemoSection: React.FC<DemoSectionProps> = ({ isLandingSection = false }) =
     setError(null);
     setTranslationResult(null);
     try {
-      const result = await geminiService.getNuancedTranslation(sourceText, 'en', targetLang, 'Poetic');
+      const result = await geminiService.getShowcaseTranslation(sourceText, targetLang, 'Poetic');
       setTranslationResult(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred.');

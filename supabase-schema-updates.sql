@@ -22,6 +22,11 @@ create table if not exists public.profiles (
 
 alter table public.profiles add column if not exists token_balance integer default 1000;
 alter table public.profiles add column if not exists purchased_tokens integer default 0;
+alter table public.profiles add column if not exists company_name text;
+alter table public.profiles add column if not exists job_role text;
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists country text;
+alter table public.profiles add column if not exists company_address text;
 
 alter table public.profiles enable row level security;
 

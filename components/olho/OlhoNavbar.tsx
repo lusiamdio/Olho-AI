@@ -7,6 +7,7 @@ import type { View } from '../../types';
 
 interface OlhoNavbarProps {
   scrolled: boolean;
+  isAuthenticated?: boolean;
   onNavigateHome: () => void;
   onScrollToSection: (sectionId: string) => void;
   onOpenPage: (view: View) => void;
@@ -16,6 +17,7 @@ interface OlhoNavbarProps {
 
 const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
   scrolled,
+  isAuthenticated = false,
   onNavigateHome,
   onScrollToSection,
   onOpenPage,
@@ -129,10 +131,10 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                       className="w-full text-left px-3.5 py-2.5 rounded-lg transition-colors block mt-1"
                     >
                       <span className="block text-xs font-semibold text-[#896A39] dark:text-[#DDBB82]">
-                        Launch Olho Studio
+                        {isAuthenticated ? 'Open Olho Studio' : 'Launch Olho Studio'}
                       </span>
                       <span className="block text-[11px] text-[#5C5447] dark:text-[#B5AEA0] mt-0.5">
-                        Sign in to production workspace
+                        {isAuthenticated ? 'Return to active workspace' : 'Sign in to production workspace'}
                       </span>
                     </button>
                   </div>
@@ -229,10 +231,10 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
         {/* Zone 3: 1 Primary Action + Mobile Menu Trigger */}
         <div className="flex items-center gap-3 shrink-0">
           <button
-            onClick={onGetStarted}
+            onClick={isAuthenticated ? onOpenStudio : onGetStarted}
             className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-lg transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#DDBB82]"
           >
-            Get Started
+            {isAuthenticated ? 'Open Studio' : 'Get Started'}
           </button>
 
           <button
@@ -279,24 +281,38 @@ const OlhoNavbar: React.FC<OlhoNavbarProps> = ({
                 {theme === 'dark' ? <Sun className="w-4 h-4 text-[#DDBB82]" /> : <Moon className="w-4 h-4 text-[#896A39]" />}
                 <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
               </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenStudio();
-                }}
-                className="w-full py-2.5 px-4 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] text-center"
-              >
-                Sign In to Olho Studio
-              </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onGetStarted();
-                }}
-                className="w-full py-2.5 px-4 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-lg text-center"
-              >
-                Get Started
-              </button>
+              {isAuthenticated ? (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenStudio();
+                  }}
+                  className="w-full py-2.5 px-4 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-lg text-center"
+                >
+                  Open Olho Studio
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenStudio();
+                    }}
+                    className="w-full py-2.5 px-4 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] text-center"
+                  >
+                    Sign In to Olho Studio
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onGetStarted();
+                    }}
+                    className="w-full py-2.5 px-4 text-xs font-semibold text-[#F2EFE8] dark:text-[#171B1C] bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] rounded-lg text-center"
+                  >
+                    Get Started
+                  </button>
+                </>
+              )}
             </div>
           </motion.div>
         )}

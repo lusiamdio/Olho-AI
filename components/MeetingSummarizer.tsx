@@ -32,6 +32,7 @@ import {
   leaveMeetingBot,
   retryMeetingBotCallback,
 } from '../services/meetingAgentService';
+import { getWsAuthQueryParams, safeHttpUrl } from '../services/tokenClient';
 import { LANGUAGES } from '../constants';
 import {
   TeamsIcon,
@@ -403,53 +404,62 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
     };
     initAgentInfra();
 
-    const es = new EventSource('/api/meeting-agent/events');
-    es.addEventListener('snapshot', (evt: MessageEvent) => {
-      try {
-        const payload = JSON.parse(evt.data);
-        if (Array.isArray(payload.bots) && payload.bots.length > 0) {
-          setBots((prev) => {
-            const map = new Map<string, MeetingBotRecord>(prev.map((b) => [b.bot_id, b]));
-            payload.bots.forEach((b: MeetingBotRecord) => map.set(b.bot_id, b));
-            return Array.from(map.values()).sort(
-              (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-            );
-          });
-        }
-        if (Array.isArray(payload.logs)) {
-          setWebhookLogs(payload.logs);
-        }
-      } catch {
-        // ignore parse error
-      }
-    });
-
-    es.addEventListener('bot-update', (evt: MessageEvent) => {
-      try {
-        const updated: MeetingBotRecord = JSON.parse(evt.data);
-        setBots((prev) => {
-          const next = prev.filter((b) => b.bot_id !== updated.bot_id);
-          return [updated, ...next].sort(
-            (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-          );
+    let es: EventSource | null = null;
+    getWsAuthQueryParams()
+      .then((authQs) => {
+        if (!active) return;
+        const eventsUrl = authQs ? `/api/meeting-agent/events?${authQs}` : '/api/meeting-agent/events';
+        es = new EventSource(eventsUrl);
+        es.addEventListener('snapshot', (evt: MessageEvent) => {
+          try {
+            const payload = JSON.parse(evt.data);
+            if (Array.isArray(payload.bots) && payload.bots.length > 0) {
+              setBots((prev) => {
+                const map = new Map<string, MeetingBotRecord>(prev.map((b) => [b.bot_id, b]));
+                payload.bots.forEach((b: MeetingBotRecord) => map.set(b.bot_id, b));
+                return Array.from(map.values()).sort(
+                  (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+                );
+              });
+            }
+            if (Array.isArray(payload.logs)) {
+              setWebhookLogs(payload.logs);
+            }
+          } catch {
+            // ignore parse error
+          }
         });
-      } catch {
-        // ignore
-      }
-    });
 
-    es.addEventListener('meeting-log', (evt: MessageEvent) => {
-      try {
-        const log: MeetingWebhookLog = JSON.parse(evt.data);
-        setWebhookLogs((prev) => [log, ...prev.filter((l) => l.id !== log.id)].slice(0, 60));
-      } catch {
-        // ignore
-      }
-    });
+        es.addEventListener('bot-update', (evt: MessageEvent) => {
+          try {
+            const updated: MeetingBotRecord = JSON.parse(evt.data);
+            setBots((prev) => {
+              const next = prev.filter((b) => b.bot_id !== updated.bot_id);
+              return [updated, ...next].sort(
+                (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+              );
+            });
+          } catch {
+            // ignore
+          }
+        });
+
+        es.addEventListener('meeting-log', (evt: MessageEvent) => {
+          try {
+            const log: MeetingWebhookLog = JSON.parse(evt.data);
+            setWebhookLogs((prev) => [log, ...prev.filter((l) => l.id !== log.id)].slice(0, 60));
+          } catch {
+            // ignore
+          }
+        });
+      })
+      .catch(() => {
+        // ignore SSE auth bootstrap failures
+      });
 
     return () => {
       active = false;
-      es.close();
+      es?.close();
     };
   }, []);
 
@@ -840,26 +850,33 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
       source.connect(worklet);
 
       const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/live-scribe?scope=meeting`);
+      const authQs = await getWsAuthQueryParams();
+      const ws = new WebSocket(
+        `${wsProto}//${window.location.host}/ws/live-scribe?scope=meeting${authQs ? `&${authQs}` : ''}`
+      );
       wsRef.current = ws;
 
       ws.onmessage = (event) => {
-        const msg = JSON.parse(event.data);
-        if (msg.type === 'ready') {
-          setIsConnecting(false);
-          setIsTranscribing(true);
-          setConnectionStatus('Connected & Listening');
-          worklet.port.onmessage = (evt) => {
-            if (ws.readyState === WebSocket.OPEN) {
-              const pcmBlob = createBlob(evt.data);
-              ws.send(JSON.stringify({ type: 'audio', data: pcmBlob.data, mimeType: pcmBlob.mimeType }));
-            }
-          };
-        } else if (msg.type === 'transcript' && msg.text) {
-          setLiveTranscript((prev) => prev + msg.text);
-        } else if (msg.type === 'error') {
-          setError(msg.message || 'Transcription connection lost.');
-          handleStopLiveTranscription();
+        try {
+          const msg = JSON.parse(event.data);
+          if (msg.type === 'ready') {
+            setIsConnecting(false);
+            setIsTranscribing(true);
+            setConnectionStatus('Connected & Listening');
+            worklet.port.onmessage = (evt) => {
+              if (ws.readyState === WebSocket.OPEN) {
+                const pcmBlob = createBlob(evt.data);
+                ws.send(JSON.stringify({ type: 'audio', data: pcmBlob.data, mimeType: pcmBlob.mimeType }));
+              }
+            };
+          } else if (msg.type === 'transcript' && msg.text) {
+            setLiveTranscript((prev) => prev + msg.text);
+          } else if (msg.type === 'error') {
+            setError(msg.message || 'Transcription connection lost.');
+            handleStopLiveTranscription();
+          }
+        } catch {
+          // ignore malformed frames
         }
       };
 
@@ -872,9 +889,12 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
         if (wsRef.current) handleStopLiveTranscription();
       };
 
-      stream.getVideoTracks()[0].onended = () => {
-        handleStopLiveTranscription();
-      };
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          handleStopLiveTranscription();
+        };
+      }
     } catch (err: any) {
       cleanupAudio();
       setIsConnecting(false);
@@ -1933,44 +1953,44 @@ const MeetingSummarizer: React.FC<MeetingSummarizerProps> = ({ currentUser }) =>
                           <div className="rounded-xl p-3">
                             <p className="text-xs font-semibold text-[#171B1C] dark:text-[#F2EFE8] mb-2">Presigned Artifacts (4h TTL)</p>
                             <div className="flex flex-wrap gap-2 text-xs">
-                              {selectedBot.artifacts.mp4 && (
+                              {safeHttpUrl(selectedBot.artifacts.mp4) && (
                                 <a
-                                  href={selectedBot.artifacts.mp4}
+                                  href={safeHttpUrl(selectedBot.artifacts.mp4)!}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Video MP4</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
-                              {selectedBot.artifacts.audio && (
+                              {safeHttpUrl(selectedBot.artifacts.audio) && (
                                 <a
-                                  href={selectedBot.artifacts.audio}
+                                  href={safeHttpUrl(selectedBot.artifacts.audio)!}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Audio</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
-                              {selectedBot.artifacts.transcription && (
+                              {safeHttpUrl(selectedBot.artifacts.transcription) && (
                                 <a
-                                  href={selectedBot.artifacts.transcription}
+                                  href={safeHttpUrl(selectedBot.artifacts.transcription)!}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Transcript JSON</span>
                                   <ExternalLink className="w-3 h-3" />
                                 </a>
                               )}
-                              {selectedBot.artifacts.diarization && (
+                              {safeHttpUrl(selectedBot.artifacts.diarization) && (
                                 <a
-                                  href={selectedBot.artifacts.diarization}
+                                  href={safeHttpUrl(selectedBot.artifacts.diarization)!}
                                   target="_blank"
-                                  rel="noreferrer"
+                                  rel="noopener noreferrer"
                                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[#896A39] dark:text-[#DDBB82] hover:underline"
                                 >
                                   <span>Diarization</span>

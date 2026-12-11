@@ -315,13 +315,14 @@ const Library: React.FC<LibraryProps> = ({ libraryItems, onSelectExample }) => {
 
   const handleToggleBookmark = async (item: LibraryItem) => {
     const key = String(item.id);
+    const prevBookmarks = bookmarks;
     const optimistic = bookmarks.includes(key) ? bookmarks.filter((b) => b !== key) : [...bookmarks, key];
     setBookmarks(optimistic);
     try {
       const res = await toggleLibraryBookmark(key);
       setBookmarks(res.bookmarks);
     } catch {
-      // revert silently if unauthorized
+      setBookmarks(prevBookmarks);
     }
   };
 

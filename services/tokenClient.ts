@@ -847,6 +847,55 @@ export async function streamResearchPipeline(
   }
 }
 
+export function safeHttpUrl(rawUrl?: string | null, allowRelative = false): string | null {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (allowRelative && trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
+export async function submitContactInquiry(payload: {
+  name: string;
+  company?: string;
+  email: string;
+  message: string;
+}): Promise<{ ok: boolean; inquiryId: string; createdAt: string }> {
+  const resp = await fetch('/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok || data?._convertedFromHtml) {
+    throw new Error(data?.error || 'Failed to submit inquiry.');
+  }
+  return data;
+}
 
-
+export async function runPublicShowcaseTranslate(payload: {
+  text: string;
+  targetLang: string;
+  tone?: string;
+  targetRegion?: string;
+}): Promise<any> {
+  const resp = await fetch('/api/public/showcase-translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok || data?._convertedFromHtml) {
+    throw new Error(data?.error || 'Preview localization failed.');
+  }
+  return data;
+}

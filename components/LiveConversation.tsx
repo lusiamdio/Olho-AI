@@ -3,15 +3,19 @@ import { LANGUAGES, TONES, LIVE_VOICES } from '../constants';
 import LanguageSelector from './LanguageSelector';
 import ToneSelector from './ToneSelector';
 import { MicrophoneIcon, StopIcon, ZoomIcon, LiveIcon, SendIcon } from './Icons';
-import { parseZoomLink, authenticateZoom, connectBotToMeeting } from '../services/zoomService';
-import { safeParseJson } from '../services/tokenClient';
+import { parseZoomLink } from '../services/zoomService';
 import {
   PCM_WORKLET_CODE,
   encodeFloat32ToPcmBase64,
   decodeBase64ToBytes,
   pcm24kToAudioBuffer,
 } from '../utils/liveAudio';
-import { getWsAuthQueryParams, notifyWalletChanged, emitInsufficientTokens } from '../services/tokenClient';
+import {
+  getWsAuthQueryParams,
+  notifyWalletChanged,
+  emitInsufficientTokens,
+  safeParseJson,
+} from '../services/tokenClient';
 
 const LiveStatusIndicator: React.FC<{ status: 'idle' | 'connecting' | 'listening' | 'speaking' }> = ({ status }) => {
   const meta = {
@@ -159,13 +163,8 @@ const LiveConversation: React.FC = () => {
       if (inputSource === 'zoom') {
         const zoomDetails = parseZoomLink(zoomLink);
         if (!zoomDetails) {
-          throw new Error('Invalid Zoom link format. Please provide a valid meeting URL.');
+          throw new Error('Invalid Zoom link format. Please provide a valid zoom.us meeting URL.');
         }
-        const authSuccess = await authenticateZoom();
-        if (!authSuccess) {
-          throw new Error('Zoom Connection Failed: Invalid or missing API credentials.');
-        }
-        await connectBotToMeeting(zoomDetails.meetingId);
         stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
         if (stream.getAudioTracks().length === 0) {
           stream.getTracks().forEach((t) => t.stop());
@@ -196,7 +195,12 @@ const LiveConversation: React.FC = () => {
       wsRef.current = ws;
 
       ws.onmessage = async (event) => {
-        const msg = JSON.parse(event.data);
+        let msg: any;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
         if (msg.type === 'ready') {
           setIsLive(true);
           setStatus('listening');

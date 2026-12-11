@@ -23,6 +23,7 @@ import { LANGUAGES, LANGUAGE_REGIONS, TONES } from '../constants';
 import LanguageSelector from './LanguageSelector';
 import ToneSelector from './ToneSelector';
 import { TranslateIcon, InfoIcon, ThinkingIcon, GlobeIcon } from './Icons';
+import { safeHttpUrl } from '../services/tokenClient';
 
 interface StudioProps {
   isOffline: boolean;
@@ -30,6 +31,14 @@ interface StudioProps {
   initialSourceLang?: string;
   initialTargetLang?: string;
   initialTone?: string;
+  initialTranslation?: TranslationResult | null;
+  onSaveBrief?: (brief: {
+    sourceText: string;
+    sourceLang: string;
+    targetLang: string;
+    tone: string;
+    translation: TranslationResult;
+  }) => void;
 }
 
 type StudioTab = 'single' | 'rollout' | 'batch';
@@ -220,25 +229,29 @@ const AuthenticityAuditPanel: React.FC<{
             Certificate {report.attestation.reportCode} · SHA-256 {report.attestation.payloadHash.slice(0, 14)}… ·{' '}
             ${report.hardwareTelemetry.estimatedCostPer1kUsd}/1k req ({report.hardwareTelemetry.hostCpuCores} vCPU)
           </span>
-          {report.attestation.verifyUrl && (
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => onCopyUrl(report.attestation!.verifyUrl!)}
-                className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
-              >
-                {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                <span>{copied ? 'Link Copied' : 'Copy Verify Link'}</span>
-              </button>
-              <a
-                href={report.attestation.verifyUrl}
-                className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
-              >
-                <ExternalLink className="w-3 h-3" />
-                <span>Verify Certificate</span>
-              </a>
-            </div>
-          )}
+          {(() => {
+            const safeVerifyUrl = safeHttpUrl(report.attestation.verifyUrl, true);
+            if (!safeVerifyUrl) return null;
+            return (
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onCopyUrl(safeVerifyUrl)}
+                  className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
+                >
+                  {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                  <span>{copied ? 'Link Copied' : 'Copy Verify Link'}</span>
+                </button>
+                <a
+                  href={safeVerifyUrl}
+                  className="text-[#896A39] dark:text-[#DDBB82] hover:underline flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>Verify Certificate</span>
+                </a>
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>
@@ -280,6 +293,8 @@ const Studio: React.FC<StudioProps> = ({
   initialSourceLang,
   initialTargetLang,
   initialTone,
+  initialTranslation = null,
+  onSaveBrief,
 }) => {
   const [activeTab, setActiveTab] = useState<StudioTab>('single');
   const [sourceText, setSourceText] = useState(initialText);
@@ -308,7 +323,7 @@ const Studio: React.FC<StudioProps> = ({
     { langCode: string; langName: string; region: string }[]
   >([QUICK_MARKETS[0], QUICK_MARKETS[1], QUICK_MARKETS[3]]);
 
-  const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null);
+  const [translationResult, setTranslationResult] = useState<TranslationResult | null>(initialTranslation);
   const [batchResults, setBatchResults] = useState<TranslationResult[]>([]);
   const [batchAuthenticity, setBatchAuthenticity] = useState<LocalizationAuthenticityReport | null>(null);
   const [strategyResult, setStrategyResult] = useState<LocalizationStrategyResponse | null>(null);
@@ -333,6 +348,10 @@ const Studio: React.FC<StudioProps> = ({
   useEffect(() => {
     if (initialTone && TONES.includes(initialTone)) setTone(initialTone);
   }, [initialTone]);
+
+  useEffect(() => {
+    setTranslationResult(initialTranslation ?? null);
+  }, [initialTranslation]);
 
   useEffect(() => {
     try {
@@ -475,6 +494,13 @@ const Studio: React.FC<StudioProps> = ({
               includeBackTranslation,
             });
         setTranslationResult(result);
+        onSaveBrief?.({
+          sourceText: sourceText.trim(),
+          sourceLang,
+          targetLang,
+          tone,
+          translation: result,
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Localization request failed.');

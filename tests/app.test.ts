@@ -1,0 +1,196 @@
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+import { safeHttpUrl } from '../services/tokenClient.ts';
+import { parseZoomLink } from '../services/zoomService.ts';
+import { getOfflineTranslation, getBatchOfflineTranslations } from '../services/offlineService.ts';
+import {
+  getOrCreateWallet,
+  consumeTokens,
+  creditPurchasedTokens,
+  createContractRecord,
+  signPublicContract,
+  deleteContractRecord,
+  createContactInquiry,
+  listRecentPlatformActivity,
+} from '../serverDb.ts';
+
+const testIds = {
+  userIds: [] as string[],
+  contractIds: [] as string[],
+  inquiryIds: [] as string[],
+};
+
+after(() => {
+  try {
+    const db = new DatabaseSync(path.join(process.cwd(), '.data', 'olho.db'));
+    for (const cid of testIds.contractIds) {
+      db.prepare('DELETE FROM contract_events WHERE contract_id = ?').run(cid);
+      db.prepare('DELETE FROM contracts WHERE id = ?').run(cid);
+    }
+    for (const uid of testIds.userIds) {
+      db.prepare('DELETE FROM token_transactions WHERE user_id = ?').run(uid);
+      db.prepare('DELETE FROM user_token_accounts WHERE user_id = ?').run(uid);
+    }
+    for (const iid of testIds.inquiryIds) {
+      db.prepare('DELETE FROM contact_inquiries WHERE id = ?').run(iid);
+    }
+  } catch {
+    // ignore cleanup failure
+  }
+});
+
+describe('URL & link sanitization', () => {
+  it('blocks unsafe schemes and protocol-relative URLs', () => {
+    assert.equal(safeHttpUrl('javascript:alert(1)'), null);
+    assert.equal(safeHttpUrl('data:text/html,<script>alert(1)</script>'), null);
+    assert.equal(safeHttpUrl('//evil.example/path', true), null);
+    assert.equal(safeHttpUrl('/relative/path', false), null);
+    assert.equal(safeHttpUrl('', true), null);
+  });
+
+  it('allows valid http/https URLs and explicit relative paths when enabled', () => {
+    assert.equal(safeHttpUrl('https://olho.ai/reports?id=1'), 'https://olho.ai/reports?id=1');
+    assert.equal(safeHttpUrl('http://example.com/a'), 'http://example.com/a');
+    assert.equal(safeHttpUrl('/?eval_report_token=abc', true), '/?eval_report_token=abc');
+  });
+
+  it('parses valid Zoom links and rejects spoofs', () => {
+    const valid = parseZoomLink('https://us02web.zoom.us/j/987654321?pwd=secret');
+    assert.ok(valid);
+    assert.equal(valid.meetingId, '987654321');
+    assert.equal(valid.passcode, 'secret');
+    assert.equal(parseZoomLink('https://evil-zoom.example.com/j/123'), null);
+    assert.equal(parseZoomLink('javascript:alert(1)'), null);
+  });
+});
+
+describe('Offline translation service', () => {
+  it('translates bundled Swahili and Yoruba phrases', async () => {
+    const sw = getOfflineTranslation('thank you', 'en', 'sw');
+    assert.equal(sw.culturallyAwareTranslation, 'asante');
+
+    const batch = await getBatchOfflineTranslations(['hello', 'goodbye'], 'en', 'yo');
+    assert.equal(batch.length, 2);
+    assert.equal(batch[0].culturallyAwareTranslation, 'bawo ni');
+    assert.equal(batch[1].culturallyAwareTranslation, 'odigba');
+  });
+
+  it('handles unsupported offline pairs gracefully', () => {
+    const res = getOfflineTranslation('hello', 'en', 'am');
+    assert.match(res.directTranslation, /not available/i);
+  });
+});
+
+describe('Server DB wallets, contracts, and activity', () => {
+  it('enforces monthly balance, deducts tokens, prevents overdraft, and credits idempotently', () => {
+    const uid = `test-user-${crypto.randomBytes(6).toString('hex')}`;
+    testIds.userIds.push(uid);
+
+    const initial = getOrCreateWallet(uid, `${uid}@example.com`);
+    assert.equal(initial.availableTokens, 1000);
+
+    const spend = consumeTokens(uid, `${uid}@example.com`, 15, 'Unit test translation');
+    assert.equal(spend.ok, true);
+    if (spend.ok) {
+      assert.equal(spend.tokensCharged, 15);
+      assert.equal(spend.wallet.availableTokens, 985);
+    }
+
+    const overdraft = consumeTokens(uid, `${uid}@example.com`, 5000, 'Should fail');
+    assert.equal(overdraft.ok, false);
+
+    const extRef = `test_topup_${crypto.randomBytes(6).toString('hex')}`;
+    const topup1 = creditPurchasedTokens({
+      userId: uid,
+      email: `${uid}@example.com`,
+      tokens: 100,
+      amountUsdCents: 89,
+      provider: 'stripe',
+      externalRef: extRef,
+      description: 'Test pack',
+    });
+    assert.equal(topup1.alreadyProcessed, false);
+    assert.equal(topup1.wallet.availableTokens, 1085);
+
+    const topup2 = creditPurchasedTokens({
+      userId: uid,
+      email: `${uid}@example.com`,
+      tokens: 100,
+      amountUsdCents: 89,
+      provider: 'stripe',
+      externalRef: extRef,
+      description: 'Duplicate callback',
+    });
+    assert.equal(topup2.alreadyProcessed, true);
+    assert.equal(topup2.wallet.availableTokens, 1085);
+  });
+
+  it('validates contract signatures and rejects double signing', () => {
+    const uid = `test-contract-owner-${crypto.randomBytes(4).toString('hex')}`;
+    const contract = createContractRecord({
+      userId: uid,
+      ownerEmail: 'counsel@olho.ai',
+      title: 'Test Pan-African Services Agreement',
+      contractType: 'MSA',
+      jurisdictionCode: 'KE',
+      jurisdictionName: 'Kenya',
+      governingLaw: 'Laws of Kenya',
+      language: 'English',
+      currency: 'USD',
+      counterpartyName: 'Nairobi Partner Ltd',
+      counterpartyEmail: 'legal@partner.ke',
+    });
+    testIds.contractIds.push(contract.id);
+    assert.ok(contract.shareToken);
+
+    const unsafeSig = signPublicContract({
+      token: contract.shareToken!,
+      signerName: 'Jane Doe',
+      signatureData: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+    });
+    assert.equal(unsafeSig.ok, false);
+    if (!unsafeSig.ok) {
+      assert.equal(unsafeSig.status, 400);
+    }
+
+    const validSig = signPublicContract({
+      token: contract.shareToken!,
+      signerName: 'Jane Doe',
+      signerTitle: 'General Counsel',
+      signatureData: 'typed:Jane Doe',
+    });
+    assert.equal(validSig.ok, true);
+    if (validSig.ok) {
+      assert.equal(validSig.contract.status, 'signed');
+    }
+
+    const secondSig = signPublicContract({
+      token: contract.shareToken!,
+      signerName: 'Someone Else',
+      signatureData: 'typed:Someone Else',
+    });
+    assert.equal(secondSig.ok, false);
+    if (!secondSig.ok) {
+      assert.equal(secondSig.status, 409);
+    }
+
+    assert.equal(deleteContractRecord(uid, contract.id), true);
+  });
+
+  it('persists contact inquiries and surfaces real entries in platform activity', () => {
+    const inq = createContactInquiry({
+      name: 'Test Lead',
+      company: 'Kigali Labs',
+      email: 'lead@kigalilabs.example',
+      message: 'Enterprise localization rollout inquiry.',
+    });
+    testIds.inquiryIds.push(inq.id);
+
+    const events = listRecentPlatformActivity(20);
+    assert.ok(events.some((e) => e.id === `inq-${inq.id}`));
+  });
+});

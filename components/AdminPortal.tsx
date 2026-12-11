@@ -1,9 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import type { LibraryItem, User, LibraryItemType, UserPlan, UserRole } from '../types';
 import { LANGUAGES, TONES } from '../constants';
 import { SearchIcon, LogoutIcon, TrashIcon, DashboardIcon, LibraryIcon, UsersIcon, EditIcon, CloseIcon, CheckIcon } from './Icons';
 import ToneSelector from './ToneSelector';
 import { OlhoLogo } from './olho/OlhoLogo';
+import { authorizedFetch, safeParseJson } from '../services/tokenClient';
 
 type AdminView = 'dashboard' | 'library' | 'users';
 const ITEMS_PER_PAGE = 10;
@@ -37,24 +38,35 @@ const Dashboard: React.FC<{ users: User[], library: LibraryItem[] }> = ({ users,
         }, {} as Record<UserPlan, number>);
     }, [users]);
 
-    const recentItems = useMemo(() => [...library].sort((a, b) => b.id - a.id).slice(0, 5), [library]);
+    const recentItems = useMemo(() => [...library].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 5), [library]);
 
-    const activityLog = useMemo(() => {
-        const actions = [
-            'Logged into Studio',
-            'Updated profile settings',
-            'Generated translation',
-            'Upgraded plan',
-            'Exported transcript'
-        ];
-        return users.slice(0, 8).map((user, i) => ({
-            id: `act-${i}`,
-            user: user.name,
-            email: user.email,
-            action: actions[i % actions.length],
-            time: `${((i * 7 + 3) % 59) + 1}m ago`
-        }));
-    }, [users]);
+    const [activityLog, setActivityLog] = useState<{ id: string; category: string; actor: string; action: string; timestamp: string }[]>([]);
+    const [activityError, setActivityError] = useState<string | null>(null);
+    const [isLoadingActivity, setIsLoadingActivity] = useState(true);
+
+    useEffect(() => {
+        let active = true;
+        authorizedFetch('/api/admin/activity?limit=20')
+            .then(async (resp) => {
+                const data = await safeParseJson<any>(resp);
+                if (!resp.ok) throw new Error(data?.error || 'Unable to load platform activity.');
+                if (active) {
+                    setActivityLog(Array.isArray(data?.events) ? data.events : []);
+                    setActivityError(null);
+                }
+            })
+            .catch((err: any) => {
+                if (active) {
+                    setActivityError(err?.message || 'Unable to load platform activity.');
+                }
+            })
+            .finally(() => {
+                if (active) setIsLoadingActivity(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
 
     return (
         <div className="space-y-8 animate-fade-in">
@@ -92,23 +104,29 @@ const Dashboard: React.FC<{ users: User[], library: LibraryItem[] }> = ({ users,
                     </div>
                 </div>
                 <div>
-                    <h2 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8] mb-4">User Monitoring</h2>
+                    <h2 className="font-brand text-xl font-bold text-[#171B1C] dark:text-[#F2EFE8] mb-4">Platform Audit Feed</h2>
                     <div className="p-6 rounded-2xl space-y-4 max-h-[400px] overflow-y-auto custom-scrollbar">
-                        <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Recent User Actions</h3>
-                        {activityLog.length > 0 ? activityLog.map(act => (
+                        <h3 className="text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8]">Recent Recorded Events</h3>
+                        {isLoadingActivity ? (
+                            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">Loading recent platform events...</p>
+                        ) : activityError ? (
+                            <p className="text-sm text-amber-600 dark:text-amber-400">{activityError}</p>
+                        ) : activityLog.length > 0 ? activityLog.map(act => (
                             <div key={act.id} className="flex items-start gap-3">
                                 <div className="w-8 h-8 rounded-full bg-[#896A39]/15 dark:bg-[#C9A66B]/20 flex flex-shrink-0 items-center justify-center text-[#896A39] dark:text-[#DDBB82] text-xs font-bold uppercase">
-                                    {act.user.charAt(0)}
+                                    {(act.actor || 'S').charAt(0)}
                                 </div>
-                                <div>
-                                    <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8]">
-                                        <span className="font-semibold">{act.user}</span> {act.action}
+                                <div className="min-w-0">
+                                    <p className="text-sm text-[#171B1C] dark:text-[#F2EFE8] break-words">
+                                        <span className="font-semibold">{act.actor}</span> · {act.action}
                                     </p>
-                                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">{act.time} · {act.email}</p>
+                                    <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0] font-mono-tabular">
+                                        {act.category.toUpperCase()} · {new Date(act.timestamp).toLocaleString()}
+                                    </p>
                                 </div>
                             </div>
                         )) : (
-                            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">No recent activity recorded.</p>
+                            <p className="text-sm text-[#5C5447] dark:text-[#B5AEA0]">No recent platform activity recorded.</p>
                         )}
                     </div>
                 </div>
@@ -336,7 +354,7 @@ const UserManager: React.FC<{ users: User[], onUpdateUserRole: (id: string, role
 
 const LibraryForm: React.FC<{ item: LibraryItem | Omit<LibraryItem, 'id'>, onSave: (data: any) => void, onClose: () => void }> = ({ item, onSave, onClose }) => {
     const ITEM_TYPES: LibraryItemType[] = ['Proverb', 'Idiom', 'Word', 'Phrase', 'Sentence', 'Paragraph'];
-    const isEditing = 'id' in item && item.id > 0;
+    const isEditing = 'id' in item && Number(item.id) > 0;
     const [formData, setFormData] = useState<Omit<LibraryItem, 'id'>>({
         type: 'Proverb', text: '', meaning: '', source: 'en', target: 'sw', tone: 'Friendly', audioUrl: undefined,
         ...item

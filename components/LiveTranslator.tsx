@@ -179,7 +179,12 @@ const LiveTranslator: React.FC = () => {
       wsRef.current = ws;
 
       ws.onmessage = async (event) => {
-        const msg = JSON.parse(event.data);
+        let msg: any;
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
         if (msg.type === 'ready') {
           setIsLive(true);
           setStatus('listening');

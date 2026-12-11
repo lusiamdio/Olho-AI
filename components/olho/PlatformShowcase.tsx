@@ -113,9 +113,8 @@ const PlatformShowcase: React.FC<PlatformShowcaseProps> = ({ onLaunchStudio }) =
     setIsSynthesizing(true);
     setSynthError(null);
     try {
-      const res = await geminiService.getNuancedTranslation(
+      const res = await geminiService.getShowcaseTranslation(
         inputText,
-        'en',
         market.langCode,
         'Business'
       );

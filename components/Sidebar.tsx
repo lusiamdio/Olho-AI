@@ -5,7 +5,7 @@ import {
   SearchIcon, LibraryIcon, PriceTagIcon,
   MeetingIcon, LiveIcon, DocIcon, GlobeIcon,
   EmailIcon, MicrophoneIcon, TranslateIcon,
-  CloseIcon, UserIcon,
+  CloseIcon, UserIcon, TrashIcon,
 } from './Icons';
 import OlhoLogo from './olho/OlhoLogo';
 
@@ -84,6 +84,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   setIsOpen,
   onUpgrade,
   isOffline,
+  offlinePacks,
+  onToggleOfflinePack,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -209,6 +211,80 @@ const Sidebar: React.FC<SidebarProps> = ({
             {navMatchesSearch('Meeting Insights') && (
               <NavButton label="Meeting Insights" icon={<MeetingIcon className="w-4 h-4" />} isActive={currentView === 'chat' && currentMode === 'meetings'} onClick={() => handleFeatureClick(() => onSetMode('meetings'))} badgeText="Free" disabled={isOffline} />
             )}
+          </div>
+        </div>
+
+        {filteredConversations.length > 0 && (
+          <div>
+            <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Recent Briefs</h4>
+            <div className="space-y-0.5">
+              {filteredConversations.slice(0, 8).map((conv) => {
+                const isSelected = currentConversationId === conv.id && currentView === 'chat' && currentMode === 'studio';
+                return (
+                  <div
+                    key={conv.id}
+                    className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors ${
+                      isSelected
+                        ? 'text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                        : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectConversation(conv.id);
+                        setIsOpen(false);
+                      }}
+                      className="flex-1 text-left truncate"
+                      title={conv.title || 'Localization brief'}
+                    >
+                      <span className="block truncate">{conv.title || 'Untitled Brief'}</span>
+                      <span className="block text-[10px] font-mono-tabular opacity-75 uppercase">
+                        {conv.source_lang || 'en'} → {conv.target_lang || 'sw'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteConversation(conv.id);
+                      }}
+                      aria-label={`Delete ${conv.title || 'brief'}`}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-red-500 transition-opacity shrink-0"
+                    >
+                      <TrashIcon className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div>
+          <h4 className="px-3 mb-2 text-[11px] font-semibold text-[#5C5447] dark:text-[#B5AEA0]">Offline Dictionaries</h4>
+          <div className="px-3 flex flex-wrap gap-1.5">
+            {[
+              { code: 'sw', label: 'Swahili' },
+              { code: 'yo', label: 'Yoruba' },
+            ].map((pack) => {
+              const enabled = offlinePacks.includes(pack.code);
+              return (
+                <button
+                  key={pack.code}
+                  type="button"
+                  onClick={() => onToggleOfflinePack(pack.code)}
+                  aria-pressed={enabled}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                    enabled
+                      ? 'bg-[#896A39]/15 dark:bg-[#C9A66B]/20 text-[#896A39] dark:text-[#DDBB82] font-semibold'
+                      : 'text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#171B1C] dark:hover:text-[#F2EFE8]'
+                  }`}
+                >
+                  {pack.label} {enabled ? '✓' : ''}
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

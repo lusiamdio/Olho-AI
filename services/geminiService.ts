@@ -6,7 +6,13 @@ import type {
   LocalizationAuthenticityReport,
 } from '../types';
 import { GLOTTOLOG_METADATA } from '../constants';
-import { authorizedFetch, safeParseJson } from './tokenClient';
+import {
+  authorizedFetch,
+  getAccessToken,
+  isDemoModeActive,
+  runPublicShowcaseTranslate,
+  safeParseJson,
+} from './tokenClient';
 
 async function postJson<T>(url: string, body: any): Promise<T> {
   const res = await authorizedFetch(url, {
@@ -98,6 +104,19 @@ export async function getNuancedTranslation(
     assetType: options?.assetType,
     includeBackTranslation: options?.includeBackTranslation,
   });
+}
+
+export async function getShowcaseTranslation(
+  text: string,
+  targetLang: string,
+  tone: string = 'Business',
+  targetRegion?: string
+): Promise<TranslationResult> {
+  const token = await getAccessToken();
+  if (token || isDemoModeActive()) {
+    return getNuancedTranslation(text, 'en', targetLang, tone, [], targetRegion);
+  }
+  return runPublicShowcaseTranslate({ text, targetLang, tone, targetRegion });
 }
 
 export async function runLocalizationStrategy(payload: {

@@ -27,11 +27,13 @@ const AfricaNetwork3D = lazy(() => import('./AfricaNetwork3D'));
 
 interface OlhoLandingPageProps {
   initialView?: View;
+  isAuthenticated?: boolean;
   onStartStudio: (view?: View, authMode?: 'signin' | 'signup') => void;
 }
 
 const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
   initialView = 'home',
+  isAuthenticated = false,
   onStartStudio,
 }) => {
   const [currentView, setCurrentView] = useState<View>(initialView);
@@ -132,6 +134,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
       >
         <OlhoNavbar
           scrolled={scrolled || currentView !== 'home'}
+          isAuthenticated={isAuthenticated}
           onNavigateHome={() => {
             setCurrentView('home');
             scrollToTop();
@@ -255,22 +258,35 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
                       Discover how Olho AI bridges global enterprise languages with Africa&apos;s linguistic diversity so your organisation can connect authentically across 54 countries.
                     </p>
                     <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 sm:gap-6">
-                      <button
-                        type="button"
-                        onClick={() => onStartStudio('chat', 'signup')}
-                        className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-sm font-semibold text-[#F2EFE8] dark:text-[#171B1C] transition-colors whitespace-nowrap"
-                      >
-                        <span>Get Started</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onStartStudio('chat', 'signin')}
-                        className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors whitespace-nowrap"
-                      >
-                        <span>Sign In to Workspace</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
+                      {isAuthenticated ? (
+                        <button
+                          type="button"
+                          onClick={() => onStartStudio('chat')}
+                          className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-sm font-semibold text-[#F2EFE8] dark:text-[#171B1C] transition-colors whitespace-nowrap"
+                        >
+                          <span>Open Olho Studio</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onStartStudio('chat', 'signup')}
+                            className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-lg bg-[#896A39] dark:bg-[#C9A66B] hover:bg-[#7C6236] dark:hover:bg-[#DDBB82] text-sm font-semibold text-[#F2EFE8] dark:text-[#171B1C] transition-colors whitespace-nowrap"
+                          >
+                            <span>Get Started</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onStartStudio('chat', 'signin')}
+                            className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-[#171B1C] dark:text-[#F2EFE8] hover:text-[#896A39] dark:hover:text-[#DDBB82] transition-colors whitespace-nowrap"
+                          >
+                            <span>Sign In to Workspace</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                     <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0] pt-1">
                       Understand Africa. Connect with people. Scale without boundaries.

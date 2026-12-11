@@ -7,10 +7,10 @@ import type {
   MeetingUtterance,
   MeetingWebhookLog,
 } from '../types';
-import { safeParseJson } from './tokenClient';
+import { authorizedFetch, safeParseJson } from './tokenClient';
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await authorizedFetch(url, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
   });

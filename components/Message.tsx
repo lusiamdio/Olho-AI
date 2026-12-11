@@ -3,6 +3,7 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import type { ChatMessage, GroundingSource, LinguisticAnalysis } from '../types';
 import { AttachmentIcon, VolumeUpIcon, GlobeIcon, MicrophoneIcon, PronunciationIcon, EditIcon, ThinkingIcon } from './Icons';
+import { safeHttpUrl } from '../services/tokenClient';
 
 interface MessageProps {
   message: ChatMessage;
@@ -104,22 +105,34 @@ const GroundingSources: React.FC<{ sources: GroundingSource[] }> = ({ sources })
       </svg>
     </summary>
     <div className="flex flex-col gap-2 mt-2 pl-1 animate-fade-in">
-      {sources.map((source, index) => (
-        <a
-          href={source.uri}
-          key={index}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex flex-col px-3 py-2 rounded-lg transition-all group/link"
-        >
-          <span className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] group-hover/link:text-[#896A39] dark:group-hover/link:text-[#DDBB82] truncate transition-colors">
-            {source.title || 'Web Source'}
-          </span>
-          <span className="text-[10px] text-[#5C5447] dark:text-[#B5AEA0] truncate font-mono opacity-80">
-            {source.uri}
-          </span>
-        </a>
-      ))}
+      {sources.map((source, index) => {
+        const safeUri = safeHttpUrl(source.uri);
+        if (!safeUri) {
+          return (
+            <div key={index} className="flex flex-col px-3 py-2 rounded-lg">
+              <span className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] truncate">
+                {source.title || 'Web Source'}
+              </span>
+            </div>
+          );
+        }
+        return (
+          <a
+            href={safeUri}
+            key={index}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex flex-col px-3 py-2 rounded-lg transition-all group/link"
+          >
+            <span className="text-xs font-medium text-[#171B1C] dark:text-[#F2EFE8] group-hover/link:text-[#896A39] dark:group-hover/link:text-[#DDBB82] truncate transition-colors">
+              {source.title || 'Web Source'}
+            </span>
+            <span className="text-[10px] text-[#5C5447] dark:text-[#B5AEA0] truncate font-mono opacity-80">
+              {safeUri}
+            </span>
+          </a>
+        );
+      })}
     </div>
   </details>
 );
