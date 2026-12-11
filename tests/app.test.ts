@@ -1,4 +1,10 @@
 import { describe, it, after } from 'node:test';
+import { Type } from '@google/genai';
+import {
+  geminiSchemaToJsonSchema,
+  extractJsonFromAiText,
+  generateWithFallback,
+} from '../serverAi.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -192,5 +198,90 @@ describe('Server DB wallets, contracts, and activity', () => {
 
     const events = listRecentPlatformActivity(20);
     assert.ok(events.some((e) => e.id === `inq-${inq.id}`));
+  });
+});
+
+describe('Multi-provider AI router & fallback', () => {
+  it('converts Gemini responseSchema types to standard JSON Schema and unwraps arrays', () => {
+    const schema = geminiSchemaToJsonSchema({
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: { name: { type: Type.STRING }, score: { type: Type.INTEGER } },
+        required: ['name'],
+      },
+    });
+    assert.equal(schema.type, 'array');
+    assert.equal(schema.items.type, 'object');
+    assert.equal(schema.items.properties.score.type, 'integer');
+
+    const unwrapped = JSON.parse(extractJsonFromAiText('```json\n{"items":[{"name":"Test"}]}\n```', true));
+    assert.ok(Array.isArray(unwrapped));
+    assert.equal(unwrapped[0].name, 'Test');
+  });
+
+  it('automatically fails over across DeepSeek, Kimi, OpenAI, and OpenRouter when earlier providers fail', async () => {
+    const prevEnv = {
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+      KIMI_API_KEY: process.env.KIMI_API_KEY,
+      OPENAI_API_KEY: process.env.OPENAI_API_KEY,
+      OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
+    };
+    const origFetch = globalThis.fetch;
+
+    try {
+      delete process.env.GEMINI_API_KEY;
+      process.env.DEEPSEEK_API_KEY = 'deepseek-test-key';
+      process.env.KIMI_API_KEY = 'kimi-test-key';
+      process.env.OPENAI_API_KEY = 'openai-test-key';
+      process.env.OPENROUTER_API_KEY = 'openrouter-test-key';
+
+      const calledUrls: string[] = [];
+      globalThis.fetch = (async (url: any) => {
+        const u = String(url);
+        calledUrls.push(u);
+        if (u.includes('deepseek')) {
+          return new Response(JSON.stringify({ error: { message: 'DeepSeek busy' } }), { status: 429 });
+        }
+        if (u.includes('moonshot')) {
+          return new Response(JSON.stringify({ error: { message: 'Kimi unavailable' } }), { status: 401 });
+        }
+        if (u.includes('api.openai.com')) {
+          return new Response(JSON.stringify({ error: { message: 'OpenAI rate limit' } }), { status: 429 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ directTranslation: 'Jambo', culturallyAwareTranslation: 'Habari' }) } }],
+            usage: { prompt_tokens: 10, completion_tokens: 12 },
+          }),
+          { status: 200 }
+        );
+      }) as typeof fetch;
+
+      const res = await generateWithFallback({
+        prompt: 'Translate Hello',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            directTranslation: { type: Type.STRING },
+            culturallyAwareTranslation: { type: Type.STRING },
+          },
+        },
+      });
+
+      assert.equal(res.provider, 'openrouter');
+      assert.equal(JSON.parse(res.text).culturallyAwareTranslation, 'Habari');
+      assert.ok(calledUrls.some((u) => u.includes('deepseek')));
+      assert.ok(calledUrls.some((u) => u.includes('moonshot')));
+      assert.ok(calledUrls.some((u) => u.includes('api.openai.com')));
+      assert.ok(calledUrls.some((u) => u.includes('openrouter.ai')));
+    } finally {
+      globalThis.fetch = origFetch;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 });

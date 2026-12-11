@@ -6,7 +6,15 @@ import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
-import { GoogleGenAI, Type, Modality, type LiveServerMessage } from '@google/genai';
+import { Type, Modality, type LiveServerMessage } from '@google/genai';
+import {
+  generateWithFallback,
+  generateTtsAudioWithFallback,
+  transcribeAudioWithFallback,
+  getErrorInfo,
+  getAiProvidersStatus,
+  getGeminiClients,
+} from './serverAi.ts';
 import {
   FREE_MONTHLY_TOKENS,
   TOKENS_PER_PACK,
@@ -112,59 +120,7 @@ const __dirname = path.dirname(__filename);
   }
 })();
 
-const CLIENT_HEADERS = { 'User-Agent': 'aistudio-build' };
-
-// Module-scope Gemini SDK clients (server-side only)
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: CLIENT_HEADERS },
-});
-
-const liveAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: { headers: CLIENT_HEADERS },
-});
-
-const ttsAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: { headers: CLIENT_HEADERS },
-});
-
-function getErrorInfo(err: unknown): { status: number; message: string } {
-  if (err && typeof err === 'object') {
-    const anyErr = err as Record<string, any>;
-    const rawStatus = anyErr.status || anyErr.statusCode || anyErr.code;
-    const status = typeof rawStatus === 'number' && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
-    let message =
-      typeof anyErr.message === 'string' && anyErr.message.trim()
-        ? anyErr.message.trim()
-        : 'An unexpected AI service error occurred.';
-    if (message.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(message);
-        if (parsed?.error?.message) message = String(parsed.error.message);
-      } catch {
-        // leave original string
-      }
-    }
-    if (status === 403 || /PERMISSION_DENIED|Permission denied/i.test(message)) {
-      return {
-        status: 403,
-        message: 'Gemini API permission denied (403). Please verify your GEMINI_API_KEY in Settings > Secrets.',
-      };
-    }
-    if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(message)) {
-      return {
-        status: 400,
-        message: 'Invalid Gemini API key. Please check your GEMINI_API_KEY in Settings > Secrets.',
-      };
-    }
-    return { status, message };
-  }
-  return { status: 500, message: 'An unexpected AI service error occurred.' };
-}
+const { ai, liveAi } = getGeminiClients();
 
 function sendJsonError(res: express.Response, err: unknown, fallbackContext: string) {
   const { status, message } = getErrorInfo(err);
@@ -1282,7 +1238,7 @@ async function startServer() {
 
   // Healthcheck
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({ ok: true, aiProviders: getAiProvidersStatus() });
   });
 
   // --- PUBLIC RATE LIMITER & CONTACT / SHOWCASE ENDPOINTS ---
@@ -1351,16 +1307,12 @@ async function startServer() {
 Localize the source phrase from en to ${targetLang} with a ${tone} tone${targetRegion !== 'General' ? ` tailored for ${targetRegion}` : ''}.
 Return JSON with directTranslation, culturallyAwareTranslation, explanation, and pronunciation.
 Source Text: "${text}"`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: translationSchema,
-        },
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: translationSchema,
       });
-      const parsed = JSON.parse((response.text || '{}').trim());
-      res.json(parsed);
+      const parsed = JSON.parse(aiRes.text || '{}');
+      res.json({ ...parsed, aiProvider: aiRes.provider });
     } catch (err) {
       sendJsonError(res, err, 'running public showcase localization');
     }
@@ -3071,15 +3023,11 @@ ${params.localizedOutput.slice(0, 3500)}
 
 Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacritics/orthography, avoidance of stiff Western literalism, semantic fidelity, hallucination resistance, and glossary compliance.`;
 
-      const judgeResp = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: evalPrompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: studioAuthenticitySchema,
-        },
+      const judgeResp = await generateWithFallback({
+        prompt: evalPrompt,
+        responseSchema: studioAuthenticitySchema,
       });
-      parsed = JSON.parse((judgeResp.text || '{}').trim());
+      parsed = JSON.parse(judgeResp.text || '{}');
     } catch (evalErr) {
       console.warn('[Localization Studio Authenticity Auditor fallback]:', evalErr);
     }
@@ -3346,30 +3294,22 @@ ${glottologPrompt}${glossaryPrompt}${backTranslationInstruction}
 Output JSON matching the schema with: directTranslation, culturallyAwareTranslation, explanation, pronunciation, and linguisticAnalysis.
 Source Text: "${text}"`;
 
-      const parts: any[] = [];
-      for (const att of attachments) {
-        if (att?.data && att?.mimeType) {
-          parts.push({ inlineData: { mimeType: att.mimeType, data: att.data } });
-        }
-      }
-      parts.push({ text: prompt });
+      const normalizedAttachments = (Array.isArray(attachments) ? attachments : [])
+        .filter((att: any) => att?.data && att?.mimeType)
+        .map((att: any) => ({ mimeType: String(att.mimeType), data: String(att.data), name: att.name ? String(att.name) : undefined }));
 
       const t0 = process.hrtime.bigint();
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: { parts },
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: translationSchema,
-        },
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: translationSchema,
+        attachments: normalizedAttachments,
       });
       const t1 = process.hrtime.bigint();
       const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
-      const parsed = JSON.parse((response.text || '{}').trim());
-      const usage: any = (response as any).usageMetadata || {};
-      const promptTokens = Number(usage.promptTokenCount || Math.max(24, Math.ceil(String(text || '').length / 4)));
+      const parsed = JSON.parse(aiRes.text || '{}');
+      const promptTokens = Number(aiRes.usage.promptTokens || Math.max(24, Math.ceil(String(text || '').length / 4)));
       const outputTokens = Number(
-        usage.candidatesTokenCount || Math.max(20, Math.ceil(String(parsed.culturallyAwareTranslation || '').length / 4))
+        aiRes.usage.outputTokens || Math.max(20, Math.ceil(String(parsed.culturallyAwareTranslation || '').length / 4))
       );
 
       const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
@@ -3433,38 +3373,33 @@ Preserve technical, legal, and placeholder tokens (such as {name}, %s, {{var}}) 
 Texts: ${JSON.stringify(texts)}`;
 
       const t0 = process.hrtime.bigint();
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                original: { type: Type.STRING },
-                directTranslation: { type: Type.STRING },
-                culturallyAwareTranslation: { type: Type.STRING },
-                explanation: { type: Type.STRING },
-                pronunciation: { type: Type.STRING },
-              },
-              required: ['original', 'directTranslation', 'culturallyAwareTranslation', 'explanation'],
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              original: { type: Type.STRING },
+              directTranslation: { type: Type.STRING },
+              culturallyAwareTranslation: { type: Type.STRING },
+              explanation: { type: Type.STRING },
+              pronunciation: { type: Type.STRING },
             },
+            required: ['original', 'directTranslation', 'culturallyAwareTranslation', 'explanation'],
           },
         },
       });
       const t1 = process.hrtime.bigint();
       const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
-      const parsed = JSON.parse((response.text || '[]').trim());
+      const parsed = JSON.parse(aiRes.text || '[]');
       const items = Array.isArray(parsed) ? parsed : [];
-      const usage: any = (response as any).usageMetadata || {};
       const sourceTextCombined = Array.isArray(texts) ? texts.join('\n') : String(texts || '');
       const localizedCombined = items
         .map((it: any) => `${it.original || ''} -> ${it.culturallyAwareTranslation || ''}`)
         .join('\n');
-      const promptTokens = Number(usage.promptTokenCount || Math.max(24, Math.ceil(sourceTextCombined.length / 4)));
-      const outputTokens = Number(usage.candidatesTokenCount || Math.max(24, Math.ceil(localizedCombined.length / 4)));
+      const promptTokens = Number(aiRes.usage.promptTokens || Math.max(24, Math.ceil(sourceTextCombined.length / 4)));
+      const outputTokens = Number(aiRes.usage.outputTokens || Math.max(24, Math.ceil(localizedCombined.length / 4)));
 
       const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
         req,
@@ -3545,78 +3480,73 @@ Return structured JSON with:
 2. marketVariants: one object per target market in the exact order listed above, containing targetLang, targetRegion, localizedCopy, literalBackTranslation, glossaryCompliance ("Verified", "Partial", or "No Rules"), glossaryNotes, and culturalRationale.`;
 
       const t0 = process.hrtime.bigint();
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              strategyBrief: {
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            strategyBrief: {
+              type: Type.OBJECT,
+              properties: {
+                executiveFraming: { type: Type.STRING },
+                stakeholderHierarchyNotes: { type: Type.STRING },
+                launchReadinessSummary: { type: Type.STRING },
+                channelCadence: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      channel: { type: Type.STRING },
+                      recommendation: { type: Type.STRING },
+                      timing: { type: Type.STRING },
+                    },
+                    required: ['channel', 'recommendation', 'timing'],
+                  },
+                },
+                culturalAndRegulatoryRisks: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                      market: { type: Type.STRING },
+                      risk: { type: Type.STRING },
+                      mitigation: { type: Type.STRING },
+                    },
+                    required: ['severity', 'market', 'risk', 'mitigation'],
+                  },
+                },
+              },
+              required: ['executiveFraming', 'stakeholderHierarchyNotes', 'launchReadinessSummary', 'channelCadence', 'culturalAndRegulatoryRisks'],
+            },
+            marketVariants: {
+              type: Type.ARRAY,
+              items: {
                 type: Type.OBJECT,
                 properties: {
-                  executiveFraming: { type: Type.STRING },
-                  stakeholderHierarchyNotes: { type: Type.STRING },
-                  launchReadinessSummary: { type: Type.STRING },
-                  channelCadence: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        channel: { type: Type.STRING },
-                        recommendation: { type: Type.STRING },
-                        timing: { type: Type.STRING },
-                      },
-                      required: ['channel', 'recommendation', 'timing'],
-                    },
-                  },
-                  culturalAndRegulatoryRisks: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
-                        market: { type: Type.STRING },
-                        risk: { type: Type.STRING },
-                        mitigation: { type: Type.STRING },
-                      },
-                      required: ['severity', 'market', 'risk', 'mitigation'],
-                    },
-                  },
+                  targetLang: { type: Type.STRING },
+                  targetRegion: { type: Type.STRING },
+                  localizedCopy: { type: Type.STRING },
+                  literalBackTranslation: { type: Type.STRING },
+                  glossaryCompliance: { type: Type.STRING, enum: ['Verified', 'Partial', 'No Rules'] },
+                  glossaryNotes: { type: Type.STRING },
+                  culturalRationale: { type: Type.STRING },
                 },
-                required: ['executiveFraming', 'stakeholderHierarchyNotes', 'launchReadinessSummary', 'channelCadence', 'culturalAndRegulatoryRisks'],
-              },
-              marketVariants: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    targetLang: { type: Type.STRING },
-                    targetRegion: { type: Type.STRING },
-                    localizedCopy: { type: Type.STRING },
-                    literalBackTranslation: { type: Type.STRING },
-                    glossaryCompliance: { type: Type.STRING, enum: ['Verified', 'Partial', 'No Rules'] },
-                    glossaryNotes: { type: Type.STRING },
-                    culturalRationale: { type: Type.STRING },
-                  },
-                  required: ['targetLang', 'targetRegion', 'localizedCopy', 'literalBackTranslation', 'glossaryCompliance', 'culturalRationale'],
-                },
+                required: ['targetLang', 'targetRegion', 'localizedCopy', 'literalBackTranslation', 'glossaryCompliance', 'culturalRationale'],
               },
             },
-            required: ['strategyBrief', 'marketVariants'],
           },
+          required: ['strategyBrief', 'marketVariants'],
         },
       });
       const t1 = process.hrtime.bigint();
       const generationLatencyMs = Math.max(1, Math.round(Number(t1 - t0) / 1_000_000));
-      const parsed = JSON.parse((response.text || '{}').trim());
-      const usage: any = (response as any).usageMetadata || {};
+      const parsed = JSON.parse(aiRes.text || '{}');
       const variantsSummary = Array.isArray(parsed.marketVariants)
         ? parsed.marketVariants.map((v: any) => `[${v.targetLang} · ${v.targetRegion}]: ${v.localizedCopy}`).join('\n')
         : '';
-      const promptTokens = Number(usage.promptTokenCount || Math.max(30, Math.ceil(String(text || '').length / 4)));
-      const outputTokens = Number(usage.candidatesTokenCount || Math.max(40, Math.ceil(variantsSummary.length / 4)));
+      const promptTokens = Number(aiRes.usage.promptTokens || Math.max(30, Math.ceil(String(text || '').length / 4)));
+      const outputTokens = Number(aiRes.usage.outputTokens || Math.max(40, Math.ceil(variantsSummary.length / 4)));
 
       const authenticityEvaluation = await evaluateStudioLocalizationAuthenticity({
         req,
@@ -3660,15 +3590,11 @@ Source Subject: "${subject}"
 Source Body: "${body}"
 Return JSON: { subject, body, culturalTips }.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: emailLocalizationSchema,
-        },
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: emailLocalizationSchema,
       });
-      const parsed = JSON.parse((response.text || '{}').trim());
+      const parsed = JSON.parse(aiRes.text || '{}');
       if (!finalizeTokenCharge(meter.user, meter.cost, `Email localization (${targetLang})`, res)) return;
       res.json(parsed);
     } catch (err) {
@@ -3688,15 +3614,7 @@ Return JSON: { subject, body, culturalTips }.`;
       const meter = await preflightTokenCheck(req, res, 'tts');
       if (!meter) return;
 
-      const response = await ttsAi.models.generateContent({
-        model: 'gemini-3.8-flash-lite-tts',
-        contents: [{ role: 'user', parts: [{ text: String(text || '') }] }],
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: String(voiceName || 'Kore') } } },
-        },
-      });
-      const audioBase64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data || '';
+      const { audioBase64 } = await generateTtsAudioWithFallback(String(text || ''), String(voiceName || 'Kore'));
       if (!audioBase64) {
         return res.status(502).json({ error: 'Speech synthesis did not return audio output.' });
       }
@@ -3716,12 +3634,11 @@ Return JSON: { subject, body, culturalTips }.`;
       const meter = await preflightTokenCheck(req, res, 'transcribe');
       if (!meter) return;
 
-      const prompt = `Transcribe audio accurately. Style: ${style}. Preserve technical, medical, legal, and regional terms accurately.`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.5-transcribe',
-        contents: { parts: [{ inlineData: { mimeType, data } }, { text: prompt }] },
+      const { text } = await transcribeAudioWithFallback({
+        mimeType: String(mimeType),
+        data: String(data),
+        style: String(style || 'normal'),
       });
-      const text = response.text || '';
       if (!finalizeTokenCharge(meter.user, meter.cost, 'Audio transcription', res)) return;
       res.json({ text });
     } catch (err) {
@@ -3740,11 +3657,8 @@ Return JSON: { subject, body, culturalTips }.`;
 
       const regionPrompt = targetRegion ? `Localize strictly for ${targetRegion}.` : '';
       const prompt = `Translate script from ${sourceLang} to ${targetLang} (${tone}). ${regionPrompt} Keep screenplay formatting, adapt for regional cultural resonance while preserving plot points.\nText:\n${scriptText}`;
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-      });
-      const text = response.text || '';
+      const aiRes = await generateWithFallback({ prompt });
+      const text = aiRes.text || '';
       if (!finalizeTokenCharge(meter.user, meter.cost, `Script translation (${sourceLang} → ${targetLang})`, res)) return;
       res.json({ text });
     } catch (err) {
@@ -3776,16 +3690,12 @@ Source Text:
 
 Return valid JSON matching schema.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          systemInstruction,
-          responseMimeType: 'application/json',
-          responseSchema: bookTranslationSchema,
-        },
+      const aiRes = await generateWithFallback({
+        prompt,
+        systemInstruction,
+        responseSchema: bookTranslationSchema,
       });
-      const parsed = JSON.parse((response.text || '{}').trim());
+      const parsed = JSON.parse(aiRes.text || '{}');
       if (!finalizeTokenCharge(meter.user, meter.cost, `Book translation chunk (${chunkIndex + 1}/${totalChunks})`, res)) return;
       res.json(parsed);
     } catch (err) {
@@ -3809,39 +3719,35 @@ Extract clear summary, keyPoints, decisions, actionItems (task, owner, deadline,
 Transcript:
 "${transcript}"`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
-              decisions: { type: Type.ARRAY, items: { type: Type.STRING } },
-              actionItems: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    task: { type: Type.STRING },
-                    owner: { type: Type.STRING },
-                    deadline: { type: Type.STRING },
-                    priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
-                  },
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            summary: { type: Type.STRING },
+            keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+            decisions: { type: Type.ARRAY, items: { type: Type.STRING } },
+            actionItems: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  task: { type: Type.STRING },
+                  owner: { type: Type.STRING },
+                  deadline: { type: Type.STRING },
+                  priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
                 },
               },
-              culturalInsights: { type: Type.STRING },
-              sentiment: { type: Type.STRING, enum: ['Positive', 'Neutral', 'Negative', 'Tensile'] },
-              sentimentScore: { type: Type.INTEGER },
             },
-            required: ['summary', 'keyPoints', 'decisions', 'actionItems', 'culturalInsights', 'sentiment'],
+            culturalInsights: { type: Type.STRING },
+            sentiment: { type: Type.STRING, enum: ['Positive', 'Neutral', 'Negative', 'Tensile'] },
+            sentimentScore: { type: Type.INTEGER },
           },
+          required: ['summary', 'keyPoints', 'decisions', 'actionItems', 'culturalInsights', 'sentiment'],
         },
       });
       res.setHeader('X-Olho-Tokens-Charged', '0');
-      res.json(JSON.parse((response.text || '{}').trim()));
+      res.json(JSON.parse(aiRes.text || '{}'));
     } catch (err) {
       sendJsonError(res, err, 'summarizing meeting');
     }
@@ -3990,15 +3896,11 @@ Transcript:
           return res.status(400).json({ error: `Unsupported analysis tool: ${tool}` });
       }
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema,
       });
-      const parsed = JSON.parse((response.text || '{}').trim());
+      const parsed = JSON.parse(aiRes.text || '{}');
       if (!finalizeTokenCharge(meter.user, meter.cost, `Script analysis (${tool})`, res)) return;
       res.json(parsed);
     } catch (err) {
@@ -4157,36 +4059,32 @@ Parties & Deal Parameters:
 Draft the entire contract (title, summary, clauses, and complete formatted Markdown agreement bodyMarkdown including recital, numbered clauses, schedules summary, and signature block) in ${language}.
 Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${jur.name}'s local statutory context, and currency/payment mechanics clearly.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              governingLaw: { type: Type.STRING },
-              summary: { type: Type.STRING },
-              clauses: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    heading: { type: Type.STRING },
-                    body: { type: Type.STRING },
-                  },
-                  required: ['heading', 'body'],
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            governingLaw: { type: Type.STRING },
+            summary: { type: Type.STRING },
+            clauses: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  heading: { type: Type.STRING },
+                  body: { type: Type.STRING },
                 },
+                required: ['heading', 'body'],
               },
-              bodyMarkdown: { type: Type.STRING },
             },
-            required: ['title', 'governingLaw', 'summary', 'clauses', 'bodyMarkdown'],
+            bodyMarkdown: { type: Type.STRING },
           },
+          required: ['title', 'governingLaw', 'summary', 'clauses', 'bodyMarkdown'],
         },
       });
 
-      const parsed = JSON.parse((response.text || '{}').trim());
+      const parsed = JSON.parse(aiRes.text || '{}');
       if (!finalizeTokenCharge(meter.user, meter.cost, `Generate ${jur.name} ${contractType}`, res)) return;
 
       const clauses = Array.isArray(parsed.clauses)
@@ -4495,25 +4393,21 @@ Return JSON with:
 - legalAlignmentNote: brief legal-equivalence note on terminology adaptation for ${targetRegion}
 - backTranslationCheck: concise English back-translation summary confirming binding obligations remain intact.`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              localizedTitle: { type: Type.STRING },
-              localizedBody: { type: Type.STRING },
-              legalAlignmentNote: { type: Type.STRING },
-              backTranslationCheck: { type: Type.STRING },
-            },
-            required: ['localizedTitle', 'localizedBody', 'legalAlignmentNote', 'backTranslationCheck'],
+      const aiRes = await generateWithFallback({
+        prompt,
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            localizedTitle: { type: Type.STRING },
+            localizedBody: { type: Type.STRING },
+            legalAlignmentNote: { type: Type.STRING },
+            backTranslationCheck: { type: Type.STRING },
           },
+          required: ['localizedTitle', 'localizedBody', 'legalAlignmentNote', 'backTranslationCheck'],
         },
       });
 
-      const parsed = JSON.parse((response.text || '{}').trim());
+      const parsed = JSON.parse(aiRes.text || '{}');
       if (!finalizeTokenCharge(meter.user, meter.cost, `Localize contract (${targetLanguage})`, res)) return;
 
       const updated = updateContractRecord(
@@ -4622,21 +4516,7 @@ Return JSON with:
       if (!meter) return;
 
       const approxBytes = Math.floor((base64Data.length * 3) / 4);
-      let filePart: any;
       let uploadedFileName: string | null = null;
-
-      if (approxBytes > 15 * 1024 * 1024) {
-        const buffer = Buffer.from(base64Data, 'base64');
-        const blob = new Blob([buffer], { type: mimeType });
-        const uploaded = await ai.files.upload({
-          file: blob,
-          config: { mimeType, displayName: fileName || 'document' },
-        });
-        uploadedFileName = uploaded.name || null;
-        filePart = { fileData: { fileUri: uploaded.uri, mimeType: uploaded.mimeType || mimeType } };
-      } else {
-        filePart = { inlineData: { mimeType, data: base64Data } };
-      }
 
       let taskInstruction = `Provide an executive summary, key points, structured data highlights, and African market/regional cultural considerations for "${fileName}".`;
       if (mode === 'qa' && question.trim()) {
@@ -4654,65 +4534,87 @@ Output Language: ${targetLang}.
 ${taskInstruction}
 Ground all claims strictly in the attached document. If information is absent from the document, say so explicitly.`;
 
-      try {
-        const response = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: [{ role: 'user', parts: [filePart, { text: prompt }] }],
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema: {
+      const docSchema = {
+        type: Type.OBJECT,
+        properties: {
+          summary: { type: Type.STRING },
+          answer: { type: Type.STRING },
+          documentType: { type: Type.STRING },
+          keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
+          extractedFields: {
+            type: Type.ARRAY,
+            items: {
               type: Type.OBJECT,
               properties: {
-                summary: { type: Type.STRING },
-                answer: { type: Type.STRING },
-                documentType: { type: Type.STRING },
-                keyPoints: { type: Type.ARRAY, items: { type: Type.STRING } },
-                extractedFields: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      label: { type: Type.STRING },
-                      value: { type: Type.STRING },
-                      category: { type: Type.STRING },
-                    },
-                    required: ['label', 'value'],
-                  },
-                },
-                riskFlags: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
-                      clause: { type: Type.STRING },
-                      recommendation: { type: Type.STRING },
-                    },
-                    required: ['severity', 'clause', 'recommendation'],
-                  },
-                },
-                actionPlan: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      action: { type: Type.STRING },
-                      owner: { type: Type.STRING },
-                      deadline: { type: Type.STRING },
-                      priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
-                    },
-                    required: ['action', 'owner', 'deadline', 'priority'],
-                  },
-                },
-                culturalNotes: { type: Type.STRING },
-                suggestedQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+                label: { type: Type.STRING },
+                value: { type: Type.STRING },
+                category: { type: Type.STRING },
               },
-              required: ['summary', 'keyPoints', 'extractedFields'],
+              required: ['label', 'value'],
             },
           },
-        });
+          riskFlags: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                severity: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+                clause: { type: Type.STRING },
+                recommendation: { type: Type.STRING },
+              },
+              required: ['severity', 'clause', 'recommendation'],
+            },
+          },
+          actionPlan: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                action: { type: Type.STRING },
+                owner: { type: Type.STRING },
+                deadline: { type: Type.STRING },
+                priority: { type: Type.STRING, enum: ['High', 'Medium', 'Low'] },
+              },
+              required: ['action', 'owner', 'deadline', 'priority'],
+            },
+          },
+          culturalNotes: { type: Type.STRING },
+          suggestedQuestions: { type: Type.ARRAY, items: { type: Type.STRING } },
+        },
+        required: ['summary', 'keyPoints', 'extractedFields'],
+      };
 
-        const parsed = JSON.parse((response.text || '{}').trim());
+      try {
+        let parsed: any = null;
+        if (approxBytes > 15 * 1024 * 1024 && (process.env.GEMINI_API_KEY || '').trim()) {
+          try {
+            const buffer = Buffer.from(base64Data, 'base64');
+            const blob = new Blob([buffer], { type: mimeType });
+            const uploaded = await ai.files.upload({
+              file: blob,
+              config: { mimeType, displayName: fileName || 'document' },
+            });
+            uploadedFileName = uploaded.name || null;
+            const response = await ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: [{ role: 'user', parts: [{ fileData: { fileUri: uploaded.uri, mimeType: uploaded.mimeType || mimeType } }, { text: prompt }] }],
+              config: { responseMimeType: 'application/json', responseSchema: docSchema },
+            });
+            parsed = JSON.parse((response.text || '{}').trim());
+          } catch (largeFileErr) {
+            console.warn('[docs/analyze] Large-file Gemini path failed, falling back:', largeFileErr);
+          }
+        }
+
+        if (!parsed) {
+          const aiRes = await generateWithFallback({
+            prompt,
+            responseSchema: docSchema,
+            attachments: [{ mimeType: String(mimeType), data: String(base64Data), name: fileName ? String(fileName) : undefined }],
+          });
+          parsed = JSON.parse(aiRes.text || '{}');
+        }
+
         if (!finalizeTokenCharge(meter.user, meter.cost, `Document Analyzer (${fileName || mode})`, res)) return;
         res.json(parsed);
       } finally {
@@ -4946,19 +4848,15 @@ Ground all claims strictly in the attached document. If information is absent fr
         required: ['normalizedQuestion', 'scopeAndAssumptions', 'methodology', 'objectives', 'inclusionCriteria', 'exclusionCriteria'],
       };
 
-      const planRes = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `You are Principal Research Architect on an evidence-backed research platform.
+      const planRes = await generateWithFallback({
+        prompt: `You are Principal Research Architect on an evidence-backed research platform.
 Decompose the following complex research question into a rigorous, traceable research plan.
 Question: "${rawQuestion}"
 Regional Focus: ${region}
 Disciplinary Lens: ${disciplinaryLens}
 
 Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each objective include 2-3 specific sub-questions and 2 targeted search queries tailored to academic publications, central bank / UN / World Bank / AfDB / institutional reports, and primary policy frameworks.`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: planSchema,
-        },
+        responseSchema: planSchema,
       });
       const parsedPlan = JSON.parse(planRes.text || '{}');
       run.plan = parsedPlan;
@@ -4971,8 +4869,7 @@ Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each o
       );
 
       assertClientOpen();
-      assertClientOpen();
-      // STAGE 3: SOURCE DISCOVERY (Google Search Grounding + URL Context)
+      // STAGE 3: SOURCE DISCOVERY (Google Search Grounding + URL Context, with multi-provider fallback)
       activeStage = 3;
       markStageRunning(3, 'Querying academic publications, institutional datasets, and regulatory filings.');
       const discoveryTools: any[] = [{ googleSearch: {} }];
@@ -4980,9 +4877,7 @@ Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each o
         discoveryTools.push({ urlContext: {} });
       }
 
-      const discoveryRes = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Conduct academic and institutional source discovery for the following research plan.
+      const discoveryPrompt = `Conduct academic and institutional source discovery for the following research plan.
 Primary Question: "${rawQuestion}"
 Region: ${region}
 Disciplinary Lens: ${disciplinaryLens}
@@ -4990,7 +4885,7 @@ Planned Queries:
 ${plannedQueries.map((q, i) => `${i + 1}. ${q}`).join('\n')}
 ${validatedSeedUrls.length > 0 ? `\nAlso inspect these seed URLs:\n${validatedSeedUrls.join('\n')}` : ''}
 
-Use Google Search to retrieve real, authoritative academic papers, institutional reports (World Bank, IMF, AfDB, UNECA, OECD, central banks, peer-reviewed journals), and policy filings.
+Use Google Search or institutional knowledge to retrieve real, authoritative academic papers, institutional reports (World Bank, IMF, AfDB, UNECA, OECD, central banks, peer-reviewed journals), and policy filings.
 Return a JSON object (and ONLY a JSON object) with this exact shape:
 {
   "discoveryNotes": "Concise synthesis of what authoritative evidence bodies were retrieved across the queries.",
@@ -5005,14 +4900,63 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
       "authorityTier": "Primary / Official | Peer-Reviewed / Academic | Institutional / Think-Tank | Secondary Trade"
     }
   ]
-}`,
-        config: { tools: discoveryTools },
-      });
+}`;
 
-      const candidate = discoveryRes.candidates?.[0];
-      const grounding = candidate?.groundingMetadata;
-      const groundingChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
-      const discoveryJson = extractJsonBlock(discoveryRes.text || '') || {};
+      let grounding: any = null;
+      let groundingChunks: any[] = [];
+      let discoveryRawText = '';
+
+      if ((process.env.GEMINI_API_KEY || '').trim()) {
+        try {
+          const discoveryRes = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: discoveryPrompt,
+            config: { tools: discoveryTools },
+          });
+          const candidate = discoveryRes.candidates?.[0];
+          grounding = candidate?.groundingMetadata;
+          groundingChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
+          discoveryRawText = discoveryRes.text || '';
+        } catch (geminiDiscoveryErr) {
+          console.warn('[Research Stage 3] Gemini grounding failed, using fallback provider:', geminiDiscoveryErr);
+        }
+      }
+
+      if (!discoveryRawText) {
+        let seedExcerpts = '';
+        if (validatedSeedUrls.length > 0) {
+          const fetched = await Promise.all(
+            validatedSeedUrls.slice(0, 4).map(async (u) => {
+              try {
+                const r = await fetch(u, { signal: AbortSignal.timeout(6000) });
+                if (!r.ok) return '';
+                const html = await r.text();
+                const stripped = html
+                  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+                  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+                  .replace(/<[^>]+>/g, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .slice(0, 2500);
+                return stripped ? `[Seed URL ${u}]: ${stripped}` : '';
+              } catch {
+                return '';
+              }
+            })
+          );
+          const nonEmpty = fetched.filter(Boolean);
+          if (nonEmpty.length > 0) {
+            seedExcerpts = `\n\nFetched Seed Document Excerpts:\n${nonEmpty.join('\n')}`;
+          }
+        }
+        const fallbackDiscovery = await generateWithFallback({
+          prompt: `${discoveryPrompt}${seedExcerpts}`,
+          expectJson: true,
+        });
+        discoveryRawText = fallbackDiscovery.text;
+      }
+
+      const discoveryJson = extractJsonBlock(discoveryRawText) || {};
       const cataloged: any[] = Array.isArray(discoveryJson.catalogedSources) ? discoveryJson.catalogedSources : [];
 
       const sourceMap = new Map<string, any>();
@@ -5150,24 +5094,20 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
           ? sources.map((s) => `[${s.index}] ${s.title} (${s.publisherOrInstitution}, ${s.authorityTier}) — ${s.uri} | Note: ${s.relevanceNote}`).join('\n')
           : 'No external URLs returned; constrain extraction strictly to discovery observations and mark evidentiary gaps clearly.';
 
-      const extractionRes = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `You are an Evidence Indexing & Extraction Engine.
+      const extractionRes = await generateWithFallback({
+        prompt: `You are an Evidence Indexing & Extraction Engine.
 Research Question: "${rawQuestion}"
 Objectives:
 ${JSON.stringify(parsedPlan.objectives || [], null, 2)}
 
 Grounded Discovery Summary:
-${String(discoveryJson.discoveryNotes || discoveryRes.text || '').slice(0, 5000)}
+${String(discoveryJson.discoveryNotes || discoveryRawText || '').slice(0, 5000)}
 
 Indexed Sources Catalog (reference strictly by sourceIndex 1..${Math.max(1, sources.length)}):
 ${sourceCatalogText}
 
 Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score relevanceScore (0-100) and authorityScore (0-100) honestly based on source tier and specificity. Document limitations for every extracted item.`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: evidenceSchema,
-        },
+        responseSchema: evidenceSchema,
       });
 
       const parsedExtraction = JSON.parse(extractionRes.text || '{}');
@@ -5282,9 +5222,8 @@ Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score r
 
       const agentResults = await Promise.all(
         agentSpecs.map(async (spec) => {
-          const agentRes = await ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: `You are "${spec.agentName}" (${spec.specialty}).
+          const agentRes = await generateWithFallback({
+            prompt: `You are "${spec.agentName}" (${spec.specialty}).
 Mandate: ${spec.mandate}
 Research Question: "${rawQuestion}"
 Region: ${region} | Lens: ${disciplinaryLens}
@@ -5293,10 +5232,7 @@ Evidence Ledger (cite strictly by evidenceIds like "EV-1" and sourceCitations [1
 ${evidenceContextBlock}
 
 Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, and enumerate explicit gaps.`,
-            config: {
-              responseMimeType: 'application/json',
-              responseSchema: agentSchema,
-            },
+            responseSchema: agentSchema,
           });
           const parsed = JSON.parse(agentRes.text || '{}');
           return {
@@ -5369,9 +5305,8 @@ Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, a
         ],
       };
 
-      const synthesisRes = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `You are the Lead Research Synthesizer.
+      const synthesisRes = await generateWithFallback({
+        prompt: `You are the Lead Research Synthesizer.
 Consolidate the ranked evidence and independent reports from all 3 verification agents into a rigorous synthesis with citations, contradictions, and limitations.
 Research Question: "${rawQuestion}"
 Sources Index:
@@ -5379,10 +5314,7 @@ ${sourceCatalogText}
 
 Multi-Agent Verification Reports:
 ${JSON.stringify(agentResults, null, 2)}`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: synthesisSchema,
-        },
+        responseSchema: synthesisSchema,
       });
 
       const parsedSynthesis = JSON.parse(synthesisRes.text || '{}');
@@ -5441,9 +5373,8 @@ ${JSON.stringify(agentResults, null, 2)}`,
         required: ['title', 'subtitle', 'executiveSummary', 'methodologySection', 'sections', 'policyAndStrategicRecommendations'],
       };
 
-      const reportRes = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
-        contents: `Compose an authoritative, export-ready Final Research Document grounded strictly in the synthesis and verified citations [1..${Math.max(1, sources.length)}].
+      const reportRes = await generateWithFallback({
+        prompt: `Compose an authoritative, export-ready Final Research Document grounded strictly in the synthesis and verified citations [1..${Math.max(1, sources.length)}].
 Question: "${rawQuestion}"
 Region: ${region} | Disciplinary Lens: ${disciplinaryLens}
 Research Plan: ${JSON.stringify(parsedPlan, null, 2)}
@@ -5452,10 +5383,7 @@ Sources:
 ${sourceCatalogText}
 
 Write rigorous academic/institutional prose using inline citation brackets like [1], [2]. Do not fabricate citations outside 1..${Math.max(1, sources.length)}. Include 3-4 substantive analytical sections covering findings, institutional dynamics, contradictions, and limitations.`,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: reportSchema,
-        },
+        responseSchema: reportSchema,
       });
 
       const parsedReport = JSON.parse(reportRes.text || '{}');
