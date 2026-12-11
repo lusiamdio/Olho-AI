@@ -14,6 +14,8 @@ import {
   getErrorInfo,
   getAiProvidersStatus,
   getGeminiClients,
+  isGeminiDirectAvailable,
+  markGeminiDirectFailure,
 } from './serverAi.ts';
 import {
   FREE_MONTHLY_TOKENS,
@@ -2865,7 +2867,7 @@ Source Text: "${text}"`;
   ];
 
   app.get('/api/live/voices', async (_req, res) => {
-    if (!process.env.GEMINI_API_KEY) {
+    if (!isGeminiDirectAvailable()) {
       return res.json({ voices: PREBUILT_LIVE_VOICES, source: 'prebuilt' });
     }
     try {
@@ -2875,9 +2877,9 @@ Source Text: "${text}"`;
       });
       res.json({ voices: voices.length > 0 ? voices : PREBUILT_LIVE_VOICES });
     } catch (err: any) {
+      markGeminiDirectFailure(err);
       const { status } = getErrorInfo(err);
       if (status === 403 || status === 401 || status === 404) {
-        console.warn(`[live/voices] Falling back to built-in prebuilt voice catalog (${status}).`);
         return res.json({ voices: PREBUILT_LIVE_VOICES, source: 'prebuilt' });
       }
       sendJsonError(res, err, 'listing voices');
@@ -4586,7 +4588,7 @@ Ground all claims strictly in the attached document. If information is absent fr
 
       try {
         let parsed: any = null;
-        if (approxBytes > 15 * 1024 * 1024 && (process.env.GEMINI_API_KEY || '').trim()) {
+        if (approxBytes > 15 * 1024 * 1024 && isGeminiDirectAvailable()) {
           try {
             const buffer = Buffer.from(base64Data, 'base64');
             const blob = new Blob([buffer], { type: mimeType });
@@ -4602,7 +4604,7 @@ Ground all claims strictly in the attached document. If information is absent fr
             });
             parsed = JSON.parse((response.text || '{}').trim());
           } catch (largeFileErr) {
-            console.warn('[docs/analyze] Large-file Gemini path failed, falling back:', largeFileErr);
+            markGeminiDirectFailure(largeFileErr);
           }
         }
 
@@ -4906,7 +4908,7 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
       let groundingChunks: any[] = [];
       let discoveryRawText = '';
 
-      if ((process.env.GEMINI_API_KEY || '').trim()) {
+      if (isGeminiDirectAvailable()) {
         try {
           const discoveryRes = await ai.models.generateContent({
             model: 'gemini-4-hydrogen',
@@ -4918,7 +4920,7 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
           groundingChunks = Array.isArray(grounding?.groundingChunks) ? grounding.groundingChunks : [];
           discoveryRawText = discoveryRes.text || '';
         } catch (geminiDiscoveryErr) {
-          console.warn('[Research Stage 3] Gemini grounding failed, using fallback provider:', geminiDiscoveryErr);
+          markGeminiDirectFailure(geminiDiscoveryErr);
         }
       }
 

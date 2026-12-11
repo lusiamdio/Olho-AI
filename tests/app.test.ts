@@ -276,6 +276,42 @@ describe('Multi-provider AI router & fallback', () => {
       assert.ok(calledUrls.some((u) => u.includes('moonshot')));
       assert.ok(calledUrls.some((u) => u.includes('api.openai.com')));
       assert.ok(calledUrls.some((u) => u.includes('openrouter.ai')));
+
+      // Now verify billing/402/401 cooldown skips previously failed providers on subsequent call
+      process.env.DEEPSEEK_API_KEY = 'deepseek-cooldown-key';
+      process.env.KIMI_API_KEY = 'kimi-cooldown-key';
+      process.env.OPENAI_API_KEY = 'openai-cooldown-key';
+      const firstPassCalls: string[] = [];
+      const secondPassCalls: string[] = [];
+      let pass = 1;
+      globalThis.fetch = (async (url: any) => {
+        const u = String(url);
+        (pass === 1 ? firstPassCalls : secondPassCalls).push(u);
+        if (u.includes('deepseek')) {
+          return new Response(JSON.stringify({ error: { message: 'Insufficient Balance' } }), { status: 402 });
+        }
+        if (u.includes('moonshot')) {
+          return new Response(JSON.stringify({ error: { message: 'Account suspended due to insufficient balance' } }), { status: 429 });
+        }
+        if (u.includes('api.openai.com')) {
+          return new Response(JSON.stringify({ error: { message: 'You have no credits remaining.' } }), { status: 429 });
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify({ directTranslation: 'Jambo', culturallyAwareTranslation: 'Sawa' }) } }],
+          }),
+          { status: 200 }
+        );
+      }) as typeof fetch;
+
+      await generateWithFallback({ prompt: 'First pass', expectJson: true });
+      pass = 2;
+      const res2 = await generateWithFallback({ prompt: 'Second pass', expectJson: true });
+      assert.equal(res2.provider, 'openrouter');
+      assert.ok(firstPassCalls.some((u) => u.includes('deepseek')));
+      assert.equal(secondPassCalls.some((u) => u.includes('deepseek')), false);
+      assert.equal(secondPassCalls.some((u) => u.includes('moonshot')), false);
+      assert.equal(secondPassCalls.some((u) => u.includes('api.openai.com')), false);
     } finally {
       globalThis.fetch = origFetch;
       for (const [k, v] of Object.entries(prevEnv)) {

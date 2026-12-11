@@ -95,6 +95,15 @@ function hashKey(key: string): string {
 // while immediately resetting if the user updates the secret or after cooldown expires.
 const providerCooldowns = new Map<string, { until: number; reason: string }>();
 
+function sanitizeProviderMessage(message: string): string {
+  return String(message || '')
+    .replace(/<ak-[^>]+>/gi, '[redacted-key]')
+    .replace(/\borg-[a-z0-9_-]{8,}\b/gi, '[redacted-org]')
+    .replace(/\bsk-[a-zA-Z0-9_-]{12,}\b/g, '[redacted-key]')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function isProviderInCooldown(provider: AiProviderId, key: string): boolean {
   const cacheKey = `${provider}:${hashKey(key)}`;
   const entry = providerCooldowns.get(cacheKey);
@@ -108,13 +117,34 @@ function isProviderInCooldown(provider: AiProviderId, key: string): boolean {
 
 function markProviderCooldown(provider: AiProviderId, key: string, status: number, reason: string) {
   if (!key) return;
-  if (status === 401 || status === 403 || (status === 400 && /API_KEY_INVALID|API key not valid|invalid.*api.*key/i.test(reason))) {
+  const isAuthFailure =
+    status === 401 ||
+    status === 403 ||
+    (status === 400 && /API_KEY_INVALID|API key not valid|invalid.*api.*key/i.test(reason));
+  const isBillingOrQuotaExhausted =
+    status === 402 ||
+    (status === 429 && /insufficient|no credits|balance|suspended|billing|payment|quota/i.test(reason)) ||
+    /insufficient balance|no credits remaining|account.*suspended/i.test(reason);
+
+  if (isAuthFailure || isBillingOrQuotaExhausted) {
     const cacheKey = `${provider}:${hashKey(key)}`;
     providerCooldowns.set(cacheKey, {
       until: Date.now() + 5 * 60 * 1000,
-      reason,
+      reason: sanitizeProviderMessage(reason),
     });
   }
+}
+
+export function isGeminiDirectAvailable(): boolean {
+  const key = getProviderApiKey('gemini');
+  return Boolean(key && !isProviderInCooldown('gemini', key));
+}
+
+export function markGeminiDirectFailure(err: unknown): void {
+  const key = getProviderApiKey('gemini');
+  if (!key) return;
+  const info = getErrorInfo(err);
+  markProviderCooldown('gemini', key, info.status, info.message);
 }
 
 function createGeminiClient(apiVersion?: 'v1beta') {
@@ -181,7 +211,7 @@ export function getErrorInfo(err: unknown): { status: number; message: string } 
         message: 'Invalid AI API key. Please verify your API keys in Settings > Secrets.',
       };
     }
-    return { status, message };
+    return { status, message: sanitizeProviderMessage(message) };
   }
   return { status: 500, message: 'An unexpected AI service error occurred.' };
 }
@@ -450,6 +480,7 @@ async function callOpenAiCompatibleChat(params: {
 
       const lastStatus = Number(lastError?.status || 500);
       if (lastStatus === 402 || lastStatus === 429) {
+        markProviderCooldown(provider, apiKey, lastStatus, String(lastError?.message || ''));
         throw lastError;
       }
       if (lastStatus === 401 || lastStatus === 403) {
@@ -514,7 +545,6 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
       const info = getErrorInfo(err);
       markProviderCooldown('gemini', geminiKey, info.status, info.message);
       errors.push({ provider: 'gemini', status: info.status, message: info.message });
-      console.warn(`[AI Router] Gemini failed (${info.status}), trying fallback providers...`);
     }
   }
 
@@ -537,8 +567,8 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
       });
     } catch (err: any) {
       const info = getErrorInfo(err);
+      markProviderCooldown('deepseek', deepseekKey, info.status, info.message);
       errors.push({ provider: 'deepseek', status: info.status, message: info.message });
-      console.warn(`[AI Router] DeepSeek fallback failed (${info.status}): ${info.message}`);
     }
   }
 
@@ -563,12 +593,12 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
       });
     } catch (err: any) {
       const info = getErrorInfo(err);
+      markProviderCooldown('kimi', kimiKey, info.status, info.message);
       errors.push({ provider: 'kimi', status: info.status, message: info.message });
-      console.warn(`[AI Router] Kimi fallback failed (${info.status}): ${info.message}`);
     }
   }
 
-  // 3. Fallback 2: OpenAI
+  // 4. Fallback 3: OpenAI
   const openaiKey = getProviderApiKey('openai');
   if (openaiKey && !isProviderInCooldown('openai', openaiKey)) {
     try {
@@ -584,12 +614,12 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
       });
     } catch (err: any) {
       const info = getErrorInfo(err);
+      markProviderCooldown('openai', openaiKey, info.status, info.message);
       errors.push({ provider: 'openai', status: info.status, message: info.message });
-      console.warn(`[AI Router] OpenAI fallback failed (${info.status}): ${info.message}`);
     }
   }
 
-  // 4. Fallback 3: OpenRouter
+  // 5. Fallback 4: OpenRouter
   const openrouterKey = getProviderApiKey('openrouter');
   if (openrouterKey && !isProviderInCooldown('openrouter', openrouterKey)) {
     try {
@@ -619,8 +649,8 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
       });
     } catch (err: any) {
       const info = getErrorInfo(err);
+      markProviderCooldown('openrouter', openrouterKey, info.status, info.message);
       errors.push({ provider: 'openrouter', status: info.status, message: info.message });
-      console.warn(`[AI Router] OpenRouter fallback failed (${info.status}): ${info.message}`);
     }
   }
 
@@ -633,8 +663,9 @@ export async function generateWithFallback(options: GenerateTextOptions): Promis
     );
   }
 
-  const summary = errors.map((e) => `${e.provider}: ${e.message}`).join(' | ');
+  const summary = errors.map((e) => `${e.provider}: ${sanitizeProviderMessage(e.message)}`).join(' | ');
   const bestStatus = errors[errors.length - 1]?.status || 502;
+  console.warn(`[AI Router] All configured AI providers failed: ${summary}`);
   throw Object.assign(new Error(`All configured AI providers failed. ${summary}`), { status: bestStatus });
 }
 
@@ -782,9 +813,9 @@ export async function transcribeAudioWithFallback(params: {
           parsed = { error: { message: raw.slice(0, 200) } };
         }
         if (!resp.ok) {
-          const msg = parsed?.error?.message || `OpenAI HTTP ${resp.status}`;
-          if (resp.status === 401 || resp.status === 403) {
-            markProviderCooldown('openai', openaiKey, resp.status, msg);
+          const msg = sanitizeProviderMessage(parsed?.error?.message || `OpenAI HTTP ${resp.status}`);
+          markProviderCooldown('openai', openaiKey, resp.status, msg);
+          if (resp.status === 401 || resp.status === 403 || resp.status === 402 || resp.status === 429) {
             errors.push(`openai (${resp.status}): ${msg}`);
             break;
           }
