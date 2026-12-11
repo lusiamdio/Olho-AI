@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { GoogleGenAI, Type } from '@google/genai';
+import mammoth from 'mammoth';
+import { extractText as extractPdfText } from 'unpdf';
 
 const CLIENT_HEADERS = { 'User-Agent': 'aistudio-build' };
 
@@ -319,33 +321,106 @@ export function extractJsonFromAiText(rawText: string, expectArray = false): str
   throw new Error(`AI provider returned non-JSON output where JSON was required.`);
 }
 
-function extractReadableAttachmentText(att: AiAttachment): string {
-  try {
-    const buf = Buffer.from(att.data, 'base64');
-    if (att.mimeType.startsWith('text/') || /json|xml|csv|markdown|yaml/i.test(att.mimeType)) {
-      return buf.toString('utf8').slice(0, 35000);
-    }
-    if (att.mimeType === 'application/pdf') {
-      // Extract printable ASCII/UTF-8 text segments from PDF stream as lightweight fallback
-      const raw = buf.toString('latin1');
-      const textChunks: string[] = [];
-      const parenRegex = /\(([^()\\]{3,200})\)/g;
-      let match: RegExpExecArray | null;
-      while ((match = parenRegex.exec(raw)) !== null && textChunks.length < 600) {
-        const cleaned = match[1].replace(/[^\x20-\x7E\u00A0-\u024F]/g, ' ').trim();
-        if (cleaned.length >= 3 && /[a-zA-Z]{2,}/.test(cleaned)) {
-          textChunks.push(cleaned);
-        }
-      }
-      const combined = textChunks.join(' ').replace(/\s+/g, ' ').trim();
-      if (combined.length > 40) {
-        return combined.slice(0, 35000);
-      }
-    }
-  } catch {
-    // ignore decode issues
+function stripRtfText(rtf: string): string {
+  return rtf
+    .replace(/\\par[d]?/g, '\n')
+    .replace(/\\tab/g, '\t')
+    .replace(/\\'([0-9a-fA-F]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\u(-?\d+)\??/g, (_, code) => {
+      const n = Number(code);
+      return Number.isFinite(n) ? String.fromCharCode(n < 0 ? n + 65536 : n) : '';
+    })
+    .replace(/\{\\\*[^{}]*\}/g, ' ')
+    .replace(/\\[a-zA-Z]+-?\d*\s?/g, '')
+    .replace(/[{}]/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function extractLegacyDocText(buf: Buffer): string {
+  // Check if file is actually a ZIP-based .docx saved with .doc extension
+  if (buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b) {
+    return '';
   }
-  return '';
+  const latin = buf.toString('latin1');
+  if (latin.trimStart().startsWith('{\\rtf')) {
+    return stripRtfText(latin);
+  }
+  // Extract printable UTF-16LE runs and ASCII text segments from OLE2 Word binary
+  const utf16Runs = buf.toString('utf16le').match(/[\x20-\x7E\u00A0-\u024F\r\n\t]{16,}/g) || [];
+  const asciiRuns = latin.match(/[\x20-\x7E\r\n\t]{20,}/g) || [];
+  const noiseRegex = /^(Microsoft Word|MSWordDoc|Word\.Document|Root Entry|SummaryInformation|DocumentSummaryInformation|1Table|0Table|CompObj|Macros|Normal\.dotm|Times New Roman|Calibri|Arial|Cambria|Helvetica)/i;
+  const segments = [...utf16Runs, ...asciiRuns]
+    .map((s) => s.replace(/\r\n?/g, '\n').trim())
+    .filter((s) => s.length >= 16 && /[a-zA-Z]{3,}/.test(s) && !noiseRegex.test(s));
+  const unique = Array.from(new Set(segments));
+  return unique.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export async function extractDocumentText(att: AiAttachment): Promise<{ text: string; format: string }> {
+  const buf = Buffer.from(att.data, 'base64');
+  const lowerName = (att.name || '').toLowerCase();
+  const mime = (att.mimeType || '').toLowerCase();
+
+  if (
+    mime.includes('wordprocessingml') ||
+    lowerName.endsWith('.docx') ||
+    (lowerName.endsWith('.doc') && buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b)
+  ) {
+    const res = await mammoth.extractRawText({ buffer: buf });
+    const text = String(res?.value || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    return { text, format: 'docx' };
+  }
+
+  if (mime === 'application/msword' || lowerName.endsWith('.doc')) {
+    const text = extractLegacyDocText(buf);
+    return { text, format: 'doc' };
+  }
+
+  if (mime === 'application/pdf' || lowerName.endsWith('.pdf')) {
+    try {
+      const pdfRes = await extractPdfText(new Uint8Array(buf), { mergePages: true });
+      const extracted = String(pdfRes?.text || '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      if (extracted) {
+        return { text: extracted, format: 'pdf' };
+      }
+    } catch {
+      // fall through to stream fallback below
+    }
+    const raw = buf.toString('latin1');
+    const textChunks: string[] = [];
+    const parenRegex = /\(([^()\\]{3,200})\)/g;
+    let match: RegExpExecArray | null;
+    while ((match = parenRegex.exec(raw)) !== null && textChunks.length < 600) {
+      const cleaned = match[1].replace(/[^\x20-\x7E\u00A0-\u024F]/g, ' ').trim();
+      if (cleaned.length >= 3 && /[a-zA-Z]{2,}/.test(cleaned)) {
+        textChunks.push(cleaned);
+      }
+    }
+    const combined = textChunks.join(' ').replace(/\s+/g, ' ').trim();
+    return { text: combined, format: 'pdf' };
+  }
+
+  if (
+    mime.startsWith('text/') ||
+    /json|xml|csv|markdown|yaml/i.test(mime) ||
+    /\.(txt|csv|json|md|markdown)$/i.test(lowerName)
+  ) {
+    return { text: buf.toString('utf8').replace(/\r\n/g, '\n').trim(), format: 'text' };
+  }
+
+  return { text: '', format: 'binary' };
+}
+
+async function extractReadableAttachmentText(att: AiAttachment): Promise<string> {
+  try {
+    const { text } = await extractDocumentText(att);
+    return text.slice(0, 35000);
+  } catch {
+    return '';
+  }
 }
 
 async function callOpenAiCompatibleChat(params: {
@@ -379,7 +454,7 @@ async function callOpenAiCompatibleChat(params: {
         image_url: { url: `data:${att.mimeType};base64,${att.data}` },
       });
     } else {
-      const extracted = extractReadableAttachmentText(att);
+      const extracted = await extractReadableAttachmentText(att);
       if (extracted) {
         textPrompt += `\n\n[Attached File: ${att.name || att.mimeType}]\n${extracted}`;
       } else {
