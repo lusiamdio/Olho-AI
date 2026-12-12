@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  ArrowRight,
   Building2,
   Briefcase,
   Phone,
@@ -143,9 +142,9 @@ interface AuthProps {
   onSignUp: (payload: SignUpPayload) => Promise<SignUpResult>;
   onGoogleLogin: () => Promise<void>;
   onResetPassword?: (email: string) => Promise<boolean>;
-  onEnterDemo?: () => void;
   onBackToSite?: () => void;
-  initialMode?: 'signin' | 'signup';
+  onModeChange?: (mode: AuthPanelMode) => void;
+  initialMode?: AuthPanelMode;
   error: string | null;
   setError: (error: string | null) => void;
 }
@@ -155,8 +154,8 @@ export const Auth: React.FC<AuthProps> = ({
   onSignUp,
   onGoogleLogin,
   onResetPassword,
-  onEnterDemo,
   onBackToSite,
+  onModeChange,
   initialMode = 'signin',
   error,
   setError,
@@ -201,6 +200,7 @@ export const Auth: React.FC<AuthProps> = ({
     if (nextView !== 'forgot') {
       setPassword('');
     }
+    onModeChange?.(nextView);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -950,7 +950,7 @@ export const Auth: React.FC<AuthProps> = ({
                 </button>
               </form>
 
-              {/* Bottom Supabase Mode Links + Demo Workspace Link — zero borderlines */}
+              {/* Bottom Supabase Mode Links */}
               <div className="mt-6 pt-2 text-center space-y-3 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 {authView === 'signin' && (
                   <p>
@@ -987,19 +987,6 @@ export const Auth: React.FC<AuthProps> = ({
                       Sign in
                     </button>
                   </p>
-                )}
-
-                {onEnterDemo && (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={onEnterDemo}
-                      className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#896A39] dark:text-[#DDBB82] hover:underline transition-colors"
-                    >
-                      <span>Access Platform Demo</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
                 )}
               </div>
             </div>

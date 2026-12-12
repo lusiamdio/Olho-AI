@@ -23,7 +23,7 @@ import { LANGUAGES, LANGUAGE_REGIONS, TONES } from '../constants';
 import LanguageSelector from './LanguageSelector';
 import ToneSelector from './ToneSelector';
 import { TranslateIcon, InfoIcon, ThinkingIcon, GlobeIcon } from './Icons';
-import { safeHttpUrl } from '../services/tokenClient';
+import { safeHttpUrl, extractStudioDocumentText } from '../services/tokenClient';
 
 interface StudioProps {
   isOffline: boolean;
@@ -329,6 +329,7 @@ const Studio: React.FC<StudioProps> = ({
   const [strategyResult, setStrategyResult] = useState<LocalizationStrategyResponse | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedStates, setCopiedStates] = useState<Record<string, boolean>>({});
   const importFileRef = useRef<HTMLInputElement>(null);
@@ -419,23 +420,61 @@ const Studio: React.FC<StudioProps> = ({
   const handleImportStrings = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError(null);
+    setIsImporting(true);
     try {
-      const raw = await file.text();
-      if (file.name.toLowerCase().endsWith('.json')) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setSourceText(parsed.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join('\n'));
-        } else if (typeof parsed === 'object' && parsed !== null) {
-          setSourceText(Object.values(parsed).map(String).join('\n'));
+      const lowerName = file.name.toLowerCase();
+      const lowerType = (file.type || '').toLowerCase();
+      const isPdfOrWord =
+        lowerName.endsWith('.pdf') ||
+        lowerName.endsWith('.docx') ||
+        lowerName.endsWith('.doc') ||
+        lowerType === 'application/pdf' ||
+        lowerType === 'application/msword' ||
+        lowerType.includes('wordprocessingml');
+
+      if (isPdfOrWord) {
+        if (isOffline) {
+          throw new Error('Importing PDF or Word documents requires an active network connection.');
         }
+        const base64Data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = String(reader.result || '');
+            resolve(result.includes(',') ? result.split(',').pop() || '' : result);
+          };
+          reader.onerror = () => reject(new Error('Unable to read the selected document.'));
+          reader.readAsDataURL(file);
+        });
+        const resolvedMime =
+          file.type ||
+          (lowerName.endsWith('.pdf')
+            ? 'application/pdf'
+            : lowerName.endsWith('.docx')
+              ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              : 'application/msword');
+        const extracted = await extractStudioDocumentText(file.name, resolvedMime, base64Data);
+        setSourceText(extracted.text);
       } else {
-        setSourceText(raw);
+        const raw = await file.text();
+        if (lowerName.endsWith('.json')) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            setSourceText(parsed.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join('\n'));
+          } else if (typeof parsed === 'object' && parsed !== null) {
+            setSourceText(Object.values(parsed).map(String).join('\n'));
+          }
+        } else {
+          setSourceText(raw);
+        }
+        if (raw.includes('\n')) setActiveTab('batch');
       }
-      if (raw.includes('\n')) setActiveTab('batch');
-    } catch {
-      setError('Could not parse uploaded localization file.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not parse uploaded localization file.');
+    } finally {
+      setIsImporting(false);
+      e.target.value = '';
     }
-    e.target.value = '';
   };
 
   const handleRun = async () => {
@@ -864,15 +903,20 @@ const Studio: React.FC<StudioProps> = ({
             <button
               type="button"
               onClick={() => importFileRef.current?.click()}
-              className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82] flex items-center gap-1.5 whitespace-nowrap"
+              disabled={isImporting}
+              className="text-xs font-medium text-[#5C5447] dark:text-[#B5AEA0] hover:text-[#896A39] dark:hover:text-[#DDBB82] disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
             >
-              <FileUp className="w-3.5 h-3.5" />
-              <span>Import .txt / .csv / .json</span>
+              {isImporting ? (
+                <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              ) : (
+                <FileUp className="w-3.5 h-3.5" />
+              )}
+              <span>{isImporting ? 'Importing document...' : 'Import .txt / .csv / .json / .pdf / .docx'}</span>
             </button>
             <input
               ref={importFileRef}
               type="file"
-              accept=".txt,.csv,.json"
+              accept=".txt,.csv,.json,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="hidden"
               onChange={handleImportStrings}
             />

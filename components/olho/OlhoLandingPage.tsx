@@ -27,21 +27,32 @@ const AfricaNetwork3D = lazy(() => import('./AfricaNetwork3D'));
 
 interface OlhoLandingPageProps {
   initialView?: View;
+  currentView?: View;
   isAuthenticated?: boolean;
+  onNavigateView?: (view: View) => void;
   onStartStudio: (view?: View, authMode?: 'signin' | 'signup') => void;
 }
 
 const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
   initialView = 'home',
+  currentView: controlledView,
   isAuthenticated = false,
+  onNavigateView,
   onStartStudio,
 }) => {
-  const [currentView, setCurrentView] = useState<View>(initialView);
+  const [internalView, setInternalView] = useState<View>(controlledView ?? initialView);
+  const currentView = controlledView ?? internalView;
   const [scrolled, setScrolled] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [activeRegion, setActiveRegion] = useState<AfricaRegion>('West Africa');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    if (controlledView) {
+      setInternalView(controlledView);
+    }
+  }, [controlledView]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -61,9 +72,17 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const setViewAndNotify = (view: View) => {
+    if (onNavigateView) {
+      onNavigateView(view);
+    } else {
+      setInternalView(view);
+    }
+  };
+
   const handleScrollToSection = (sectionId: string) => {
     if (currentView !== 'home') {
-      setCurrentView('home');
+      setViewAndNotify('home');
       setTimeout(() => {
         document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
       }, 120);
@@ -73,7 +92,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
   };
 
   const handleOpenPage = (view: View) => {
-    setCurrentView(view);
+    setViewAndNotify(view);
     scrollToTop();
   };
 
@@ -136,7 +155,7 @@ const OlhoLandingPage: React.FC<OlhoLandingPageProps> = ({
           scrolled={scrolled || currentView !== 'home'}
           isAuthenticated={isAuthenticated}
           onNavigateHome={() => {
-            setCurrentView('home');
+            setViewAndNotify('home');
             scrollToTop();
           }}
           onScrollToSection={handleScrollToSection}

@@ -160,7 +160,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 label="Localization Studio"
                 icon={<TranslateIcon className="w-4 h-4" />}
                 isActive={currentView === 'chat' && currentMode === 'studio'}
-                onClick={() => { onSetView('chat'); onSetMode('studio'); setIsOpen(false); }}
+                onClick={() => handleFeatureClick(() => onSetMode('studio'))}
               />
             )}
             {navMatchesSearch('Live Conversation') && (

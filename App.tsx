@@ -1,13 +1,19 @@
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { supabase } from './supabaseClient';
 import {
-    setDemoModeActive,
     fetchWallet,
     verifyStripeSession,
     onWalletChanged,
     onInsufficientTokens,
 } from './services/tokenClient';
+import {
+    parseRoute,
+    pathForViewAndMode,
+    pathForAuthMode,
+    sanitizeInternalNextPath,
+    type ParsedRoute,
+} from './utils/router';
 
 // --- MAIN APPLICATION IMPORTS --- //
 import type { User, SignUpPayload, View, TranslationMode, Conversation, LibraryItem, UserRole, TokenWallet, TokenTransaction } from './types';
@@ -33,7 +39,6 @@ import LiveTranslator from './components/LiveTranslator';
 import DocumentAnalyzer from './components/DocumentAnalyzer';
 import ResearchPipeline from './components/ResearchPipeline';
 import AudioTranscriber from './components/AudioTranscriber';
-import DemoSection from './components/DemoSection';
 import AboutPage from './components/AboutPage';
 import UseCasesPage from './components/UseCasesPage';
 import TestimonialsPage from './components/TestimonialsPage';
@@ -45,22 +50,20 @@ import IntegrationsHub from './components/IntegrationsHub';
 import ContractsWorkspace from './components/ContractsWorkspace';
 import ContractSigningPortal from './components/ContractSigningPortal';
 import EvalReportPortal from './components/EvalReportPortal';
+import OlhoLandingPage from './components/olho/OlhoLandingPage';
 import { LANGUAGES } from './constants';
 
-const DEMO_USER: User = {
-    id: 'demo-explorer',
-    name: 'Demo Explorer',
-    email: 'demo@olho.ai',
-    role: 'user',
-    plan: 'Free',
-    token_balance: 1000,
-    purchased_tokens: 0,
-    onboarding_completed: true,
-};
+const POST_AUTH_NEXT_KEY = 'olho_post_auth_next';
 
 // --- TRANSLATOR APP --- //
-const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; wasSignup?: boolean; isDemo?: boolean; onExitDemo?: () => void }> = ({ onShowLanding, initialView = 'chat', wasSignup = false, isDemo = false, onExitDemo }) => {
-    const [currentUser, setCurrentUser] = useState<User | null>(isDemo ? DEMO_USER : null);
+const TranslatorApp: React.FC<{
+    route: ParsedRoute;
+    onNavigate: (to: string, options?: { replace?: boolean }) => void;
+    onShowLanding: () => void;
+    wasSignup?: boolean;
+    onSignedOut: () => void;
+}> = ({ route, onNavigate, onShowLanding, wasSignup = false, onSignedOut }) => {
+    const [currentUser, setCurrentUser] = useState<User | null>(null);
     const [wallet, setWallet] = useState<TokenWallet | null>(null);
     const [transactions, setTransactions] = useState<TokenTransaction[]>([]);
     const [allUsers, setAllUsers] = useState<User[]>([]);
@@ -69,8 +72,12 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
     const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([]);
     
-    const [currentView, setCurrentView] = useState<View>(initialView);
-    const [currentMode, setCurrentMode] = useState<TranslationMode>('studio');
+    const [currentView, setCurrentView] = useState<View>(
+        route.kind === 'app' || route.kind === 'landing' ? route.view : 'chat'
+    );
+    const [currentMode, setCurrentMode] = useState<TranslationMode>(
+        route.kind === 'app' ? route.mode : 'studio'
+    );
     const [studioResetKey, setStudioResetKey] = useState(0);
     const [studioPrefill, setStudioPrefill] = useState<{
         text?: string;
@@ -131,13 +138,17 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         }
     }, []);
 
+    // Sync internal view/mode whenever browser URL changes (including Back/Forward buttons)
     useEffect(() => {
-        setDemoModeActive(Boolean(isDemo));
-        if (isDemo) {
-            setCurrentUser(DEMO_USER);
-            refreshWallet();
-            return;
+        if (route.kind === 'app') {
+            setCurrentView(route.view);
+            setCurrentMode(route.mode);
+        } else if (route.kind === 'landing') {
+            setCurrentView(route.view);
         }
+    }, [route]);
+
+    useEffect(() => {
         const fetchUserData = async () => {
             const { data: { session } } = await supabase.auth.getSession();
             if (session?.user) {
@@ -155,8 +166,14 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                         company_address: (data as User).company_address || meta.company_address,
                     };
                     setCurrentUser(user);
-                    if (wasSignup && !user.onboarding_completed) {
-                        setCurrentView('onboarding');
+                    if (user.role === 'admin') {
+                        if (window.location.pathname !== '/admin') {
+                            onNavigate('/admin', { replace: true });
+                        }
+                    } else if (wasSignup && !user.onboarding_completed) {
+                        onNavigate('/onboarding', { replace: true });
+                    } else if (route.kind === 'app' && route.admin) {
+                        onNavigate('/studio', { replace: true });
                     }
                 } else {
                     setCurrentUser({
@@ -173,14 +190,14 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                         company_address: meta.company_address,
                     });
                     if (wasSignup) {
-                        setCurrentView('onboarding');
+                        onNavigate('/onboarding', { replace: true });
                     }
                 }
                 refreshWallet();
             }
         };
         fetchUserData();
-    }, [wasSignup, isDemo, refreshWallet]);
+    }, [wasSignup, refreshWallet, onNavigate, route]);
 
     // Subscribe to real-time wallet updates & 402 insufficient token events
     useEffect(() => {
@@ -200,12 +217,11 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
 
     // Handle Stripe Hosted Checkout return (?payment=stripe&session_id=cs_...)
     useEffect(() => {
-        if (isDemo || !currentUser || currentUser.id === 'demo-explorer') return;
+        if (!currentUser) return;
         const params = new URLSearchParams(window.location.search);
         const paymentProvider = params.get('payment');
         const stripeSessionId = params.get('session_id');
         if (paymentProvider === 'stripe' && stripeSessionId) {
-            window.history.replaceState({}, '', window.location.pathname);
             verifyStripeSession(stripeSessionId)
                 .then((res) => {
                     setLastCreditedTokens(res.tokensAdded);
@@ -220,17 +236,18 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                               }
                             : prev
                     );
-                    setCurrentView('paymentSuccess');
+                    onNavigate('/payment-success', { replace: true });
                     void refreshWallet();
                 })
                 .catch((err) => {
                     setInsufficientMessage(err?.message || 'Unable to verify Stripe payment.');
                     setIsUpgradeModalOpen(true);
+                    onNavigate('/pricing', { replace: true });
                 });
         } else if (paymentProvider === 'cancelled') {
-            window.history.replaceState({}, '', window.location.pathname);
+            onNavigate('/pricing', { replace: true });
         }
-    }, [isDemo, currentUser, refreshWallet]);
+    }, [currentUser, refreshWallet, onNavigate]);
 
     const fetchLibraryItems = async () => {
         const { data } = await supabase.from('library_items').select('*').order('id', { ascending: false });
@@ -240,17 +257,6 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     useEffect(() => {
         if (!currentUser) return;
         fetchLibraryItems();
-
-        if (isDemo) {
-            try {
-                const raw = localStorage.getItem('olho_demo_briefs');
-                const parsed = raw ? JSON.parse(raw) : [];
-                if (Array.isArray(parsed)) setConversations(parsed);
-            } catch {
-                setConversations([]);
-            }
-            return;
-        }
 
         const fetchConversations = async () => {
             const { data } = await supabase.from('conversations').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
@@ -265,30 +271,28 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
             };
             fetchAllUsers();
         }
-    }, [currentUser, isDemo]);
+    }, [currentUser]);
 
     const handleLogout = async () => {
-        if (isDemo) {
-            setCurrentUser(null);
-            onExitDemo?.();
-            return;
-        }
         await supabase.auth.signOut();
         setCurrentUser(null);
-        onShowLanding();
+        onSignedOut();
     };
 
     const handleSetView = (view: View) => {
+        const nextMode = view === 'chat' && currentMode === 'chat' ? 'studio' : currentMode;
         setCurrentView(view);
         if (view === 'chat' && currentMode === 'chat') {
              setCurrentMode('studio');
         }
+        onNavigate(pathForViewAndMode(view, view === 'chat' ? nextMode : 'studio'));
         setIsSidebarOpen(false);
     };
 
     const handleSetMode = (mode: TranslationMode) => {
         setCurrentView('chat');
         setCurrentMode(mode);
+        onNavigate(pathForViewAndMode('chat', mode));
         setIsSidebarOpen(false);
     };
 
@@ -298,6 +302,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         setStudioResetKey((k) => k + 1);
         setCurrentView('chat');
         setCurrentMode('studio');
+        onNavigate('/studio');
         setIsSidebarOpen(false);
     };
 
@@ -308,7 +313,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
             let loadedTranslation: Conversation['messages'][number]['translation'] | null = null;
             let loadedMessages: Conversation['messages'] = Array.isArray(selected.messages) ? selected.messages : [];
 
-            if (!isDemo && loadedMessages.length === 0) {
+            if (loadedMessages.length === 0) {
                 try {
                     const { data: msgRows } = await supabase
                         .from('chat_messages')
@@ -340,6 +345,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         }
         setCurrentView('chat');
         setCurrentMode('studio');
+        onNavigate('/studio');
         setIsSidebarOpen(false);
     };
 
@@ -353,48 +359,6 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         if (!currentUser) return;
         const rawTitle = brief.sourceText.replace(/\s+/g, ' ').trim();
         const title = rawTitle.length > 52 ? `${rawTitle.slice(0, 49)}...` : rawTitle || 'Localization Brief';
-        const now = new Date().toISOString();
-
-        if (isDemo) {
-            const localId = Date.now();
-            const entry: Conversation = {
-                id: localId,
-                user_id: currentUser.id,
-                title,
-                source_lang: brief.sourceLang,
-                target_lang: brief.targetLang,
-                tone: brief.tone,
-                created_at: now,
-                messages: [
-                    {
-                        id: localId + 1,
-                        conversation_id: localId,
-                        role: 'user',
-                        originalText: brief.sourceText,
-                        created_at: now,
-                    },
-                    {
-                        id: localId + 2,
-                        conversation_id: localId,
-                        role: 'ai',
-                        originalText: brief.sourceText,
-                        translation: brief.translation,
-                        created_at: now,
-                    },
-                ],
-            };
-            setConversations((prev) => {
-                const next = [entry, ...prev].slice(0, 20);
-                try {
-                    localStorage.setItem('olho_demo_briefs', JSON.stringify(next));
-                } catch {
-                    // ignore storage quota errors
-                }
-                return next;
-            });
-            setActiveConversation(entry);
-            return;
-        }
 
         try {
             const { data: created, error: convErr } = await supabase
@@ -466,29 +430,17 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     const handleConfirmDeleteConversation = async () => {
         if (deletingConversationId !== null) {
             const id = deletingConversationId;
-            
+
             // Optimistic UI update
-            setConversations((prev) => {
-                const next = prev.filter((c) => c.id !== id);
-                if (isDemo) {
-                    try {
-                        localStorage.setItem('olho_demo_briefs', JSON.stringify(next));
-                    } catch {
-                        // ignore
-                    }
-                }
-                return next;
-            });
-            
+            setConversations((prev) => prev.filter((c) => c.id !== id));
+
             // If deleting the active chat, reset to new chat
             if (activeConversation?.id === id) {
                 handleNewChat();
             }
 
-            if (!isDemo) {
-                await supabase.from('conversations').delete().eq('id', id);
-            }
-            
+            await supabase.from('conversations').delete().eq('id', id);
+
             // Close modal
             setIsDeleteModalOpen(false);
             setDeletingConversationId(null);
@@ -512,7 +464,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     };
 
     const renderContent = () => {
-        if (currentView === 'onboarding' && currentUser) return <OnboardingAgent user={currentUser} onComplete={(u) => { setCurrentUser(u); setCurrentView('chat'); setCurrentMode('studio'); }} />;
+        if (currentView === 'onboarding' && currentUser) return <OnboardingAgent user={currentUser} onComplete={(u) => { setCurrentUser(u); handleSetView('chat'); }} />;
         if (currentView === 'profile' && currentUser) {
             return (
                 <ProfileDashboard
@@ -526,8 +478,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                             tone: prefs.tone,
                         });
                         setStudioResetKey((k) => k + 1);
-                        setCurrentView('chat');
-                        setCurrentMode('studio');
+                        handleSetMode('studio');
                     }}
                     onOpenBilling={() => handleSetView('pricing')}
                 />
@@ -545,9 +496,7 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                             tone: item.tone || 'Business',
                         });
                         setStudioResetKey((k) => k + 1);
-                        setCurrentView('chat');
-                        setCurrentMode('studio');
-                        setIsSidebarOpen(false);
+                        handleSetMode('studio');
                     }}
                 />
             );
@@ -555,8 +504,8 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
         if (currentView === 'integrations') {
             return (
                 <IntegrationsHub
-                    isDemo={isDemo}
-                    onRequireAuth={() => onExitDemo?.()}
+                    isDemo={false}
+                    onRequireAuth={handleLogout}
                     onOpenMeetings={() => handleSetMode('meetings')}
                 />
             );
@@ -568,9 +517,9 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                     transactions={transactions}
                     onChoosePacks={(packs) => {
                         setSelectedPacks(packs);
-                        setCurrentView('payment');
+                        handleSetView('payment');
                     }}
-                    onContactSales={() => setCurrentView('contact')}
+                    onContactSales={() => handleSetView('contact')}
                     currentUserPlan={currentUser?.plan || 'Free'}
                 />
             );
@@ -580,8 +529,8 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                 <Payment
                     selectedPacks={selectedPacks}
                     wallet={wallet}
-                    isDemo={isDemo}
-                    onBack={() => setCurrentView('pricing')}
+                    isDemo={false}
+                    onBack={() => handleSetView('pricing')}
                     onPaymentVerified={(tokensAdded, updatedWallet) => {
                         setLastCreditedTokens(tokensAdded);
                         setWallet(updatedWallet);
@@ -595,13 +544,11 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                                   }
                                 : prev
                         );
-                        setCurrentView('paymentSuccess');
+                        onNavigate('/payment-success', { replace: true });
                         void refreshWallet();
                     }}
-                    onRequireAuth={() => {
-                        onExitDemo?.();
-                    }}
-                    onContactSales={() => setCurrentView('contact')}
+                    onRequireAuth={handleLogout}
+                    onContactSales={() => handleSetView('contact')}
                 />
             );
         }
@@ -721,12 +668,12 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
                   setSelectedPacks(packs);
                   setIsUpgradeModalOpen(false);
                   setInsufficientMessage(null);
-                  setCurrentView('payment');
+                  handleSetView('payment');
               }}
               onContactSales={() => {
                   setIsUpgradeModalOpen(false);
                   setInsufficientMessage(null);
-                  setCurrentView('contact');
+                  handleSetView('contact');
               }}
           />
           
@@ -742,24 +689,38 @@ const TranslatorApp: React.FC<{ onShowLanding: () => void; initialView?: View; w
     );
 };
 
-import OlhoLandingPage from './components/olho/OlhoLandingPage';
-
 const App: React.FC = () => {
-    const [contractToken, setContractToken] = useState<string | null>(() => {
-        if (typeof window === 'undefined') return null;
-        return new URLSearchParams(window.location.search).get('contract_token');
+    const [routeLocation, setRouteLocation] = useState<string>(() => {
+        if (typeof window === 'undefined') return '/';
+        return `${window.location.pathname}${window.location.search}`;
     });
-    const [evalReportToken, setEvalReportToken] = useState<string | null>(() => {
-        if (typeof window === 'undefined') return null;
-        return new URLSearchParams(window.location.search).get('eval_report_token');
-    });
-    const [appState, setAppState] = useState<{ show: boolean; initialView?: View; wasSignup?: boolean; authMode?: 'signin' | 'signup' }>({ show: false });
-    const [showLandingOverlay, setShowLandingOverlay] = useState(false);
-    const [isDemoMode, setIsDemoMode] = useState(false);
     const [session, setSession] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [authError, setAuthError] = useState<string | null>(null);
     const wasJustSignedUpRef = useRef(false);
+
+    const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
+        if (typeof window === 'undefined') return;
+        const target = to.startsWith('/') ? to : `/${to}`;
+        const current = `${window.location.pathname}${window.location.search}`;
+        if (current !== target) {
+            if (options?.replace) {
+                window.history.replaceState({}, '', target);
+            } else {
+                window.history.pushState({}, '', target);
+            }
+            setRouteLocation(target);
+        }
+    }, []);
+
+    useEffect(() => {
+        const handlePopState = () => {
+            setRouteLocation(`${window.location.pathname}${window.location.search}`);
+            setAuthError(null);
+        };
+        window.addEventListener('popstate', handlePopState);
+        return () => window.removeEventListener('popstate', handlePopState);
+    }, []);
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data: { session } }) => {
@@ -774,14 +735,68 @@ const App: React.FC = () => {
         return () => subscription.unsubscribe();
     }, []);
 
+    const { pathname, search, contractToken, evalReportToken } = useMemo(() => {
+        const qIndex = routeLocation.indexOf('?');
+        const p = qIndex === -1 ? routeLocation : routeLocation.slice(0, qIndex);
+        const s = qIndex === -1 ? '' : routeLocation.slice(qIndex);
+        const params = new URLSearchParams(s);
+        return {
+            pathname: p || '/',
+            search: s,
+            contractToken: params.get('contract_token'),
+            evalReportToken: params.get('eval_report_token'),
+        };
+    }, [routeLocation]);
+
+    const route = useMemo(() => parseRoute(pathname, search), [pathname, search]);
+
+    // Sync browser document title for readable Back/Forward history
+    useEffect(() => {
+        if (contractToken) {
+            document.title = 'Contract Signing Portal — Olho AI';
+        } else if (evalReportToken) {
+            document.title = 'Authenticity Evaluation Report — Olho AI';
+        } else if (route.kind !== 'unknown') {
+            document.title = route.title;
+        }
+    }, [route, contractToken, evalReportToken]);
+
+    // Enforce route redirects, cross-browser auth gate, and post-auth deep-link restoration
+    useEffect(() => {
+        if (loading || contractToken || evalReportToken) return;
+
+        if (!session) {
+            if (route.kind === 'app') {
+                navigate(pathForAuthMode('signin', routeLocation), { replace: true });
+            } else if (route.kind === 'unknown') {
+                navigate('/', { replace: true });
+            }
+            return;
+        }
+
+        if (route.kind === 'auth') {
+            let storedNext: string | null = null;
+            try {
+                storedNext = sanitizeInternalNextPath(sessionStorage.getItem(POST_AUTH_NEXT_KEY));
+                sessionStorage.removeItem(POST_AUTH_NEXT_KEY);
+            } catch {
+                storedNext = null;
+            }
+            const nextTarget = storedNext || route.next || '/studio';
+            navigate(nextTarget, { replace: true });
+            return;
+        }
+
+        if (route.kind === 'unknown') {
+            navigate('/studio', { replace: true });
+        }
+    }, [loading, session, route, routeLocation, contractToken, evalReportToken, navigate]);
+
     if (contractToken) {
         return (
             <ContractSigningPortal
                 token={contractToken}
-                onExit={() => {
-                    setContractToken(null);
-                    window.history.replaceState({}, '', window.location.pathname);
-                }}
+                onExit={() => navigate('/', { replace: true })}
             />
         );
     }
@@ -790,10 +805,7 @@ const App: React.FC = () => {
         return (
             <EvalReportPortal
                 token={evalReportToken}
-                onExit={() => {
-                    setEvalReportToken(null);
-                    window.history.replaceState({}, '', window.location.pathname);
-                }}
+                onExit={() => navigate('/', { replace: true })}
             />
         );
     }
@@ -853,6 +865,13 @@ const App: React.FC = () => {
 
     const handleGoogleLogin = async () => {
         wasJustSignedUpRef.current = false;
+        try {
+            if (route.kind === 'auth' && route.next) {
+                sessionStorage.setItem(POST_AUTH_NEXT_KEY, route.next);
+            }
+        } catch {
+            // ignore storage access issues
+        }
         const { error } = await supabase.auth.signInWithOAuth({
             provider: 'google',
             options: {
@@ -878,53 +897,52 @@ const App: React.FC = () => {
         );
     }
 
-    // PUBLIC VIEWS - Accessible without authentication
-    const PUBLIC_INFO_VIEWS: View[] = ['about', 'useCases', 'testimonials', 'contact', 'terms', 'privacy'];
-
-    if (!session && !isDemoMode) {
-        if (appState.show && !PUBLIC_INFO_VIEWS.includes(appState.initialView!)) {
+    if (!session) {
+        if (route.kind === 'auth' || route.kind === 'app') {
+            const authMode = route.kind === 'auth' ? route.authMode : 'signin';
+            const nextParam = route.kind === 'auth' ? route.next : routeLocation;
             return (
                 <Auth
                     onLogin={handleLogin}
                     onSignUp={handleSignUp}
                     onGoogleLogin={handleGoogleLogin}
                     onResetPassword={handleResetPassword}
-                    onEnterDemo={() => {
-                        setAuthError(null);
-                        setIsDemoMode(true);
-                        setAppState({ show: true, initialView: 'chat' });
-                    }}
                     onBackToSite={() => {
                         setAuthError(null);
-                        setAppState({ show: false });
+                        navigate('/');
                     }}
-                    initialMode={appState.authMode || 'signin'}
+                    onModeChange={(mode) => navigate(pathForAuthMode(mode, nextParam))}
+                    initialMode={authMode}
                     error={authError}
                     setError={setAuthError}
                 />
             );
         }
+
+        const landingView = route.kind === 'landing' ? route.view : 'home';
         return (
             <OlhoLandingPage
-                initialView={appState.initialView}
-                onStartStudio={(view, authMode = 'signup') => {
+                currentView={landingView}
+                onNavigateView={(view) => navigate(pathForViewAndMode(view))}
+                onStartStudio={(view?: View, authMode: 'signin' | 'signup' = 'signup') => {
                     setAuthError(null);
-                    setAppState({ show: true, initialView: view, authMode });
+                    const nextTarget = view ? pathForViewAndMode(view, 'studio') : '/studio';
+                    navigate(pathForAuthMode(authMode, nextTarget));
                 }}
             />
         );
     }
 
-    if (showLandingOverlay) {
+    const SHOWCASE_LANDING_VIEWS: View[] = ['home', 'about', 'useCases', 'testimonials'];
+    if (route.kind === 'landing' && SHOWCASE_LANDING_VIEWS.includes(route.view)) {
         return (
             <OlhoLandingPage
-                initialView="home"
+                currentView={route.view}
                 isAuthenticated={true}
+                onNavigateView={(view) => navigate(pathForViewAndMode(view))}
                 onStartStudio={(view) => {
-                    setShowLandingOverlay(false);
-                    if (view) {
-                        setAppState((prev) => ({ ...prev, initialView: view }));
-                    }
+                    const target = view ? pathForViewAndMode(view, 'studio') : '/studio';
+                    navigate(target);
                 }}
             />
         );
@@ -932,15 +950,11 @@ const App: React.FC = () => {
 
     return (
         <TranslatorApp
-            onShowLanding={() => setShowLandingOverlay(true)}
-            initialView={appState.initialView}
+            route={route}
+            onNavigate={navigate}
+            onShowLanding={() => navigate('/')}
             wasSignup={wasJustSignedUpRef.current}
-            isDemo={isDemoMode}
-            onExitDemo={() => {
-                setShowLandingOverlay(false);
-                setIsDemoMode(false);
-                setAppState({ show: false });
-            }}
+            onSignedOut={() => navigate('/signin', { replace: true })}
         />
     );
 };

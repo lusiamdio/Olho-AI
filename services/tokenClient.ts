@@ -9,7 +9,6 @@ import type {
 
 let cachedAccessToken: string | null = null;
 let sessionInitialized = false;
-let demoModeActive = false;
 
 const walletListeners = new Set<() => void>();
 const insufficientTokenListeners = new Set<(info: InsufficientTokensEvent) => void>();
@@ -33,20 +32,8 @@ const initPromise = supabase.auth
 supabase.auth.onAuthStateChange((_event, session) => {
   cachedAccessToken = session?.access_token ?? null;
   sessionInitialized = true;
-  if (cachedAccessToken) {
-    demoModeActive = false;
-  }
   notifyWalletChanged();
 });
-
-export function setDemoModeActive(active: boolean) {
-  demoModeActive = active;
-  notifyWalletChanged();
-}
-
-export function isDemoModeActive(): boolean {
-  return demoModeActive;
-}
 
 export function onWalletChanged(listener: () => void): () => void {
   walletListeners.add(listener);
@@ -97,9 +84,6 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
   if (token) {
     return { Authorization: `Bearer ${token}` };
   }
-  if (demoModeActive) {
-    return { 'X-Olho-Demo': '1' };
-  }
   return {};
 }
 
@@ -107,9 +91,6 @@ export async function getWsAuthQueryParams(): Promise<string> {
   const token = await getAccessToken();
   if (token) {
     return `authToken=${encodeURIComponent(token)}`;
-  }
-  if (demoModeActive) {
-    return 'demo=1';
   }
   return '';
 }
@@ -896,6 +877,23 @@ export async function runPublicShowcaseTranslate(payload: {
   const data = await safeParseJson<any>(resp);
   if (!resp.ok || data?._convertedFromHtml) {
     throw new Error(data?.error || 'Preview localization failed.');
+  }
+  return data;
+}
+
+export async function extractStudioDocumentText(
+  fileName: string,
+  mimeType: string,
+  base64Data: string
+): Promise<{ text: string; format: string; fileName: string; charCount: number }> {
+  const resp = await authorizedFetch('/api/studio/extract-document', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fileName, mimeType, base64Data }),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok || data?._convertedFromHtml) {
+    throw new Error(data?.error || 'Failed to extract text from document.');
   }
   return data;
 }

@@ -33,8 +33,19 @@ create table if not exists public.profiles (
   company_address text
 );
 
+alter table public.profiles add column if not exists name text;
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists role text default 'user';
+alter table public.profiles add column if not exists plan text default 'Free';
 alter table public.profiles add column if not exists token_balance integer default 1000;
 alter table public.profiles add column if not exists purchased_tokens integer default 0;
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists profession text;
+alter table public.profiles add column if not exists interests text;
+alter table public.profiles add column if not exists goals text;
+alter table public.profiles add column if not exists onboarding_completed boolean default false;
+alter table public.profiles add column if not exists team_members text[];
+alter table public.profiles add column if not exists trial_start_date timestamp with time zone;
 alter table public.profiles add column if not exists company_name text;
 alter table public.profiles add column if not exists job_role text;
 alter table public.profiles add column if not exists phone text;
@@ -182,6 +193,39 @@ create table if not exists public.chat_messages (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'original_text')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'originalText') THEN
+        ALTER TABLE public.chat_messages RENAME COLUMN original_text TO "originalText";
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'grounding_sources')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'groundingSources') THEN
+        ALTER TABLE public.chat_messages RENAME COLUMN grounding_sources TO "groundingSources";
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'image_url')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'imageURL') THEN
+        ALTER TABLE public.chat_messages RENAME COLUMN image_url TO "imageURL";
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'original_audio_file_name')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'originalAudioFileName') THEN
+        ALTER TABLE public.chat_messages RENAME COLUMN original_audio_file_name TO "originalAudioFileName";
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'is_offline_translation')
+       AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'chat_messages' AND column_name = 'isOfflineTranslation') THEN
+        ALTER TABLE public.chat_messages RENAME COLUMN is_offline_translation TO "isOfflineTranslation";
+    END IF;
+END $$;
+
+alter table public.chat_messages add column if not exists "originalText" text;
+alter table public.chat_messages add column if not exists translation jsonb;
+alter table public.chat_messages add column if not exists rating text;
+alter table public.chat_messages add column if not exists attachments jsonb;
+alter table public.chat_messages add column if not exists "groundingSources" jsonb;
+alter table public.chat_messages add column if not exists "imageURL" text;
+alter table public.chat_messages add column if not exists "originalAudioFileName" text;
+alter table public.chat_messages add column if not exists "isOfflineTranslation" boolean default false;
+
 alter table public.chat_messages enable row level security;
 
 drop policy if exists "Users can view messages of own conversations" on public.chat_messages;
@@ -224,6 +268,10 @@ create table if not exists public.library_items (
   "audioUrl" text,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+
+alter table public.library_items add column if not exists tone text;
+alter table public.library_items add column if not exists meaning text;
+alter table public.library_items add column if not exists "audioUrl" text;
 
 alter table public.library_items enable row level security;
 
@@ -297,6 +345,13 @@ create table if not exists public.meeting_summaries (
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
+alter table public.meeting_summaries add column if not exists meeting_link text;
+alter table public.meeting_summaries add column if not exists file_name text;
+alter table public.meeting_summaries add column if not exists transcript text;
+alter table public.meeting_summaries add column if not exists summary text;
+alter table public.meeting_summaries add column if not exists language text;
+alter table public.meeting_summaries add column if not exists mode text;
+
 alter table public.meeting_summaries enable row level security;
 
 drop policy if exists "Users can view their own meeting summaries" on public.meeting_summaries;
@@ -366,4 +421,6 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+notify pgrst, 'reload schema';
 

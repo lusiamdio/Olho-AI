@@ -11,6 +11,7 @@ import {
   generateWithFallback,
   generateTtsAudioWithFallback,
   transcribeAudioWithFallback,
+  extractDocumentText,
   getErrorInfo,
   getAiProvidersStatus,
   getGeminiClients,
@@ -242,10 +243,22 @@ const MEETING_BAAS_CALLBACK_SECRET = getOrCreatePersistentSecret(
   process.env.MEETING_BAAS_CALLBACK_SECRET
 );
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://avmbwggilwebofyroqol.supabase.co').replace(/\/+$/, '');
-const SUPABASE_ANON_KEY =
+const SUPABASE_URL = (
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://avmbwggilwebofyroqol.supabase.co'
+)
+  .trim()
+  .replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = (
   process.env.SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2bWJ3Z2dpbHdlYm9meXJvcW9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYzNzkwNDIsImV4cCI6MjA4MTk1NTA0Mn0.DR5himNJgYL6T03Vf0tC5rL1EL50XX8Jx8VIY04mIbU';
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2bWJ3Z2dpbHdlYm9meXJvcW9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYzNzkwNDIsImV4cCI6MjA4MTk1NTA0Mn0.DR5himNJgYL6T03Vf0tC5rL1EL50XX8Jx8VIY04mIbU'
+).trim();
+const SUPABASE_FROM_ENV = Boolean(
+  (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) &&
+    (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)
+);
 
 interface ResolvedUser {
   userId: string;
@@ -340,14 +353,7 @@ async function resolveRequestUser(req: express.Request): Promise<{ ok: true; use
     };
   }
 
-  if (req.headers['x-olho-demo'] === '1') {
-    return {
-      ok: true,
-      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
-    };
-  }
-
-  return { ok: false, status: 401, error: 'Please sign in or use Demo Explorer to continue.' };
+  return { ok: false, status: 401, error: 'Please sign in to continue.' };
 }
 
 async function resolveSseOrRequestUser(
@@ -364,12 +370,6 @@ async function resolveSseOrRequestUser(
     return {
       ok: true,
       user: { userId: verified.userId, email: verified.email, jwt: queryToken, isDemo: false },
-    };
-  }
-  if (String(req.query?.demo || '') === '1') {
-    return {
-      ok: true,
-      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
     };
   }
   return headerResult;
@@ -437,12 +437,6 @@ async function resolveWsUser(url: URL): Promise<{ ok: true; user: ResolvedUser }
     return {
       ok: true,
       user: { userId: verified.userId, email: verified.email, jwt: token, isDemo: false },
-    };
-  }
-  if (url.searchParams.get('demo') === '1') {
-    return {
-      ok: true,
-      user: { userId: 'demo-explorer', email: 'demo@olho.ai', jwt: null, isDemo: true },
     };
   }
   return { ok: false, error: 'Authentication required for live AI sessions.' };
@@ -1238,9 +1232,68 @@ async function startServer() {
     })
   );
 
+  // Runtime public Supabase config for published SPA bundles
+  app.get('/api/public-env.js', (_req, res) => {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(
+      `window.__OLHO_SUPABASE__=${JSON.stringify({
+        url: SUPABASE_URL,
+        anonKey: SUPABASE_ANON_KEY,
+      })};`
+    );
+  });
+
   // Healthcheck
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, aiProviders: getAiProvidersStatus() });
+  app.get('/api/health', async (_req, res) => {
+    let supabaseHost = 'unknown';
+    try {
+      supabaseHost = new URL(SUPABASE_URL).host;
+    } catch {
+      // ignore invalid URL
+    }
+
+    const tableChecks: Record<string, string> = {
+      profiles:
+        'id,name,email,role,plan,token_balance,purchased_tokens,bio,profession,interests,goals,onboarding_completed,team_members,trial_start_date,company_name,job_role,phone,country,company_address',
+      conversations: 'id,user_id,title,source_lang,target_lang,tone,created_at',
+      chat_messages:
+        'id,conversation_id,role,originalText,translation,rating,attachments,groundingSources,imageURL,originalAudioFileName,isOfflineTranslation,created_at',
+      library_items: 'id,type,text,source,target,tone,meaning,audioUrl,created_at',
+      scheduled_meetings: 'id,user_id,title,meeting_link,scheduled_at,created_at',
+      meeting_summaries: 'id,user_id,meeting_link,file_name,transcript,summary,language,mode,created_at',
+    };
+
+    const schema: Record<string, { ok: boolean; error?: string }> = {};
+    await Promise.all(
+      Object.entries(tableChecks).map(async ([table, cols]) => {
+        try {
+          const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=${cols}&limit=1`, {
+            headers: { apikey: SUPABASE_ANON_KEY },
+          });
+          if (r.ok) {
+            schema[table] = { ok: true };
+          } else {
+            const errBody: any = await r.json().catch(() => ({}));
+            schema[table] = { ok: false, error: errBody?.message || `HTTP ${r.status}` };
+          }
+        } catch (err: any) {
+          schema[table] = { ok: false, error: err?.message || 'Request failed' };
+        }
+      })
+    );
+
+    const schemaReady = Object.values(schema).every((s) => s.ok);
+    res.json({
+      ok: true,
+      aiProviders: getAiProvidersStatus(),
+      supabase: {
+        host: supabaseHost,
+        fromEnv: SUPABASE_FROM_ENV,
+        schemaReady,
+        schema,
+      },
+    });
   });
 
   // --- PUBLIC RATE LIMITER & CONTACT / SHOWCASE ENDPOINTS ---
@@ -3424,6 +3477,52 @@ Texts: ${JSON.stringify(texts)}`;
       res.json({ items, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'batch translating');
+    }
+  });
+
+  // --- LOCALIZATION STUDIO: EXTRACT TEXT FROM PDF / WORD DOCUMENTS ---
+  app.post('/api/studio/extract-document', async (req, res) => {
+    try {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+
+      const fileName = String(req.body?.fileName || '').trim() || 'document';
+      const mimeType = String(req.body?.mimeType || 'application/octet-stream').trim();
+      const rawBase64 = String(req.body?.base64Data || '').trim();
+      const cleanedBase64 = rawBase64.includes(',') ? rawBase64.split(',').pop() || '' : rawBase64;
+
+      if (!cleanedBase64) {
+        return res.status(400).json({ error: 'Uploaded document data is missing.' });
+      }
+
+      const approxBytes = Math.floor((cleanedBase64.length * 3) / 4);
+      if (approxBytes > 20 * 1024 * 1024) {
+        return res.status(413).json({ error: 'Document exceeds the 20 MB import limit.' });
+      }
+
+      const extracted = await extractDocumentText({
+        name: fileName,
+        mimeType,
+        data: cleanedBase64,
+      });
+
+      if (!extracted.text) {
+        return res.status(422).json({
+          error:
+            'No readable text could be extracted from this file. If it is a scanned PDF, try a text-based PDF or Word (.docx) document.',
+        });
+      }
+
+      return res.json({
+        text: extracted.text,
+        format: extracted.format,
+        fileName,
+        charCount: extracted.text.length,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'extracting document text');
     }
   });
 

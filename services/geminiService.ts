@@ -9,7 +9,6 @@ import { GLOTTOLOG_METADATA } from '../constants';
 import {
   authorizedFetch,
   getAccessToken,
-  isDemoModeActive,
   runPublicShowcaseTranslate,
   safeParseJson,
 } from './tokenClient';
@@ -113,7 +112,7 @@ export async function getShowcaseTranslation(
   targetRegion?: string
 ): Promise<TranslationResult> {
   const token = await getAccessToken();
-  if (token || isDemoModeActive()) {
+  if (token) {
     return getNuancedTranslation(text, 'en', targetLang, tone, [], targetRegion);
   }
   return runPublicShowcaseTranslate({ text, targetLang, tone, targetRegion });
