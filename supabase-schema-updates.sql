@@ -1,8 +1,8 @@
 -- ============================================================================
 -- Olho AI - Complete Consolidated & Idempotent Supabase SQL Setup
 -- Safe to re-run in the Supabase SQL Editor on both fresh and existing DBs.
--- Note: Server-side SQLite tables (wallets, billing, contracts, evals,
--- integrations, research runs, inquiries) are managed automatically by serverDb.ts.
+-- Note: Authoritative token wallets, balances, and transaction ledgers
+-- are stored exclusively in Supabase Postgres.
 -- ============================================================================
 
 -- Enable UUID extension
@@ -79,9 +79,10 @@ $$;
 alter table public.profiles enable row level security;
 
 drop policy if exists "Public profiles are viewable by everyone." on public.profiles;
-create policy "Public profiles are viewable by everyone."
+drop policy if exists "Users can view their own profile." on public.profiles;
+create policy "Users can view their own profile."
   on public.profiles for select
-  using ( true );
+  using ( auth.uid() = id );
 
 drop policy if exists "Users can insert their own profile." on public.profiles;
 create policy "Users can insert their own profile."
@@ -422,5 +423,1017 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
+-- ----------------------------------------------------------------------------
+-- 8. Token Accounts & Immutable Transaction Ledger (Postgres Authoritative)
+-- ----------------------------------------------------------------------------
+create table if not exists public.user_token_accounts (
+  user_id uuid references auth.users(id) on delete cascade not null primary key,
+  email text,
+  plan text not null default 'Free',
+  monthly_free_remaining integer not null default 1000 check (monthly_free_remaining >= 0),
+  monthly_period text not null,
+  purchased_tokens integer not null default 0 check (purchased_tokens >= 0),
+  total_tokens_consumed integer not null default 0 check (total_tokens_consumed >= 0),
+  total_requests integer not null default 0 check (total_requests >= 0),
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.user_token_accounts add column if not exists email text;
+alter table public.user_token_accounts add column if not exists plan text default 'Free';
+alter table public.user_token_accounts add column if not exists monthly_free_remaining integer default 1000;
+alter table public.user_token_accounts add column if not exists monthly_period text;
+alter table public.user_token_accounts add column if not exists purchased_tokens integer default 0;
+alter table public.user_token_accounts add column if not exists total_tokens_consumed integer default 0;
+alter table public.user_token_accounts add column if not exists total_requests integer default 0;
+alter table public.user_token_accounts add column if not exists updated_at timestamp with time zone default timezone('utc'::text, now());
+
+alter table public.user_token_accounts enable row level security;
+
+drop policy if exists "Users can view their own token account" on public.user_token_accounts;
+create policy "Users can view their own token account"
+  on public.user_token_accounts for select
+  using ( auth.uid() = user_id );
+
+revoke insert, update, delete on public.user_token_accounts from anon, authenticated;
+
+create table if not exists public.token_transactions (
+  id uuid default uuid_generate_v4() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  kind text not null check (kind in ('monthly_grant', 'usage', 'topup')),
+  tokens_delta integer not null,
+  amount_usd_cents integer not null default 0,
+  provider text not null default 'system',
+  external_ref text not null unique,
+  description text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+alter table public.token_transactions add column if not exists amount_usd_cents integer default 0;
+alter table public.token_transactions add column if not exists provider text default 'system';
+alter table public.token_transactions add column if not exists external_ref text;
+
+do $$
+begin
+  update public.token_transactions
+    set external_ref = 'legacy:' || id::text
+    where external_ref is null;
+  alter table public.token_transactions alter column external_ref set not null;
+exception when others then
+  null;
+end $$;
+
+create unique index if not exists idx_token_transactions_external_ref
+  on public.token_transactions(external_ref);
+create index if not exists idx_token_transactions_user_created
+  on public.token_transactions(user_id, created_at desc);
+
+alter table public.token_transactions enable row level security;
+
+drop policy if exists "Users can view their own token transactions" on public.token_transactions;
+create policy "Users can view their own token transactions"
+  on public.token_transactions for select
+  using ( auth.uid() = user_id );
+
+revoke insert, update, delete on public.token_transactions from anon, authenticated;
+
+create or replace function public.olho_get_or_create_wallet(
+  p_user_id uuid,
+  p_email text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_period text := to_char(timezone('utc', now()), 'YYYY-MM');
+  v_now timestamp with time zone := timezone('utc', now());
+  v_row public.user_token_accounts%rowtype;
+  v_grant_ref text;
+  v_created boolean := false;
+begin
+  if auth.role() <> 'service_role' and auth.uid() is distinct from p_user_id then
+    raise exception 'Unauthorized wallet access';
+  end if;
+
+  insert into public.user_token_accounts (
+    user_id, email, plan, monthly_free_remaining, monthly_period,
+    purchased_tokens, total_tokens_consumed, total_requests, updated_at
+  )
+  values (
+    p_user_id, nullif(trim(coalesce(p_email, '')), ''), 'Free', 1000, v_period,
+    0, 0, 0, v_now
+  )
+  on conflict (user_id) do nothing;
+
+  v_created := found;
+
+  select * into v_row
+  from public.user_token_accounts
+  where user_id = p_user_id
+  for update;
+
+  if v_created then
+    v_grant_ref := 'grant:' || p_user_id::text || ':' || v_period;
+    insert into public.token_transactions (
+      user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at
+    )
+    values (
+      p_user_id, 'monthly_grant', 1000, 0, 'system', v_grant_ref,
+      'Monthly free grant (' || v_period || ')', v_now
+    )
+    on conflict (external_ref) do nothing;
+  elsif v_row.monthly_period is distinct from v_period then
+    update public.user_token_accounts
+    set monthly_free_remaining = 1000,
+        monthly_period = v_period,
+        email = coalesce(nullif(trim(coalesce(p_email, '')), ''), email),
+        updated_at = v_now
+    where user_id = p_user_id
+    returning * into v_row;
+
+    v_grant_ref := 'grant:' || p_user_id::text || ':' || v_period;
+    insert into public.token_transactions (
+      user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at
+    )
+    values (
+      p_user_id, 'monthly_grant', 1000, 0, 'system', v_grant_ref,
+      'Monthly free allowance refresh (' || v_period || ')', v_now
+    )
+    on conflict (external_ref) do nothing;
+  elsif nullif(trim(coalesce(p_email, '')), '') is not null and v_row.email is distinct from trim(p_email) then
+    update public.user_token_accounts
+    set email = trim(p_email),
+        updated_at = v_now
+    where user_id = p_user_id
+    returning * into v_row;
+  end if;
+
+  update public.profiles
+  set plan = v_row.plan,
+      token_balance = v_row.monthly_free_remaining + v_row.purchased_tokens,
+      purchased_tokens = v_row.purchased_tokens
+  where id = p_user_id;
+
+  return jsonb_build_object(
+    'userId', v_row.user_id::text,
+    'email', v_row.email,
+    'plan', v_row.plan,
+    'monthlyFreeAllowance', 1000,
+    'monthlyFreeRemaining', v_row.monthly_free_remaining,
+    'monthlyPeriod', v_row.monthly_period,
+    'purchasedTokens', v_row.purchased_tokens,
+    'availableTokens', v_row.monthly_free_remaining + v_row.purchased_tokens,
+    'totalTokensConsumed', v_row.total_tokens_consumed,
+    'totalRequests', v_row.total_requests,
+    'updatedAt', v_row.updated_at
+  );
+end;
+$$;
+
+create or replace function public.olho_consume_tokens(
+  p_user_id uuid,
+  p_email text,
+  p_cost integer,
+  p_external_ref text,
+  p_description text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cost integer := greatest(1, coalesce(p_cost, 1));
+  v_ref text := trim(coalesce(p_external_ref, ''));
+  v_now timestamp with time zone := timezone('utc', now());
+  v_row public.user_token_accounts%rowtype;
+  v_available integer;
+  v_from_free integer;
+  v_from_purchased integer;
+  v_existing_delta integer;
+  v_wallet jsonb;
+begin
+  if auth.role() <> 'service_role' and auth.uid() is distinct from p_user_id then
+    raise exception 'Unauthorized wallet access';
+  end if;
+  if v_ref = '' then
+    raise exception 'Unique external reference required for token consumption';
+  end if;
+
+  perform public.olho_get_or_create_wallet(p_user_id, p_email);
+
+  select * into v_row
+  from public.user_token_accounts
+  where user_id = p_user_id
+  for update;
+
+  select tokens_delta into v_existing_delta
+  from public.token_transactions
+  where external_ref = v_ref
+  limit 1;
+
+  if found then
+    v_wallet := jsonb_build_object(
+      'userId', v_row.user_id::text,
+      'email', v_row.email,
+      'plan', v_row.plan,
+      'monthlyFreeAllowance', 1000,
+      'monthlyFreeRemaining', v_row.monthly_free_remaining,
+      'monthlyPeriod', v_row.monthly_period,
+      'purchasedTokens', v_row.purchased_tokens,
+      'availableTokens', v_row.monthly_free_remaining + v_row.purchased_tokens,
+      'totalTokensConsumed', v_row.total_tokens_consumed,
+      'totalRequests', v_row.total_requests,
+      'updatedAt', v_row.updated_at
+    );
+    return jsonb_build_object(
+      'ok', true,
+      'alreadyProcessed', true,
+      'tokensCharged', abs(v_existing_delta),
+      'wallet', v_wallet
+    );
+  end if;
+
+  v_available := v_row.monthly_free_remaining + v_row.purchased_tokens;
+  if v_available < v_cost then
+    v_wallet := jsonb_build_object(
+      'userId', v_row.user_id::text,
+      'email', v_row.email,
+      'plan', v_row.plan,
+      'monthlyFreeAllowance', 1000,
+      'monthlyFreeRemaining', v_row.monthly_free_remaining,
+      'monthlyPeriod', v_row.monthly_period,
+      'purchasedTokens', v_row.purchased_tokens,
+      'availableTokens', v_available,
+      'totalTokensConsumed', v_row.total_tokens_consumed,
+      'totalRequests', v_row.total_requests,
+      'updatedAt', v_row.updated_at
+    );
+    return jsonb_build_object(
+      'ok', false,
+      'tokensRequired', v_cost,
+      'wallet', v_wallet
+    );
+  end if;
+
+  v_from_free := least(v_row.monthly_free_remaining, v_cost);
+  v_from_purchased := v_cost - v_from_free;
+
+  update public.user_token_accounts
+  set monthly_free_remaining = monthly_free_remaining - v_from_free,
+      purchased_tokens = purchased_tokens - v_from_purchased,
+      total_tokens_consumed = total_tokens_consumed + v_cost,
+      total_requests = total_requests + 1,
+      updated_at = v_now
+  where user_id = p_user_id
+  returning * into v_row;
+
+  insert into public.token_transactions (
+    user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at
+  )
+  values (
+    p_user_id, 'usage', -v_cost, 0, 'olho-engine', v_ref,
+    left(coalesce(nullif(trim(p_description), ''), 'AI usage'), 240), v_now
+  );
+
+  update public.profiles
+  set plan = v_row.plan,
+      token_balance = v_row.monthly_free_remaining + v_row.purchased_tokens,
+      purchased_tokens = v_row.purchased_tokens
+  where id = p_user_id;
+
+  v_wallet := jsonb_build_object(
+    'userId', v_row.user_id::text,
+    'email', v_row.email,
+    'plan', v_row.plan,
+    'monthlyFreeAllowance', 1000,
+    'monthlyFreeRemaining', v_row.monthly_free_remaining,
+    'monthlyPeriod', v_row.monthly_period,
+    'purchasedTokens', v_row.purchased_tokens,
+    'availableTokens', v_row.monthly_free_remaining + v_row.purchased_tokens,
+    'totalTokensConsumed', v_row.total_tokens_consumed,
+    'totalRequests', v_row.total_requests,
+    'updatedAt', v_row.updated_at
+  );
+
+  return jsonb_build_object(
+    'ok', true,
+    'alreadyProcessed', false,
+    'tokensCharged', v_cost,
+    'wallet', v_wallet
+  );
+end;
+$$;
+
+create or replace function public.olho_credit_purchased_tokens(
+  p_user_id uuid,
+  p_email text,
+  p_tokens integer,
+  p_amount_usd_cents integer,
+  p_provider text,
+  p_external_ref text,
+  p_description text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tokens integer := greatest(1, coalesce(p_tokens, 0));
+  v_cents integer := greatest(0, coalesce(p_amount_usd_cents, 0));
+  v_ref text := trim(coalesce(p_external_ref, ''));
+  v_now timestamp with time zone := timezone('utc', now());
+  v_row public.user_token_accounts%rowtype;
+  v_inserted integer := 0;
+  v_wallet jsonb;
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role required to credit purchased tokens';
+  end if;
+  if v_ref = '' then
+    raise exception 'Unique external reference required for token credit';
+  end if;
+
+  perform public.olho_get_or_create_wallet(p_user_id, p_email);
+
+  select * into v_row
+  from public.user_token_accounts
+  where user_id = p_user_id
+  for update;
+
+  insert into public.token_transactions (
+    user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at
+  )
+  values (
+    p_user_id, 'topup', v_tokens, v_cents, left(coalesce(nullif(trim(p_provider), ''), 'billing'), 40),
+    v_ref, left(coalesce(nullif(trim(p_description), ''), 'Token top-up'), 240), v_now
+  )
+  on conflict (external_ref) do nothing;
+
+  get diagnostics v_inserted = row_count;
+
+  if v_inserted > 0 then
+    update public.user_token_accounts
+    set purchased_tokens = purchased_tokens + v_tokens,
+        plan = case when plan = 'Free' then 'Pay-As-You-Go' else plan end,
+        updated_at = v_now
+    where user_id = p_user_id
+    returning * into v_row;
+
+    update public.profiles
+    set plan = v_row.plan,
+        token_balance = v_row.monthly_free_remaining + v_row.purchased_tokens,
+        purchased_tokens = v_row.purchased_tokens
+    where id = p_user_id;
+  end if;
+
+  v_wallet := jsonb_build_object(
+    'userId', v_row.user_id::text,
+    'email', v_row.email,
+    'plan', v_row.plan,
+    'monthlyFreeAllowance', 1000,
+    'monthlyFreeRemaining', v_row.monthly_free_remaining,
+    'monthlyPeriod', v_row.monthly_period,
+    'purchasedTokens', v_row.purchased_tokens,
+    'availableTokens', v_row.monthly_free_remaining + v_row.purchased_tokens,
+    'totalTokensConsumed', v_row.total_tokens_consumed,
+    'totalRequests', v_row.total_requests,
+    'updatedAt', v_row.updated_at
+  );
+
+  return jsonb_build_object(
+    'alreadyProcessed', v_inserted = 0,
+    'wallet', v_wallet
+  );
+end;
+$$;
+
+create or replace function public.olho_list_token_transactions(
+  p_user_id uuid,
+  p_limit integer default 50
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_limit integer := least(100, greatest(1, coalesce(p_limit, 50)));
+  v_items jsonb;
+begin
+  if auth.role() <> 'service_role' and auth.uid() is distinct from p_user_id then
+    raise exception 'Unauthorized wallet access';
+  end if;
+
+  select coalesce(jsonb_agg(item), '[]'::jsonb) into v_items
+  from (
+    select jsonb_build_object(
+      'id', t.id::text,
+      'userId', t.user_id::text,
+      'kind', t.kind,
+      'tokensDelta', t.tokens_delta,
+      'amountUsdCents', t.amount_usd_cents,
+      'provider', t.provider,
+      'externalRef', t.external_ref,
+      'description', t.description,
+      'createdAt', t.created_at
+    ) as item
+    from public.token_transactions t
+    where t.user_id = p_user_id
+    order by t.created_at desc
+    limit v_limit
+  ) sub;
+
+  return v_items;
+end;
+$$;
+
+revoke all on function public.olho_get_or_create_wallet(uuid, text) from public, anon;
+grant execute on function public.olho_get_or_create_wallet(uuid, text) to authenticated, service_role;
+
+revoke all on function public.olho_consume_tokens(uuid, text, integer, text, text) from public, anon;
+grant execute on function public.olho_consume_tokens(uuid, text, integer, text, text) to authenticated, service_role;
+
+revoke all on function public.olho_credit_purchased_tokens(uuid, text, integer, integer, text, text, text) from public, anon, authenticated;
+grant execute on function public.olho_credit_purchased_tokens(uuid, text, integer, integer, text, text, text) to service_role;
+
+revoke all on function public.olho_list_token_transactions(uuid, integer) from public, anon;
+grant execute on function public.olho_list_token_transactions(uuid, integer) to authenticated, service_role;
+
+-- ----------------------------------------------------------------------------
+-- 9. Meeting Agent Bots, Webhook Logs & Idempotency (Server-Only RLS)
+-- ----------------------------------------------------------------------------
+create table if not exists public.meeting_bots (
+  bot_id text primary key,
+  payload jsonb not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_meeting_bots_updated on public.meeting_bots(updated_at desc);
+alter table public.meeting_bots enable row level security;
+revoke all on public.meeting_bots from public, anon, authenticated;
+
+create table if not exists public.meeting_webhook_logs (
+  id text primary key,
+  received_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  payload jsonb not null
+);
+create index if not exists idx_meeting_webhook_logs_received on public.meeting_webhook_logs(received_at desc);
+alter table public.meeting_webhook_logs enable row level security;
+revoke all on public.meeting_webhook_logs from public, anon, authenticated;
+
+create table if not exists public.processed_webhook_ids (
+  idempotency_key text primary key,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+alter table public.processed_webhook_ids enable row level security;
+revoke all on public.processed_webhook_ids from public, anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 10. User Preferences, Glossary, Library Bookmarks & Custom Library (Owner-Only RLS)
+-- ----------------------------------------------------------------------------
+create table if not exists public.user_preferences (
+  user_id text primary key,
+  default_source_lang text not null default 'en',
+  default_target_lang text not null default 'sw',
+  default_region text not null default 'General',
+  default_tone text not null default 'Business',
+  auto_back_translation boolean not null default true,
+  preserve_placeholders boolean not null default true,
+  include_phonetics boolean not null default true,
+  low_balance_alert integer not null default 150,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+alter table public.user_preferences enable row level security;
+drop policy if exists "Users can manage own preferences" on public.user_preferences;
+create policy "Users can manage own preferences"
+  on public.user_preferences for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.user_glossary_terms (
+  id text primary key,
+  user_id text not null,
+  source text not null,
+  target text not null,
+  lock_verbatim boolean not null default false,
+  notes text not null default '',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_user_glossary_user_created on public.user_glossary_terms(user_id, created_at desc);
+alter table public.user_glossary_terms enable row level security;
+drop policy if exists "Users can manage own glossary" on public.user_glossary_terms;
+create policy "Users can manage own glossary"
+  on public.user_glossary_terms for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.user_library_bookmarks (
+  user_id text not null,
+  item_key text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (user_id, item_key)
+);
+alter table public.user_library_bookmarks enable row level security;
+drop policy if exists "Users can manage own bookmarks" on public.user_library_bookmarks;
+create policy "Users can manage own bookmarks"
+  on public.user_library_bookmarks for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.user_custom_library (
+  id text primary key,
+  user_id text not null,
+  type text not null,
+  text text not null,
+  source text not null,
+  target text not null,
+  tone text not null default 'Business',
+  meaning text not null,
+  domain text not null default 'Operations',
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_user_custom_library_user_created on public.user_custom_library(user_id, created_at desc);
+alter table public.user_custom_library enable row level security;
+drop policy if exists "Users can manage own custom library" on public.user_custom_library;
+create policy "Users can manage own custom library"
+  on public.user_custom_library for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+
+-- ----------------------------------------------------------------------------
+-- 11. Integrations Hub: API Keys, Encrypted Webhooks, Connectors & Logs
+-- ----------------------------------------------------------------------------
+create table if not exists public.integration_api_keys (
+  id text primary key,
+  user_id text not null,
+  email text,
+  name text not null,
+  key_prefix text not null,
+  key_hash text not null unique,
+  scopes text not null default 'translate,strategy,analyze',
+  request_count integer not null default 0,
+  last_used_at timestamp with time zone,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_integration_api_keys_user on public.integration_api_keys(user_id, created_at desc);
+alter table public.integration_api_keys enable row level security;
+drop policy if exists "Users can view own API keys" on public.integration_api_keys;
+create policy "Users can view own API keys"
+  on public.integration_api_keys for select
+  using ( auth.uid()::text = user_id );
+drop policy if exists "Users can delete own API keys" on public.integration_api_keys;
+create policy "Users can delete own API keys"
+  on public.integration_api_keys for delete
+  using ( auth.uid()::text = user_id );
+
+create table if not exists public.integration_webhooks (
+  id text primary key,
+  user_id text not null,
+  name text not null,
+  url text not null,
+  events text not null,
+  signing_secret text not null,
+  enabled boolean not null default true,
+  last_status integer,
+  last_triggered_at timestamp with time zone,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_integration_webhooks_user on public.integration_webhooks(user_id, created_at desc);
+alter table public.integration_webhooks enable row level security;
+drop policy if exists "Users can manage own webhooks" on public.integration_webhooks;
+create policy "Users can manage own webhooks"
+  on public.integration_webhooks for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.integration_connectors (
+  id text primary key,
+  user_id text not null,
+  provider text not null,
+  enabled boolean not null default false,
+  workspace_label text not null default '',
+  webhook_url text not null default '',
+  default_target_lang text not null default 'sw',
+  sync_mode text not null default 'manual',
+  last_tested_at timestamp with time zone,
+  last_status text,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique (user_id, provider)
+);
+alter table public.integration_connectors enable row level security;
+drop policy if exists "Users can manage own connectors" on public.integration_connectors;
+create policy "Users can manage own connectors"
+  on public.integration_connectors for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.integration_delivery_logs (
+  id text primary key,
+  user_id text not null,
+  target_type text not null,
+  target_name text not null,
+  event text not null,
+  status_code integer,
+  latency_ms integer,
+  ok boolean not null,
+  response_summary text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_integration_delivery_logs_user on public.integration_delivery_logs(user_id, created_at desc);
+alter table public.integration_delivery_logs enable row level security;
+drop policy if exists "Users can view own delivery logs" on public.integration_delivery_logs;
+create policy "Users can view own delivery logs"
+  on public.integration_delivery_logs for select
+  using ( auth.uid()::text = user_id );
+
+
+-- ----------------------------------------------------------------------------
+-- 12. Contracts, Tracking, Events & Email OTP Verification (Postgres)
+-- ----------------------------------------------------------------------------
+create table if not exists public.contracts (
+  id text primary key,
+  user_id text not null,
+  owner_email text,
+  title text not null,
+  contract_type text not null,
+  jurisdiction_code text not null,
+  jurisdiction_name text not null,
+  governing_law text not null,
+  language text not null default 'English',
+  localized_language text,
+  currency text not null default 'USD',
+  contract_value text not null default '',
+  counterparty_name text not null default '',
+  counterparty_email text not null default '',
+  status text not null default 'draft',
+  direction text not null default 'outbound',
+  summary text not null default '',
+  clauses_json text not null default '[]',
+  body_markdown text not null default '',
+  localized_title text,
+  localized_body text,
+  share_token text,
+  share_enabled boolean not null default true,
+  sent_at timestamp with time zone,
+  first_viewed_at timestamp with time zone,
+  last_viewed_at timestamp with time zone,
+  signed_at timestamp with time zone,
+  signer_name text,
+  signer_title text,
+  signer_email text,
+  signature_data text,
+  signer_ip text,
+  signer_verified boolean not null default false,
+  signer_verified_at timestamp with time zone,
+  signer_verification_method text,
+  signer_user_agent text,
+  total_views integer not null default 0,
+  unique_views integer not null default 0,
+  total_read_seconds integer not null default 0,
+  max_scroll_pct integer not null default 0,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_contracts_user on public.contracts(user_id, updated_at desc);
+create index if not exists idx_contracts_token on public.contracts(share_token);
+alter table public.contracts enable row level security;
+drop policy if exists "Users can manage own contracts" on public.contracts;
+create policy "Users can manage own contracts"
+  on public.contracts for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.contract_events (
+  id text primary key,
+  contract_id text references public.contracts(id) on delete cascade not null,
+  event_type text not null,
+  actor_label text not null,
+  actor_email text,
+  metadata_json text not null default '{}',
+  ip_address text,
+  user_agent text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_contract_events_cid on public.contract_events(contract_id, created_at desc);
+alter table public.contract_events enable row level security;
+drop policy if exists "Users can view events of own contracts" on public.contract_events;
+create policy "Users can view events of own contracts"
+  on public.contract_events for select
+  using (
+    exists (
+      select 1 from public.contracts c
+      where c.id = contract_events.contract_id and c.user_id = auth.uid()::text
+    )
+  );
+
+create table if not exists public.contract_unique_views (
+  contract_id text references public.contracts(id) on delete cascade not null,
+  visitor_hash text not null,
+  first_seen_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (contract_id, visitor_hash)
+);
+alter table public.contract_unique_views enable row level security;
+revoke all on public.contract_unique_views from public, anon, authenticated;
+
+create table if not exists public.contract_signing_otps (
+  id text primary key,
+  contract_id text references public.contracts(id) on delete cascade not null,
+  share_token text not null,
+  signer_email text not null,
+  code_hash text not null,
+  expires_at timestamp with time zone not null,
+  attempts integer not null default 0,
+  consumed_at timestamp with time zone,
+  ip_address text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_contract_otps_lookup on public.contract_signing_otps(share_token, signer_email, created_at desc);
+alter table public.contract_signing_otps enable row level security;
+revoke all on public.contract_signing_otps from public, anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 13. Evaluations, Pipelines, Alerts, Verifiable Reports, Research & Inquiries
+-- ----------------------------------------------------------------------------
+create table if not exists public.eval_runs (
+  id text primary key,
+  user_id text not null,
+  title text not null,
+  mode text not null,
+  model_id text not null,
+  baseline_model_id text,
+  pack_id text not null,
+  pack_name text not null,
+  target_hardware text not null,
+  status text not null default 'completed',
+  overall_score double precision not null default 0,
+  african_context_score double precision not null default 0,
+  accuracy_score double precision not null default 0,
+  hallucination_score double precision not null default 0,
+  linguistic_score double precision not null default 0,
+  instruction_score double precision not null default 0,
+  avg_latency_ms double precision not null default 0,
+  p50_latency_ms double precision not null default 0,
+  p95_latency_ms double precision not null default 0,
+  p99_latency_ms double precision not null default 0,
+  avg_tokens_per_sec double precision not null default 0,
+  total_prompt_tokens integer not null default 0,
+  total_output_tokens integer not null default 0,
+  total_tokens integer not null default 0,
+  estimated_cost_usd double precision not null default 0,
+  cost_per_1k_requests_usd double precision not null default 0,
+  quality_per_dollar double precision not null default 0,
+  decision_status text not null default 'conditional',
+  case_results_json text not null,
+  baseline_results_json text,
+  baseline_summary_json text,
+  host_snapshot_json text not null,
+  pipeline_id text,
+  drift_detected boolean not null default false,
+  drift_delta double precision not null default 0,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_eval_runs_user_created on public.eval_runs(user_id, created_at desc);
+alter table public.eval_runs enable row level security;
+drop policy if exists "Users can manage own eval runs" on public.eval_runs;
+create policy "Users can manage own eval runs"
+  on public.eval_runs for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.eval_pipelines (
+  id text primary key,
+  user_id text not null,
+  name text not null,
+  model_id text not null,
+  pack_id text not null,
+  target_hardware text not null,
+  cadence text not null default 'daily',
+  quality_threshold double precision not null default 82,
+  max_p95_latency_ms double precision not null default 3500,
+  max_cost_per_1k_usd double precision not null default 5.0,
+  enabled boolean not null default true,
+  last_run_id text,
+  last_run_at timestamp with time zone,
+  next_run_at timestamp with time zone,
+  last_score double precision,
+  last_p95_latency_ms double precision,
+  consecutive_passes integer not null default 0,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_eval_pipelines_user on public.eval_pipelines(user_id, updated_at desc);
+alter table public.eval_pipelines enable row level security;
+drop policy if exists "Users can manage own eval pipelines" on public.eval_pipelines;
+create policy "Users can manage own eval pipelines"
+  on public.eval_pipelines for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.eval_alerts (
+  id text primary key,
+  user_id text not null,
+  pipeline_id text,
+  pipeline_name text,
+  run_id text not null,
+  severity text not null,
+  metric text not null,
+  baseline_value double precision not null,
+  observed_value double precision not null,
+  threshold_value double precision not null,
+  message text not null,
+  acknowledged boolean not null default false,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_eval_alerts_user on public.eval_alerts(user_id, created_at desc);
+alter table public.eval_alerts enable row level security;
+drop policy if exists "Users can manage own eval alerts" on public.eval_alerts;
+create policy "Users can manage own eval alerts"
+  on public.eval_alerts for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.eval_reports (
+  id text primary key,
+  report_code text not null unique,
+  user_id text not null,
+  run_id text not null,
+  title text not null,
+  organization_name text not null,
+  intended_use text not null,
+  jurisdiction_code text not null,
+  model_evaluated text not null,
+  decision_verdict text not null,
+  executive_summary text not null,
+  overall_score double precision not null,
+  african_context_score double precision not null,
+  p95_latency_ms double precision not null,
+  cost_per_1k_usd double precision not null,
+  payload_hash text not null,
+  signature_hmac text not null,
+  canonical_payload text not null,
+  share_token text unique,
+  share_enabled boolean not null default true,
+  verify_count integer not null default 0,
+  last_verified_at timestamp with time zone,
+  issued_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_eval_reports_user on public.eval_reports(user_id, issued_at desc);
+alter table public.eval_reports enable row level security;
+drop policy if exists "Users can manage own eval reports" on public.eval_reports;
+create policy "Users can manage own eval reports"
+  on public.eval_reports for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.research_pipeline_runs (
+  id text primary key,
+  user_id text not null,
+  question text not null,
+  region text not null,
+  disciplinary_lens text not null,
+  seed_urls_json text not null default '[]',
+  status text not null default 'running',
+  current_stage integer not null default 1,
+  error_message text,
+  tokens_charged integer not null default 0,
+  stages_json text not null default '[]',
+  plan_json text,
+  search_queries_json text not null default '[]',
+  sources_json text not null default '[]',
+  evidence_json text not null default '[]',
+  agent_findings_json text not null default '[]',
+  synthesis_json text,
+  final_report_json text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_research_pipeline_runs_user on public.research_pipeline_runs(user_id, updated_at desc);
+alter table public.research_pipeline_runs enable row level security;
+drop policy if exists "Users can manage own research runs" on public.research_pipeline_runs;
+create policy "Users can manage own research runs"
+  on public.research_pipeline_runs for all
+  using ( auth.uid()::text = user_id )
+  with check ( auth.uid()::text = user_id );
+
+create table if not exists public.contact_inquiries (
+  id text primary key,
+  name text not null,
+  company text not null default '',
+  email text not null,
+  message text not null,
+  ip_address text,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+create index if not exists idx_contact_inquiries_created on public.contact_inquiries(created_at desc);
+alter table public.contact_inquiries enable row level security;
+revoke all on public.contact_inquiries from public, anon, authenticated;
+
+
+-- ----------------------------------------------------------------------------
+-- 14. Atomic Operational RPCs (API Key Counters, Eval Verify & Contract Views)
+-- ----------------------------------------------------------------------------
+create or replace function public.olho_increment_api_key_usage(p_key_id text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role required';
+  end if;
+  update public.integration_api_keys
+  set request_count = coalesce(request_count, 0) + 1,
+      last_used_at = timezone('utc', now())
+  where id = p_key_id;
+end;
+$$;
+
+create or replace function public.olho_increment_eval_report_verify(p_report_id text)
+returns timestamp with time zone
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_now timestamp with time zone := timezone('utc', now());
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role required';
+  end if;
+  update public.eval_reports
+  set verify_count = coalesce(verify_count, 0) + 1,
+      last_verified_at = v_now
+  where id = p_report_id;
+  return v_now;
+end;
+$$;
+
+create or replace function public.olho_track_contract_view(
+  p_share_token text,
+  p_contract_id text,
+  p_event_type text,
+  p_duration_seconds integer,
+  p_scroll_pct integer,
+  p_visitor_hash text default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_now timestamp with time zone := timezone('utc', now());
+  v_is_unique integer := 0;
+  v_view_inc integer := 0;
+  v_dur integer := least(3600, greatest(0, coalesce(p_duration_seconds, 0)));
+  v_scroll integer := least(100, greatest(0, coalesce(p_scroll_pct, 0)));
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role required';
+  end if;
+
+  if p_visitor_hash is not null and p_visitor_hash <> '' and p_event_type in ('viewed', 'link_clicked') then
+    insert into public.contract_unique_views (contract_id, visitor_hash, first_seen_at)
+    values (p_contract_id, p_visitor_hash, v_now)
+    on conflict (contract_id, visitor_hash) do nothing;
+    get diagnostics v_is_unique = row_count;
+  end if;
+
+  if p_event_type in ('viewed', 'link_clicked') then
+    v_view_inc := 1;
+  end if;
+
+  update public.contracts
+  set status = case when status in ('signed', 'declined') then status else 'viewed' end,
+      first_viewed_at = coalesce(first_viewed_at, v_now),
+      last_viewed_at = v_now,
+      total_views = coalesce(total_views, 0) + v_view_inc,
+      unique_views = coalesce(unique_views, 0) + v_is_unique,
+      total_read_seconds = coalesce(total_read_seconds, 0) + v_dur,
+      max_scroll_pct = greatest(coalesce(max_scroll_pct, 0), v_scroll),
+      updated_at = v_now
+  where share_token = p_share_token;
+
+  return v_is_unique > 0;
+end;
+$$;
+
+revoke all on function public.olho_increment_api_key_usage(text) from public, anon, authenticated;
+grant execute on function public.olho_increment_api_key_usage(text) to service_role;
+
+revoke all on function public.olho_increment_eval_report_verify(text) from public, anon, authenticated;
+grant execute on function public.olho_increment_eval_report_verify(text) to service_role;
+
+revoke all on function public.olho_track_contract_view(text, text, text, integer, integer, text) from public, anon, authenticated;
+grant execute on function public.olho_track_contract_view(text, text, text, integer, integer, text) to service_role;
+
 notify pgrst, 'reload schema';
+
+
 

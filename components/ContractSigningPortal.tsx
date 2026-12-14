@@ -18,6 +18,7 @@ import type { ContractRecord } from '../types';
 import {
   fetchPublicContract,
   trackPublicContract,
+  requestPublicContractOtp,
   signPublicContract,
   declinePublicContract,
 } from '../services/tokenClient';
@@ -44,6 +45,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
   const [signerName, setSignerName] = useState('');
   const [signerTitle, setSignerTitle] = useState('');
   const [signerEmail, setSignerEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [typedSig, setTypedSig] = useState('');
   const [hasDrawn, setHasDrawn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -202,6 +207,29 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
     return DOMPurify.sanitize(raw);
   }, [contract, viewLocalized]);
 
+  const handleRequestOtp = async () => {
+    if (!contract) return;
+    setActionError(null);
+    setOtpNotice(null);
+    const trimmedEmail = signerEmail.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setActionError('Enter a valid signer email address before requesting a verification code.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await requestPublicContractOtp(token, trimmedEmail);
+      setOtpSent(true);
+      setOtpNotice(
+        `A 6-digit verification code was sent to ${res.maskedEmail} (expires in ${Math.max(1, Math.round(res.expiresInSeconds / 60))} min).`
+      );
+    } catch (err: any) {
+      setActionError(err?.message || 'Unable to send email verification code.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
   const handleSign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contract) return;
@@ -209,6 +237,18 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
 
     if (!signerName.trim()) {
       setActionError('Please enter your full legal name.');
+      return;
+    }
+
+    const trimmedEmail = signerEmail.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setActionError('Please provide your valid work email address.');
+      return;
+    }
+
+    const normalizedOtp = otpCode.trim();
+    if (!/^\d{6}$/.test(normalizedOtp)) {
+      setActionError('Enter the 6-digit verification code sent to your email before signing.');
       return;
     }
 
@@ -233,7 +273,8 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
       const updated = await signPublicContract(token, {
         signerName: signerName.trim(),
         signerTitle: signerTitle.trim(),
-        signerEmail: signerEmail.trim(),
+        signerEmail: trimmedEmail,
+        otpCode: normalizedOtp,
         signatureData,
       });
       setContract(updated);
@@ -445,7 +486,17 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                     <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Signer:</span> <span className="font-semibold">{contract.signerName}</span></p>
                     {contract.signerTitle && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Title:</span> {contract.signerTitle}</p>}
                     {contract.signerEmail && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Email:</span> <span className="font-mono-tabular">{contract.signerEmail}</span></p>}
+                    <p>
+                      <span className="text-[#5C5447] dark:text-[#B5AEA0]">Identity Verification:</span>{' '}
+                      <span className={contract.signerVerified ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'text-[#5C5447] dark:text-[#B5AEA0]'}>
+                        {contract.signerVerified ? 'Verified via Email OTP' : 'Unverified'}
+                      </span>
+                    </p>
+                    {contract.signerVerifiedAt && (
+                      <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Verified At:</span> <span className="font-mono-tabular">{new Date(contract.signerVerifiedAt).toLocaleString()}</span></p>
+                    )}
                     {contract.signedAt && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Timestamp:</span> <span className="font-mono-tabular">{new Date(contract.signedAt).toLocaleString()}</span></p>}
+                    {contract.signerIp && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Recorded IP:</span> <span className="font-mono-tabular">{contract.signerIp}</span></p>}
                   </div>
                   {contract.signatureData?.startsWith('data:image/') ? (
                     <img
@@ -486,13 +537,43 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       placeholder="Title / Role (e.g. Managing Director)"
                       className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
                     />
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={signerEmail}
+                        onChange={(e) => {
+                          setSignerEmail(e.target.value);
+                          setOtpSent(false);
+                          setOtpNotice(null);
+                        }}
+                        readOnly={Boolean(contract.counterpartyEmail)}
+                        placeholder="Signer work email *"
+                        className="flex-1 py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82] read-only:opacity-80"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestOtp()}
+                        disabled={otpSending}
+                        className="px-3 py-2 rounded-lg bg-[#896A39]/15 dark:bg-[#C9A66B]/15 text-[#896A39] dark:text-[#DDBB82] hover:bg-[#896A39]/25 dark:hover:bg-[#C9A66B]/25 text-[11px] font-semibold whitespace-nowrap disabled:opacity-50"
+                      >
+                        {otpSending ? 'Sending...' : otpSent ? 'Resend Code' : 'Send Code'}
+                      </button>
+                    </div>
                     <input
-                      type="email"
-                      value={signerEmail}
-                      onChange={(e) => setSignerEmail(e.target.value)}
-                      placeholder="Signer email"
-                      className="w-full py-2 px-3 rounded-lg text-xs outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="6-digit email verification code *"
+                      className="w-full py-2 px-3 rounded-lg text-xs font-mono-tabular tracking-widest outline-none focus:ring-1 focus:ring-[#896A39] dark:focus:ring-[#DDBB82]"
+                      required
                     />
+                    {otpNotice && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">{otpNotice}</p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3 text-xs pt-1">

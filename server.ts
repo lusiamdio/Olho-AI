@@ -22,6 +22,18 @@ import {
   FREE_MONTHLY_TOKENS,
   TOKENS_PER_PACK,
   PACK_PRICE_USD_CENTS,
+  type WalletSnapshot,
+  getSupabaseConfig,
+  getOrCreateWalletPg,
+  consumeTokensPg,
+  creditPurchasedTokensPg,
+  getTokenTransactionsPg,
+  findSupabaseUserIdByEmail,
+  adminListSupabaseUsers,
+  adminUpdateSupabaseUserRole,
+  listRecentPostgresBillingActivity,
+} from './serverPgWallet.ts';
+import {
   getOrCreatePersistentSecret,
   loadPersistedBots,
   persistTrackedBot,
@@ -29,10 +41,6 @@ import {
   persistWebhookLog,
   isWebhookIdProcessed,
   markWebhookIdProcessed,
-  getOrCreateWallet,
-  consumeTokens,
-  creditPurchasedTokens,
-  getTokenTransactions,
   getOrCreateUserPreferences,
   saveUserPreferences,
   listGlossaryTerms,
@@ -71,6 +79,7 @@ import {
   receiveContractByTokenIntoInbox,
   getPublicContractByToken,
   trackPublicContractInteraction,
+  createContractSigningOtp,
   signPublicContract,
   declinePublicContract,
   getContractsAnalytics,
@@ -85,7 +94,6 @@ import {
   deleteResearchPipelineRun,
   createContactInquiry,
   listRecentPlatformActivity,
-  type WalletSnapshot,
   type DbContractRecord,
   type DbResearchPipelineRun,
 } from './serverDb.ts';
@@ -243,18 +251,7 @@ const MEETING_BAAS_CALLBACK_SECRET = getOrCreatePersistentSecret(
   process.env.MEETING_BAAS_CALLBACK_SECRET
 );
 
-const SUPABASE_URL = (
-  process.env.SUPABASE_URL ||
-  process.env.VITE_SUPABASE_URL ||
-  'https://avmbwggilwebofyroqol.supabase.co'
-)
-  .trim()
-  .replace(/\/+$/, '');
-const SUPABASE_ANON_KEY = (
-  process.env.SUPABASE_ANON_KEY ||
-  process.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF2bWJ3Z2dpbHdlYm9meXJvcW9sIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYzNzkwNDIsImV4cCI6MjA4MTk1NTA0Mn0.DR5himNJgYL6T03Vf0tC5rL1EL50XX8Jx8VIY04mIbU'
-).trim();
+const { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY } = getSupabaseConfig();
 const SUPABASE_FROM_ENV = Boolean(
   (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) &&
     (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY)
@@ -270,6 +267,7 @@ interface ResolvedUser {
 const authCache = new Map<string, { userId: string; email: string | null; expiresAt: number }>();
 
 async function verifySupabaseJwt(token: string): Promise<{ userId: string; email: string | null } | null> {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
   const hash = crypto.createHash('sha256').update(token).digest('hex');
   const cached = authCache.get(hash);
   if (cached && cached.expiresAt > Date.now()) {
@@ -325,7 +323,75 @@ async function verifySupabaseAdmin(jwt: string, userId: string): Promise<boolean
   }
 }
 
+function getClientIp(req: http.IncomingMessage | express.Request): string {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const expressIp = (req as express.Request).ip;
+  return xff || expressIp || req.socket?.remoteAddress || 'unknown';
+}
+
+const rateLimitWindows = new Map<string, number[]>();
+
+function checkSlidingWindowLimit(bucket: string, keyPart: string, maxRequests: number, windowMs: number): {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+} {
+  const key = `${bucket}:${keyPart}`;
+  const now = Date.now();
+  const recent = (rateLimitWindows.get(key) || []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= maxRequests) {
+    rateLimitWindows.set(key, recent);
+    const oldest = recent[0] ?? now;
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)),
+    };
+  }
+  recent.push(now);
+  rateLimitWindows.set(key, recent);
+  if (rateLimitWindows.size > 5000) {
+    for (const [k, list] of rateLimitWindows.entries()) {
+      if (list.every((ts) => now - ts >= windowMs)) rateLimitWindows.delete(k);
+    }
+  }
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - recent.length),
+    retryAfterSeconds: 0,
+  };
+}
+
+function createRateLimiter(options: {
+  bucket: string;
+  max: number;
+  windowMs: number;
+  keyFn: (req: express.Request) => string | null;
+  message: string;
+}): express.RequestHandler {
+  return (req, res, next) => {
+    const keyPart = options.keyFn(req);
+    if (!keyPart) return next();
+    const verdict = checkSlidingWindowLimit(options.bucket, keyPart, options.max, options.windowMs);
+    res.setHeader('X-RateLimit-Limit', String(options.max));
+    res.setHeader('X-RateLimit-Remaining', String(verdict.remaining));
+    if (!verdict.allowed) {
+      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+      return res.status(429).json({
+        error: options.message,
+        retryAfterSeconds: verdict.retryAfterSeconds,
+      });
+    }
+    return next();
+  };
+}
+
 async function resolveRequestUser(req: express.Request): Promise<{ ok: true; user: ResolvedUser } | { ok: false; status: number; error: string }> {
+  const cached = (req as any)._resolvedUser as ResolvedUser | undefined;
+  if (cached) {
+    return { ok: true, user: cached };
+  }
+
   const authHeader = String(req.headers.authorization || '').trim();
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     const token = authHeader.slice(7).trim();
@@ -334,27 +400,160 @@ async function resolveRequestUser(req: express.Request): Promise<{ ok: true; use
       if (!verified) {
         return { ok: false, status: 401, error: 'Your session has expired. Please sign in again.' };
       }
-      return {
-        ok: true,
-        user: { userId: verified.userId, email: verified.email, jwt: token, isDemo: false },
-      };
+      const user: ResolvedUser = { userId: verified.userId, email: verified.email, jwt: token, isDemo: false };
+      (req as any)._resolvedUser = user;
+      return { ok: true, user };
     }
   }
 
   const apiKeyHeader = String(req.headers['x-olho-api-key'] || '').trim();
   if (apiKeyHeader) {
-    const matchedKey = verifyApiKey(apiKeyHeader);
+    const matchedKey = await verifyApiKey(apiKeyHeader);
     if (!matchedKey) {
       return { ok: false, status: 401, error: 'Invalid or revoked Olho API key.' };
     }
-    return {
-      ok: true,
-      user: { userId: matchedKey.userId, email: matchedKey.email, jwt: null, isDemo: false },
-    };
+    const user: ResolvedUser = { userId: matchedKey.userId, email: matchedKey.email, jwt: null, isDemo: false };
+    (req as any)._resolvedUser = user;
+    return { ok: true, user };
   }
 
   return { ok: false, status: 401, error: 'Please sign in to continue.' };
 }
+
+const requireAuthMiddleware: express.RequestHandler = async (req, res, next) => {
+  try {
+    const resolved = await resolveRequestUser(req);
+    if (resolved.ok === false) {
+      return res.status(resolved.status).json({ error: resolved.error });
+    }
+    (req as any)._resolvedUser = resolved.user;
+    return next();
+  } catch (err) {
+    return sendJsonError(res, err, 'authenticating request');
+  }
+};
+
+const requireAdminMiddleware: express.RequestHandler = async (req, res, next) => {
+  try {
+    const resolved = await resolveRequestUser(req);
+    if (resolved.ok === false) {
+      return res.status(resolved.status).json({ error: resolved.error });
+    }
+    if (resolved.user.isDemo || !resolved.user.jwt) {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    const isAdmin = await verifySupabaseAdmin(resolved.user.jwt, resolved.user.userId);
+    if (!isAdmin) {
+      return res.status(403).json({ error: 'Administrator privileges required.' });
+    }
+    (req as any)._resolvedUser = resolved.user;
+    return next();
+  } catch (err) {
+    return sendJsonError(res, err, 'verifying administrator privileges');
+  }
+};
+
+const authIpLimiter = createRateLimiter({
+  bucket: 'auth-ip',
+  max: 20,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many authentication attempts from this IP. Please wait before trying again.',
+});
+const authEmailLimiter = createRateLimiter({
+  bucket: 'auth-email',
+  max: 8,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    return email ? `${getClientIp(req)}|${email}` : null;
+  },
+  message: 'Too many authentication attempts for this email. Please wait a few minutes and retry.',
+});
+const aiIpLimiter = createRateLimiter({
+  bucket: 'ai-ip',
+  max: 60,
+  windowMs: 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'AI request rate limit exceeded for your IP address. Please wait a moment and retry.',
+});
+const aiUserLimiter = createRateLimiter({
+  bucket: 'ai-user',
+  max: 30,
+  windowMs: 60_000,
+  keyFn: (req) => ((req as any)._resolvedUser as ResolvedUser | undefined)?.userId || null,
+  message: 'AI request rate limit exceeded for your account. Please slow down and try again.',
+});
+const uploadIpLimiter = createRateLimiter({
+  bucket: 'upload-ip',
+  max: 20,
+  windowMs: 5 * 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many file uploads from this IP address. Please wait a few minutes.',
+});
+const uploadUserLimiter = createRateLimiter({
+  bucket: 'upload-user',
+  max: 12,
+  windowMs: 5 * 60_000,
+  keyFn: (req) => ((req as any)._resolvedUser as ResolvedUser | undefined)?.userId || null,
+  message: 'Upload rate limit reached for your account. Please wait a few minutes before uploading again.',
+});
+const billingIpLimiter = createRateLimiter({
+  bucket: 'billing-ip',
+  max: 30,
+  windowMs: 5 * 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many billing requests from this IP. Please wait a moment.',
+});
+const billingUserLimiter = createRateLimiter({
+  bucket: 'billing-user',
+  max: 20,
+  windowMs: 5 * 60_000,
+  keyFn: (req) => ((req as any)._resolvedUser as ResolvedUser | undefined)?.userId || null,
+  message: 'Billing request limit reached for your account. Please wait a moment.',
+});
+const adminLimiter = createRateLimiter({
+  bucket: 'admin-user',
+  max: 40,
+  windowMs: 60_000,
+  keyFn: (req) => ((req as any)._resolvedUser as ResolvedUser | undefined)?.userId || getClientIp(req),
+  message: 'Too many administrative requests. Please wait a moment.',
+});
+const publicReadLimiter = createRateLimiter({
+  bucket: 'public-read-ip',
+  max: 90,
+  windowMs: 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many requests to this public portal. Please wait a moment.',
+});
+const publicOtpIpLimiter = createRateLimiter({
+  bucket: 'contract-otp-ip',
+  max: 10,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many verification code requests from this IP. Please wait before requesting another code.',
+});
+const publicOtpTargetLimiter = createRateLimiter({
+  bucket: 'contract-otp-target',
+  max: 4,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => `${String(req.params?.token || '').trim()}|${String(req.body?.signerEmail || '').trim().toLowerCase()}`,
+  message: 'Maximum verification code requests reached for this contract. Please wait a few minutes.',
+});
+const publicSignIpLimiter = createRateLimiter({
+  bucket: 'contract-sign-ip',
+  max: 15,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => getClientIp(req),
+  message: 'Too many contract execution attempts from this IP. Please wait a few minutes.',
+});
+const publicSignTargetLimiter = createRateLimiter({
+  bucket: 'contract-sign-target',
+  max: 8,
+  windowMs: 10 * 60_000,
+  keyFn: (req) => String(req.params?.token || '').trim() || getClientIp(req),
+  message: 'Too many signature attempts for this contract link. Please wait a few minutes.',
+});
 
 async function resolveSseOrRequestUser(
   req: express.Request
@@ -442,27 +641,7 @@ async function resolveWsUser(url: URL): Promise<{ ok: true; user: ResolvedUser }
   return { ok: false, error: 'Authentication required for live AI sessions.' };
 }
 
-async function syncProfileToSupabase(jwt: string | null, userId: string, wallet: WalletSnapshot): Promise<void> {
-  if (!jwt || userId === 'demo-explorer') return;
-  try {
-    await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
-      method: 'PATCH',
-      headers: {
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${jwt}`,
-        'Content-Type': 'application/json',
-        Prefer: 'return=minimal',
-      },
-      body: JSON.stringify({
-        plan: wallet.plan,
-        token_balance: wallet.availableTokens,
-        purchased_tokens: wallet.purchasedTokens,
-      }),
-    });
-  } catch (err) {
-    console.warn('[Supabase profile sync warning]:', err);
-  }
-}
+// Profile token balances are synchronized atomically inside Postgres RPCs.
 
 function calculateTokenCost(endpoint: string, body: any): number {
   const b = body || {};
@@ -532,14 +711,14 @@ async function preflightTokenCheck(
   req: express.Request,
   res: express.Response,
   endpoint: string
-): Promise<{ user: ResolvedUser; cost: number } | null> {
+): Promise<{ user: ResolvedUser; cost: number; requestRef: string } | null> {
   const resolved = await resolveRequestUser(req);
   if (resolved.ok === false) {
     res.status(resolved.status).json({ error: resolved.error });
     return null;
   }
   const cost = calculateTokenCost(endpoint, req.body);
-  const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
+  const wallet = await getOrCreateWalletPg(resolved.user.userId, resolved.user.email, resolved.user.jwt);
   if (wallet.availableTokens < cost) {
     res.status(402).json({
       error: `Insufficient tokens: this request requires ${cost} tokens, and you have ${wallet.availableTokens} remaining. Purchase more tokens ($0.89 per 100 tokens) to continue.`,
@@ -549,16 +728,26 @@ async function preflightTokenCheck(
     });
     return null;
   }
-  return { user: resolved.user, cost };
+  const requestRef = (req as any)._olhoRequestRef || `usage:${crypto.randomUUID()}`;
+  (req as any)._olhoRequestRef = requestRef;
+  return { user: resolved.user, cost, requestRef };
 }
 
-function finalizeTokenCharge(
+async function finalizeTokenCharge(
   user: ResolvedUser,
   cost: number,
   description: string,
-  res: express.Response
-): boolean {
-  const charge = consumeTokens(user.userId, user.email, cost, description);
+  res: express.Response,
+  externalRef?: string
+): Promise<boolean> {
+  const charge = await consumeTokensPg({
+    userId: user.userId,
+    email: user.email,
+    cost,
+    externalRef: externalRef || `usage:${crypto.randomUUID()}`,
+    description,
+    userJwt: user.jwt,
+  });
   if (charge.ok === false) {
     res.status(402).json({
       error: `Insufficient tokens: requires ${charge.tokensRequired} tokens, and you have ${charge.wallet.availableTokens} remaining.`,
@@ -570,9 +759,6 @@ function finalizeTokenCharge(
   }
   res.setHeader('X-Olho-Tokens-Charged', String(charge.tokensCharged));
   res.setHeader('X-Olho-Tokens-Remaining', String(charge.wallet.availableTokens));
-  if (user.jwt && !user.isDemo) {
-    void syncProfileToSupabase(user.jwt, user.userId, charge.wallet);
-  }
   return true;
 }
 
@@ -641,12 +827,10 @@ interface WebhookEventLog {
   source: 'webhook' | 'callback' | 'stream';
 }
 
-const trackedBots = new Map<string, TrackedMeetingBot>(
-  loadPersistedBots<TrackedMeetingBot>().map((b) => [b.bot_id, b])
-);
+const trackedBots = new Map<string, TrackedMeetingBot>();
 const streamTokenToBotId = new Map<string, string>();
 const validStreamTokens = new Set<string>();
-const webhookLogs: WebhookEventLog[] = loadPersistedWebhookLogs<WebhookEventLog>(80);
+const webhookLogs: WebhookEventLog[] = [];
 const meetingSseClients = new Set<express.Response>();
 
 function getMeetingBaasKey(): string {
@@ -731,7 +915,7 @@ function appendWebhookLog(entry: Omit<WebhookEventLog, 'id' | 'received_at'>) {
   };
   webhookLogs.unshift(record);
   if (webhookLogs.length > 80) webhookLogs.length = 80;
-  persistWebhookLog(record.id, record.received_at, record);
+  void persistWebhookLog(record.id, record.received_at, record).catch(() => undefined);
   broadcastMeetingEvent('meeting-log', record);
 }
 
@@ -770,7 +954,7 @@ function upsertTrackedBot(botId: string, patch: Partial<TrackedMeetingBot>): Tra
     const oldestKey = trackedBots.keys().next().value;
     if (oldestKey) trackedBots.delete(oldestKey);
   }
-  persistTrackedBot(botId, merged, merged.updated_at);
+  void persistTrackedBot(botId, merged, merged.updated_at).catch(() => undefined);
   broadcastMeetingEvent('bot-update', merged);
   return merged;
 }
@@ -1220,17 +1404,54 @@ async function meetingBaasFetch(endpoint: string, init: RequestInit = {}) {
 }
 
 async function startServer() {
+  const [botsRes, logsRes] = await Promise.allSettled([
+    loadPersistedBots<TrackedMeetingBot>(),
+    loadPersistedWebhookLogs<WebhookEventLog>(80),
+  ]);
+  if (botsRes.status === 'fulfilled') {
+    for (const bot of botsRes.value) {
+      if (bot?.bot_id) trackedBots.set(bot.bot_id, bot);
+    }
+  }
+  if (logsRes.status === 'fulfilled') {
+    webhookLogs.push(...logsRes.value.slice(0, 80));
+  }
+
   const app = express();
-  app.use(
-    express.json({
-      limit: '50mb',
-      verify: (req: any, _res, buf) => {
-        if (req.originalUrl?.startsWith('/api/meeting-agent/webhook')) {
-          req.rawBody = buf.toString('utf8');
-        }
-      },
-    })
-  );
+
+  function isLargeBodyRoute(req: express.Request): boolean {
+    const urlPath = (req.originalUrl || req.url || '').split('?')[0];
+    if (
+      urlPath === '/api/studio/extract-document' ||
+      urlPath === '/api/docs/analyze' ||
+      urlPath === '/api/gemini/transcribe' ||
+      urlPath === '/api/gemini/translate' ||
+      urlPath === '/api/gemini/translate-book-chunk' ||
+      urlPath === '/api/gemini/translate-script' ||
+      urlPath === '/api/gemini/summarize-meeting' ||
+      urlPath === '/api/gemini/script-analysis' ||
+      (urlPath === '/api/contracts' && req.method === 'POST') ||
+      (req.method === 'PUT' && /^\/api\/contracts\/[^/]+$/.test(urlPath)) ||
+      (req.method === 'POST' && /^\/api\/contracts\/[^/]+\/localize$/.test(urlPath))
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  const defaultJsonParser = express.json({
+    limit: '512kb',
+    verify: (req: any, _res, buf) => {
+      if (req.originalUrl?.startsWith('/api/meeting-agent/webhook')) {
+        req.rawBody = buf.toString('utf8');
+      }
+    },
+  });
+
+  app.use((req, res, next) => {
+    if (isLargeBodyRoute(req)) return next();
+    return defaultJsonParser(req, res, next);
+  });
 
   // Runtime public Supabase config for published SPA bundles
   app.get('/api/public-env.js', (_req, res) => {
@@ -1244,50 +1465,208 @@ async function startServer() {
     );
   });
 
+  // Rate-limited authentication proxy endpoints
+  app.post('/api/auth/signin', authIpLimiter, authEmailLimiter, async (req, res) => {
+    try {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+        return res.status(503).json({ error: 'Supabase authentication is not configured on this server.' });
+      }
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      if (!email || !password) {
+        return res.status(400).json({ error: 'Email and password are required.' });
+      }
+      const resp = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password }),
+      });
+      const data: any = await safeParseResponseJson(resp);
+      if (!resp.ok || !data?.access_token || !data?.refresh_token) {
+        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 401).json({
+          error: data?.error_description || data?.msg || data?.message || 'Invalid login credentials.',
+        });
+      }
+      return res.json({
+        session: {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+        },
+        user: data.user || null,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'signing in');
+    }
+  });
+
+  app.post('/api/auth/signup', authIpLimiter, authEmailLimiter, async (req, res) => {
+    try {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+        return res.status(503).json({ error: 'Supabase authentication is not configured on this server.' });
+      }
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      if (!email || !password) {
+        return res.status(400).json({ error: 'Email and password are required.' });
+      }
+      if (password.length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      }
+      const { httpBase } = getBaseUrls(req);
+      const signupUrl = `${SUPABASE_URL}/auth/v1/signup?redirect_to=${encodeURIComponent(httpBase)}`;
+      const resp = await fetch(signupUrl, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          password,
+          data: {
+            name: String(req.body?.name || '').trim().slice(0, 120),
+            profession: String(req.body?.jobRole || '').trim().slice(0, 120),
+            company_name: String(req.body?.companyName || '').trim().slice(0, 140),
+            job_role: String(req.body?.jobRole || '').trim().slice(0, 120),
+            phone: String(req.body?.phone || '').trim().slice(0, 40),
+            country: String(req.body?.country || '').trim().slice(0, 80),
+            company_address: String(req.body?.companyAddress || '').trim().slice(0, 200),
+          },
+        }),
+      });
+      const data: any = await safeParseResponseJson(resp);
+      if (!resp.ok) {
+        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 400).json({
+          error: data?.error_description || data?.msg || data?.message || 'Unable to create account.',
+        });
+      }
+      const hasSession = Boolean(data?.access_token && data?.refresh_token);
+      return res.status(201).json({
+        session: hasSession
+          ? { access_token: data.access_token, refresh_token: data.refresh_token }
+          : null,
+        user: data?.user || (data?.id ? data : null),
+        needsConfirmation: !hasSession,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'creating account');
+    }
+  });
+
+  app.post('/api/auth/reset-password', authIpLimiter, authEmailLimiter, async (req, res) => {
+    try {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+        return res.status(503).json({ error: 'Supabase authentication is not configured on this server.' });
+      }
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Please provide a valid email address.' });
+      }
+      const { httpBase } = getBaseUrls(req);
+      const resp = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(httpBase)}`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email }),
+      });
+      const data: any = await safeParseResponseJson(resp);
+      if (!resp.ok) {
+        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 400).json({
+          error: data?.error_description || data?.msg || data?.message || 'Unable to send password reset email.',
+        });
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      sendJsonError(res, err, 'resetting password');
+    }
+  });
+
   // Healthcheck
   app.get('/api/health', async (_req, res) => {
-    let supabaseHost = 'unknown';
-    try {
-      supabaseHost = new URL(SUPABASE_URL).host;
-    } catch {
-      // ignore invalid URL
+    const { serviceRoleKey } = getSupabaseConfig();
+    const healthApiKey = serviceRoleKey || SUPABASE_ANON_KEY;
+    const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+    let supabaseHost = 'unconfigured';
+    if (SUPABASE_URL) {
+      try {
+        supabaseHost = new URL(SUPABASE_URL).host;
+      } catch {
+        supabaseHost = 'invalid';
+      }
     }
 
     const tableChecks: Record<string, string> = {
       profiles:
         'id,name,email,role,plan,token_balance,purchased_tokens,bio,profession,interests,goals,onboarding_completed,team_members,trial_start_date,company_name,job_role,phone,country,company_address',
+      user_token_accounts: 'user_id,plan,monthly_free_remaining,purchased_tokens,total_tokens_consumed',
+      token_transactions: 'id,user_id,kind,tokens_delta,external_ref,created_at',
       conversations: 'id,user_id,title,source_lang,target_lang,tone,created_at',
       chat_messages:
         'id,conversation_id,role,originalText,translation,rating,attachments,groundingSources,imageURL,originalAudioFileName,isOfflineTranslation,created_at',
       library_items: 'id,type,text,source,target,tone,meaning,audioUrl,created_at',
       scheduled_meetings: 'id,user_id,title,meeting_link,scheduled_at,created_at',
       meeting_summaries: 'id,user_id,meeting_link,file_name,transcript,summary,language,mode,created_at',
+      user_preferences: 'user_id,default_source_lang,default_target_lang,updated_at',
+      user_glossary_terms: 'id,user_id,source,target,created_at',
+      integration_webhooks: 'id,user_id,name,url,created_at',
+      contracts: 'id,user_id,title,status,signer_verified,created_at',
+      contract_signing_otps: 'id,contract_id,share_token,expires_at',
+      eval_runs: 'id,user_id,model_id,overall_score,created_at',
+      eval_reports: 'id,report_code,user_id,share_token,issued_at',
+      research_pipeline_runs: 'id,user_id,status,current_stage,updated_at',
+      contact_inquiries: 'id,name,email,created_at',
+      meeting_bots: 'bot_id,updated_at',
     };
 
     const schema: Record<string, { ok: boolean; error?: string }> = {};
-    await Promise.all(
-      Object.entries(tableChecks).map(async ([table, cols]) => {
-        try {
-          const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=${cols}&limit=1`, {
-            headers: { apikey: SUPABASE_ANON_KEY },
-          });
-          if (r.ok) {
-            schema[table] = { ok: true };
-          } else {
-            const errBody: any = await r.json().catch(() => ({}));
-            schema[table] = { ok: false, error: errBody?.message || `HTTP ${r.status}` };
+    if (!SUPABASE_URL || !healthApiKey) {
+      for (const table of Object.keys(tableChecks)) {
+        schema[table] = { ok: false, error: 'Supabase credentials are not configured.' };
+      }
+    } else {
+      await Promise.all(
+        Object.entries(tableChecks).map(async ([table, cols]) => {
+          try {
+            const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=${cols}&limit=1`, {
+              headers: {
+                apikey: healthApiKey,
+                Authorization: `Bearer ${healthApiKey}`,
+              },
+            });
+            if (r.ok) {
+              schema[table] = { ok: true };
+            } else {
+              const errBody: any = await r.json().catch(() => ({}));
+              schema[table] = { ok: false, error: errBody?.message || `HTTP ${r.status}` };
+            }
+          } catch (err: any) {
+            schema[table] = { ok: false, error: err?.message || 'Request failed' };
           }
-        } catch (err: any) {
-          schema[table] = { ok: false, error: err?.message || 'Request failed' };
-        }
-      })
-    );
+        })
+      );
+    }
 
     const schemaReady = Object.values(schema).every((s) => s.ok);
+    const otpEmailConfigured = Boolean(
+      (process.env.RESEND_API_KEY || '').trim() ||
+        (process.env.SENDGRID_API_KEY || '').trim() ||
+        (process.env.POSTMARK_SERVER_TOKEN || '').trim() ||
+        (process.env.OTP_EMAIL_WEBHOOK_URL || '').trim()
+    );
     res.json({
       ok: true,
       aiProviders: getAiProvidersStatus(),
+      security: {
+        adminDirectoryReady: Boolean(serviceRoleKey),
+        otpEmailConfigured,
+      },
       supabase: {
+        configured: supabaseConfigured,
         host: supabaseHost,
         fromEnv: SUPABASE_FROM_ENV,
         schemaReady,
@@ -1317,7 +1696,7 @@ async function startServer() {
     return true;
   }
 
-  app.post('/api/contact', (req, res) => {
+  app.post('/api/contact', async (req, res) => {
     try {
       if (!checkPublicRateLimit(req, 'contact', 10, 60_000)) {
         return res.status(429).json({ error: 'Too many contact submissions. Please wait a minute and retry.' });
@@ -1336,7 +1715,7 @@ async function startServer() {
         return res.status(400).json({ error: 'Message must be between 5 and 5,000 characters.' });
       }
       const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim() || null;
-      const saved = createContactInquiry({ name, company, email, message, ipAddress: clientIp });
+      const saved = await createContactInquiry({ name, company, email, message, ipAddress: clientIp });
       res.status(201).json({ ok: true, inquiryId: saved.id, createdAt: saved.createdAt });
     } catch (err) {
       sendJsonError(res, err, 'saving contact inquiry');
@@ -1439,22 +1818,22 @@ Source Text: "${text}"`;
     });
   });
 
-  app.get('/api/billing/wallet', async (req, res) => {
+  app.get('/api/billing/wallet', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
       const limitParam = Math.min(100, Math.max(10, Number(req.query?.limit) || 50));
-      const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
-      const transactions = getTokenTransactions(wallet.userId, limitParam);
+      const wallet = await getOrCreateWalletPg(resolved.user.userId, resolved.user.email, resolved.user.jwt);
+      const transactions = await getTokenTransactionsPg(wallet.userId, limitParam, resolved.user.jwt);
       res.json({ wallet, transactions });
     } catch (err) {
       sendJsonError(res, err, 'loading token wallet');
     }
   });
 
-  app.post('/api/billing/stripe/create-session', async (req, res) => {
+  app.post('/api/billing/stripe/create-session', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -1522,7 +1901,7 @@ Source Text: "${text}"`;
     }
   });
 
-  app.post('/api/billing/stripe/verify-session', async (req, res) => {
+  app.post('/api/billing/stripe/verify-session', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -1571,7 +1950,7 @@ Source Text: "${text}"`;
       }
 
       const tokens = packs * TOKENS_PER_PACK;
-      const result = creditPurchasedTokens({
+      const result = await creditPurchasedTokensPg({
         userId: resolved.user.userId,
         email: resolved.user.email,
         tokens,
@@ -1581,7 +1960,6 @@ Source Text: "${text}"`;
         description: `Stripe Checkout: +${tokens.toLocaleString()} tokens ($${(paidCents / 100).toFixed(2)})`,
       });
 
-      await syncProfileToSupabase(resolved.user.jwt, resolved.user.userId, result.wallet);
       res.json({
         ok: true,
         alreadyProcessed: result.alreadyProcessed,
@@ -1593,7 +1971,7 @@ Source Text: "${text}"`;
     }
   });
 
-  app.post('/api/billing/paypal/create-order', async (req, res) => {
+  app.post('/api/billing/paypal/create-order', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -1653,7 +2031,7 @@ Source Text: "${text}"`;
     }
   });
 
-  app.post('/api/billing/paypal/capture-order', async (req, res) => {
+  app.post('/api/billing/paypal/capture-order', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -1714,7 +2092,7 @@ Source Text: "${text}"`;
       }
 
       const tokens = packs * TOKENS_PER_PACK;
-      const result = creditPurchasedTokens({
+      const result = await creditPurchasedTokensPg({
         userId: resolved.user.userId,
         email: resolved.user.email,
         tokens,
@@ -1724,7 +2102,6 @@ Source Text: "${text}"`;
         description: `PayPal Checkout: +${tokens.toLocaleString()} tokens ($${(paidCents / 100).toFixed(2)})`,
       });
 
-      await syncProfileToSupabase(resolved.user.jwt, resolved.user.userId, result.wallet);
       res.json({
         ok: true,
         alreadyProcessed: result.alreadyProcessed,
@@ -1743,8 +2120,10 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const preferences = getOrCreateUserPreferences(resolved.user.userId);
-      const glossary = listGlossaryTerms(resolved.user.userId);
+      const [preferences, glossary] = await Promise.all([
+        getOrCreateUserPreferences(resolved.user.userId),
+        listGlossaryTerms(resolved.user.userId),
+      ]);
       res.json({ preferences, glossary });
     } catch (err) {
       sendJsonError(res, err, 'loading profile preferences');
@@ -1757,7 +2136,7 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const preferences = saveUserPreferences(resolved.user.userId, req.body || {});
+      const preferences = await saveUserPreferences(resolved.user.userId, req.body || {});
       res.json({ preferences });
     } catch (err) {
       sendJsonError(res, err, 'saving profile preferences');
@@ -1770,7 +2149,7 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      res.json({ glossary: listGlossaryTerms(resolved.user.userId) });
+      res.json({ glossary: await listGlossaryTerms(resolved.user.userId) });
     } catch (err) {
       sendJsonError(res, err, 'loading glossary');
     }
@@ -1788,7 +2167,7 @@ Source Text: "${text}"`;
       if (!source || (!lockVerbatim && !target)) {
         return res.status(400).json({ error: 'Provide both source term and target translation (or lock verbatim).' });
       }
-      const term = addGlossaryTerm(resolved.user.userId, {
+      const term = await addGlossaryTerm(resolved.user.userId, {
         source,
         target,
         lockVerbatim,
@@ -1806,7 +2185,7 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const deleted = deleteGlossaryTerm(resolved.user.userId, String(req.params.id));
+      const deleted = await deleteGlossaryTerm(resolved.user.userId, String(req.params.id));
       res.json({ ok: deleted });
     } catch (err) {
       sendJsonError(res, err, 'deleting glossary term');
@@ -1819,12 +2198,14 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const wallet = getOrCreateWallet(resolved.user.userId, resolved.user.email);
-      const transactions = getTokenTransactions(wallet.userId, 100);
-      const preferences = getOrCreateUserPreferences(resolved.user.userId);
-      const glossary = listGlossaryTerms(resolved.user.userId);
-      const customLibrary = listCustomLibraryItems(resolved.user.userId);
-      const bookmarks = listLibraryBookmarks(resolved.user.userId);
+      const wallet = await getOrCreateWalletPg(resolved.user.userId, resolved.user.email, resolved.user.jwt);
+      const [transactions, preferences, glossary, customLibrary, bookmarks] = await Promise.all([
+        getTokenTransactionsPg(wallet.userId, 100, resolved.user.jwt),
+        getOrCreateUserPreferences(resolved.user.userId),
+        listGlossaryTerms(resolved.user.userId),
+        listCustomLibraryItems(resolved.user.userId),
+        listLibraryBookmarks(resolved.user.userId),
+      ]);
       res.json({
         exportedAt: new Date().toISOString(),
         wallet,
@@ -1846,8 +2227,10 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const bookmarks = listLibraryBookmarks(resolved.user.userId);
-      const customItems = listCustomLibraryItems(resolved.user.userId);
+      const [bookmarks, customItems] = await Promise.all([
+        listLibraryBookmarks(resolved.user.userId),
+        listCustomLibraryItems(resolved.user.userId),
+      ]);
       res.json({ bookmarks, customItems });
     } catch (err) {
       sendJsonError(res, err, 'loading library workspace');
@@ -1864,7 +2247,7 @@ Source Text: "${text}"`;
       if (!itemKey) {
         return res.status(400).json({ error: 'Item key is required.' });
       }
-      const result = toggleLibraryBookmark(resolved.user.userId, itemKey);
+      const result = await toggleLibraryBookmark(resolved.user.userId, itemKey);
       res.json(result);
     } catch (err) {
       sendJsonError(res, err, 'toggling library bookmark');
@@ -1882,7 +2265,7 @@ Source Text: "${text}"`;
       if (!text || !meaning) {
         return res.status(400).json({ error: 'Phrase text and meaning/context are required.' });
       }
-      const item = createCustomLibraryItem(resolved.user.userId, {
+      const item = await createCustomLibraryItem(resolved.user.userId, {
         type: req.body?.type || 'Phrase',
         text,
         source: req.body?.source || 'English',
@@ -1903,7 +2286,7 @@ Source Text: "${text}"`;
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const ok = deleteCustomLibraryItem(resolved.user.userId, String(req.params.id));
+      const ok = await deleteCustomLibraryItem(resolved.user.userId, String(req.params.id));
       res.json({ ok });
     } catch (err) {
       sendJsonError(res, err, 'deleting custom library entry');
@@ -1921,13 +2304,19 @@ Source Text: "${text}"`;
       }
       const { httpBase, wsBase } = getBaseUrls(req);
       const userId = resolved.user.userId;
+      const [apiKeys, webhooks, connectors, deliveryLogs] = await Promise.all([
+        resolved.user.isDemo ? Promise.resolve([]) : listApiKeys(userId),
+        resolved.user.isDemo ? Promise.resolve([]) : listIntegrationWebhooks(userId),
+        listIntegrationConnectors(userId),
+        listIntegrationDeliveryLogs(userId, 25),
+      ]);
       res.json({
         isDemo: resolved.user.isDemo,
         apiBaseUrl: httpBase,
-        apiKeys: resolved.user.isDemo ? [] : listApiKeys(userId),
-        webhooks: resolved.user.isDemo ? [] : listIntegrationWebhooks(userId),
-        connectors: listIntegrationConnectors(userId),
-        deliveryLogs: listIntegrationDeliveryLogs(userId, 25),
+        apiKeys,
+        webhooks,
+        connectors,
+        deliveryLogs,
         meetingBaas: {
           configured: Boolean(getMeetingBaasKey()),
           webhookEndpoint: `${httpBase}/api/meeting-agent/webhook`,
@@ -1959,7 +2348,7 @@ Source Text: "${text}"`;
       const scopes = Array.isArray(req.body?.scopes)
         ? req.body.scopes.map((s: any) => String(s))
         : ['translate', 'strategy', 'analyze'];
-      const created = createApiKey(resolved.user.userId, resolved.user.email, name, scopes);
+      const created = await createApiKey(resolved.user.userId, resolved.user.email, name, scopes);
       res.status(201).json(created);
     } catch (err) {
       sendJsonError(res, err, 'creating API key');
@@ -1975,7 +2364,7 @@ Source Text: "${text}"`;
       if (resolved.user.isDemo) {
         return res.status(401).json({ error: 'Sign in required.' });
       }
-      const ok = revokeApiKey(resolved.user.userId, String(req.params.id));
+      const ok = await revokeApiKey(resolved.user.userId, String(req.params.id));
       res.json({ ok });
     } catch (err) {
       sendJsonError(res, err, 'revoking API key');
@@ -2004,7 +2393,7 @@ Source Text: "${text}"`;
       if (events.length === 0) {
         return res.status(400).json({ error: 'Select at least one subscribed event.' });
       }
-      const created = createIntegrationWebhook(resolved.user.userId, {
+      const created = await createIntegrationWebhook(resolved.user.userId, {
         name,
         url: safeUrl.toString(),
         events,
@@ -2024,7 +2413,7 @@ Source Text: "${text}"`;
       if (resolved.user.isDemo) {
         return res.status(401).json({ error: 'Sign in required.' });
       }
-      const ok = toggleIntegrationWebhook(resolved.user.userId, String(req.params.id), Boolean(req.body?.enabled));
+      const ok = await toggleIntegrationWebhook(resolved.user.userId, String(req.params.id), Boolean(req.body?.enabled));
       res.json({ ok });
     } catch (err) {
       sendJsonError(res, err, 'updating webhook');
@@ -2040,7 +2429,7 @@ Source Text: "${text}"`;
       if (resolved.user.isDemo) {
         return res.status(401).json({ error: 'Sign in required.' });
       }
-      const ok = deleteIntegrationWebhook(resolved.user.userId, String(req.params.id));
+      const ok = await deleteIntegrationWebhook(resolved.user.userId, String(req.params.id));
       res.json({ ok });
     } catch (err) {
       sendJsonError(res, err, 'deleting webhook');
@@ -2056,7 +2445,7 @@ Source Text: "${text}"`;
       if (resolved.user.isDemo) {
         return res.status(401).json({ error: 'Sign in required to send live webhook pings.' });
       }
-      const hook = getRawWebhookForTest(resolved.user.userId, String(req.params.id));
+      const hook = await getRawWebhookForTest(resolved.user.userId, String(req.params.id));
       if (!hook) {
         return res.status(404).json({ error: 'Webhook endpoint not found.' });
       }
@@ -2102,9 +2491,9 @@ Source Text: "${text}"`;
       const latencyMs = Date.now() - startedAt;
 
       if (statusCode !== null) {
-        updateWebhookDeliveryStatus(hook.id, statusCode);
+        await updateWebhookDeliveryStatus(hook.id, statusCode);
       }
-      const log = appendIntegrationDeliveryLog({
+      const log = await appendIntegrationDeliveryLog({
         userId: resolved.user.userId,
         targetType: 'webhook',
         targetName: hook.name,
@@ -2142,7 +2531,7 @@ Source Text: "${text}"`;
         }
       }
 
-      const connector = upsertIntegrationConnector(resolved.user.userId, {
+      const connector = await upsertIntegrationConnector(resolved.user.userId, {
         provider,
         enabled: Boolean(req.body?.enabled),
         workspaceLabel: req.body?.workspaceLabel,
@@ -2167,11 +2556,11 @@ Source Text: "${text}"`;
         return res.status(400).json({ error: 'Unsupported connector provider.' });
       }
 
-      const rawUrl = getRawConnectorWebhookUrl(resolved.user.userId, provider);
+      const rawUrl = await getRawConnectorWebhookUrl(resolved.user.userId, provider);
       if (!rawUrl) {
         const msg = 'Configuration verified (add an incoming webhook URL to test live dispatch)';
-        recordConnectorTestStatus(resolved.user.userId, provider, msg);
-        const log = appendIntegrationDeliveryLog({
+        await recordConnectorTestStatus(resolved.user.userId, provider, msg);
+        const log = await appendIntegrationDeliveryLog({
           userId: resolved.user.userId,
           targetType: 'connector',
           targetName: provider,
@@ -2216,8 +2605,8 @@ Source Text: "${text}"`;
       }
       const latencyMs = Date.now() - startedAt;
 
-      recordConnectorTestStatus(resolved.user.userId, provider, summary);
-      const log = appendIntegrationDeliveryLog({
+      await recordConnectorTestStatus(resolved.user.userId, provider, summary);
+      const log = await appendIntegrationDeliveryLog({
         userId: resolved.user.userId,
         targetType: 'connector',
         targetName: provider,
@@ -2881,10 +3270,10 @@ Source Text: "${text}"`;
         String(req.headers['svix-id'] || '') ||
         String(req.body?.data?.event_id || '');
       if (idempotencyKey) {
-        if (isWebhookIdProcessed(idempotencyKey)) {
+        if (await isWebhookIdProcessed(idempotencyKey)) {
           return res.status(200).json({ ok: true, deduplicated: true });
         }
-        markWebhookIdProcessed(idempotencyKey);
+        await markWebhookIdProcessed(idempotencyKey);
       }
 
       await processMeetingBaasEvent(req.body, 'webhook');
@@ -3145,7 +3534,7 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
     const hostSnapshot = getStudioHostSnapshot();
 
     const evalPackKey = `studio-${params.studioMode}-${params.targetLang}`.toLowerCase();
-    const priorRuns = listUserEvalRuns(params.userId, 15).filter((r) => r.packId === evalPackKey);
+    const priorRuns = (await listUserEvalRuns(params.userId, 15)).filter((r) => r.packId === evalPackKey);
     const priorAverageScore =
       priorRuns.length > 0
         ? Number((priorRuns.reduce((sum, r) => sum + r.overallScore, 0) / priorRuns.length).toFixed(1))
@@ -3161,7 +3550,7 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
 
     const africanContextScore = Number(((culturalAuthenticity + linguisticPrecision) / 2).toFixed(1));
     const qualityPerDollar = Number((overallScore / Math.max(0.05, costPer1kRequestsUsd)).toFixed(1));
-    const savedRun = saveEvalRunRecord({
+    const savedRun = await saveEvalRunRecord({
       userId: params.userId,
       title: `Studio ${params.studioMode}: ${params.sourceLang} → ${params.targetLang} (${params.targetRegion || 'General'})`,
       mode: 'continuous',
@@ -3232,7 +3621,7 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
     });
 
     if (driftDetected && driftMessage) {
-      createEvalDriftAlert({
+      await createEvalDriftAlert({
         userId: params.userId,
         pipelineId: null,
         pipelineName: `Localization Studio (${params.targetLang})`,
@@ -3246,7 +3635,7 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
       });
     }
 
-    const report = createVerifiableEvalReport({
+    const report = await createVerifiableEvalReport({
       userId: params.userId,
       runId: savedRun.id,
       title: `Localization Authenticity Certificate · ${params.targetLang} (${params.targetRegion || 'General'})`,
@@ -3301,7 +3690,7 @@ Be calibrated and evidence-driven. Check cultural pragmatics, honorifics, diacri
   }
 
   // --- LOCALIZATION STUDIO & CONTENT ROUTES (SERVER-SIDE WITH BUILT-IN AUTHENTICITY EVALUATION) ---
-  app.post('/api/gemini/translate', async (req, res) => {
+  app.post('/api/gemini/translate', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '15mb' }), async (req, res) => {
     try {
       const {
         text,
@@ -3384,14 +3773,14 @@ Source Text: "${text}"`;
         outputTokens,
       });
 
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Translation (${sourceLang} → ${targetLang})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Translation (${sourceLang} → ${targetLang})`, res, meter.requestRef))) return;
       res.json({ ...parsed, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'translating');
     }
   });
 
-  app.post('/api/gemini/batch-translate', async (req, res) => {
+  app.post('/api/gemini/batch-translate', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     try {
       const {
         texts,
@@ -3473,7 +3862,7 @@ Texts: ${JSON.stringify(texts)}`;
         outputTokens,
       });
 
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Batch translation (${Array.isArray(texts) ? texts.length : 1} items)`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Batch translation (${Array.isArray(texts) ? texts.length : 1} items)`, res, meter.requestRef))) return;
       res.json({ items, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'batch translating');
@@ -3481,7 +3870,7 @@ Texts: ${JSON.stringify(texts)}`;
   });
 
   // --- LOCALIZATION STUDIO: EXTRACT TEXT FROM PDF / WORD DOCUMENTS ---
-  app.post('/api/studio/extract-document', async (req, res) => {
+  app.post('/api/studio/extract-document', requireAuthMiddleware, uploadIpLimiter, uploadUserLimiter, express.json({ limit: '28mb' }), async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -3527,7 +3916,7 @@ Texts: ${JSON.stringify(texts)}`;
   });
 
   // --- LOCALIZATION STUDIO: MULTI-MARKET ROLLOUT & STRATEGY BRIEF ---
-  app.post('/api/studio/strategy', async (req, res) => {
+  app.post('/api/studio/strategy', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     try {
       const {
         text,
@@ -3666,14 +4055,14 @@ Return structured JSON with:
         outputTokens,
       });
 
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Localization Studio rollout (${marketSpecs.length} markets)`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Localization Studio rollout (${marketSpecs.length} markets)`, res, meter.requestRef))) return;
       res.json({ ...parsed, authenticityEvaluation });
     } catch (err) {
       sendJsonError(res, err, 'generating localization strategy');
     }
   });
 
-  app.post('/api/gemini/localize-email', async (req, res) => {
+  app.post('/api/gemini/localize-email', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     try {
       const { subject, body, targetLang, tone, context, targetRegion } = req.body;
       if (!String(body || '').trim() && !String(subject || '').trim()) {
@@ -3696,14 +4085,14 @@ Return JSON: { subject, body, culturalTips }.`;
         responseSchema: emailLocalizationSchema,
       });
       const parsed = JSON.parse(aiRes.text || '{}');
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Email localization (${targetLang})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Email localization (${targetLang})`, res, meter.requestRef))) return;
       res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'localizing email');
     }
   });
 
-  app.post('/api/gemini/tts', async (req, res) => {
+  app.post('/api/gemini/tts', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     try {
       const { text, voiceName = 'Kore' } = req.body;
       if (!String(text || '').trim()) {
@@ -3719,14 +4108,14 @@ Return JSON: { subject, body, culturalTips }.`;
       if (!audioBase64) {
         return res.status(502).json({ error: 'Speech synthesis did not return audio output.' });
       }
-      if (!finalizeTokenCharge(meter.user, meter.cost, 'Text-to-speech synthesis', res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, 'Text-to-speech synthesis', res, meter.requestRef))) return;
       res.json({ audioBase64 });
     } catch (err) {
       sendJsonError(res, err, 'generating speech');
     }
   });
 
-  app.post('/api/gemini/transcribe', async (req, res) => {
+  app.post('/api/gemini/transcribe', requireAuthMiddleware, uploadIpLimiter, uploadUserLimiter, express.json({ limit: '25mb' }), async (req, res) => {
     try {
       const { mimeType, data, style = 'normal' } = req.body;
       if (!String(mimeType || '').trim() || !String(data || '').trim()) {
@@ -3740,14 +4129,14 @@ Return JSON: { subject, body, culturalTips }.`;
         data: String(data),
         style: String(style || 'normal'),
       });
-      if (!finalizeTokenCharge(meter.user, meter.cost, 'Audio transcription', res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, 'Audio transcription', res, meter.requestRef))) return;
       res.json({ text });
     } catch (err) {
       sendJsonError(res, err, 'transcribing audio');
     }
   });
 
-  app.post('/api/gemini/translate-script', async (req, res) => {
+  app.post('/api/gemini/translate-script', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const { scriptText, sourceLang, targetLang, tone, targetRegion } = req.body;
       if (!String(scriptText || '').trim()) {
@@ -3760,14 +4149,14 @@ Return JSON: { subject, body, culturalTips }.`;
       const prompt = `Translate script from ${sourceLang} to ${targetLang} (${tone}). ${regionPrompt} Keep screenplay formatting, adapt for regional cultural resonance while preserving plot points.\nText:\n${scriptText}`;
       const aiRes = await generateWithFallback({ prompt });
       const text = aiRes.text || '';
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Script translation (${sourceLang} → ${targetLang})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Script translation (${sourceLang} → ${targetLang})`, res, meter.requestRef))) return;
       res.json({ text });
     } catch (err) {
       sendJsonError(res, err, 'translating script');
     }
   });
 
-  app.post('/api/gemini/translate-book-chunk', async (req, res) => {
+  app.post('/api/gemini/translate-book-chunk', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const { chunkText, chunkIndex, totalChunks, sourceLang, targetLang, tone, config } = req.body;
       if (!String(chunkText || '').trim()) {
@@ -3797,7 +4186,7 @@ Return valid JSON matching schema.`;
         responseSchema: bookTranslationSchema,
       });
       const parsed = JSON.parse(aiRes.text || '{}');
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Book translation chunk (${chunkIndex + 1}/${totalChunks})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Book translation chunk (${chunkIndex + 1}/${totalChunks})`, res, meter.requestRef))) return;
       res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'translating book chunk');
@@ -3805,7 +4194,7 @@ Return valid JSON matching schema.`;
   });
 
   // MEETING INSIGHTS: Free forever & does not consume user tokens
-  app.post('/api/gemini/summarize-meeting', async (req, res) => {
+  app.post('/api/gemini/summarize-meeting', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) {
@@ -3854,7 +4243,7 @@ Transcript:
     }
   });
 
-  app.post('/api/gemini/script-analysis', async (req, res) => {
+  app.post('/api/gemini/script-analysis', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const { tool, scriptText, translatedText, sourceLang, targetLang } = req.body;
       if (!String(scriptText || '').trim()) {
@@ -4002,7 +4391,7 @@ Transcript:
         responseSchema,
       });
       const parsed = JSON.parse(aiRes.text || '{}');
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Script analysis (${tool})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Script analysis (${tool})`, res, meter.requestRef))) return;
       res.json(parsed);
     } catch (err) {
       sendJsonError(res, err, 'analyzing script');
@@ -4039,10 +4428,7 @@ Transcript:
     return trimmed;
   }
 
-  function getClientIp(req: express.Request): string {
-    const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    return xff || req.socket?.remoteAddress || 'unknown';
-  }
+  // Client IP helper hoisted above rate limiters.
 
   app.get('/api/contracts/jurisdictions', (_req, res) => {
     res.json({ total: AFRICAN_JURISDICTIONS.length, jurisdictions: AFRICAN_JURISDICTIONS });
@@ -4052,7 +4438,7 @@ Transcript:
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
-      const analytics = getContractsAnalytics(resolved.user.userId);
+      const analytics = await getContractsAnalytics(resolved.user.userId);
       res.json(analytics);
     } catch (err) {
       sendJsonError(res, err, 'computing contract analytics');
@@ -4067,7 +4453,7 @@ Transcript:
       const q = String(req.query?.q || '').trim().toLowerCase();
       const jur = String(req.query?.jurisdiction || '').trim().toUpperCase();
 
-      let list = listUserContracts(resolved.user.userId, box);
+      let list = await listUserContracts(resolved.user.userId, box);
       if (jur) {
         list = list.filter((c) => c.jurisdictionCode.toUpperCase() === jur);
       }
@@ -4088,7 +4474,7 @@ Transcript:
     }
   });
 
-  app.post('/api/contracts', async (req, res) => {
+  app.post('/api/contracts', requireAuthMiddleware, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
@@ -4097,7 +4483,7 @@ Transcript:
         AFRICAN_JURISDICTIONS.find((j) => j.code === String(b.jurisdictionCode || 'NG').toUpperCase()) ||
         AFRICAN_JURISDICTIONS[0];
 
-      const created = createContractRecord({
+      const created = await createContractRecord({
         userId: resolved.user.userId,
         ownerEmail: resolved.user.email,
         title: String(b.title || `${b.contractType || 'Commercial Agreement'} — ${jur.name}`),
@@ -4120,7 +4506,7 @@ Transcript:
     }
   });
 
-  app.post('/api/contracts/generate', async (req, res) => {
+  app.post('/api/contracts/generate', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     try {
       const b = req.body || {};
       const jur =
@@ -4186,7 +4572,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       });
 
       const parsed = JSON.parse(aiRes.text || '{}');
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Generate ${jur.name} ${contractType}`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Generate ${jur.name} ${contractType}`, res, meter.requestRef))) return;
 
       const clauses = Array.isArray(parsed.clauses)
         ? parsed.clauses.map((c: any, idx: number) => ({
@@ -4196,7 +4582,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
           }))
         : [];
 
-      const created = createContractRecord({
+      const created = await createContractRecord({
         userId: meter.user.userId,
         ownerEmail: meter.user.email,
         title: String(parsed.title || `${contractType} — ${jur.name}`),
@@ -4226,7 +4612,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
       const rawToken = extractContractTokenFromInput(String(req.body?.tokenOrUrl || req.body?.token || ''));
       if (rawToken) {
-        const imported = receiveContractByTokenIntoInbox(resolved.user.userId, resolved.user.email, rawToken);
+        const imported = await receiveContractByTokenIntoInbox(resolved.user.userId, resolved.user.email, rawToken);
         if (!imported) {
           return res.status(404).json({ error: 'No active shared contract was found for that link or token.' });
         }
@@ -4237,7 +4623,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
         const jur =
           AFRICAN_JURISDICTIONS.find((j) => j.code === String(req.body?.jurisdictionCode || 'KE').toUpperCase()) ||
           AFRICAN_JURISDICTIONS.find((j) => j.code === 'KE')!;
-        const inbound = createContractRecord({
+        const inbound = await createContractRecord({
           userId: resolved.user.userId,
           ownerEmail: 'legal@savannahpartners.co.ke',
           title: `East Africa Market Distribution Agreement — ${jur.name}`,
@@ -4281,10 +4667,110 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
-  app.get('/api/contracts/public/:token', (req, res) => {
+  async function sendTransactionalOtpEmail(params: {
+    to: string;
+    contractTitle: string;
+    otpCode: string;
+    expiresInMinutes: number;
+  }): Promise<void> {
+    const fromEmail = (process.env.EMAIL_FROM || 'no-reply@olho.ai').trim();
+    const subject = `Olho AI Verification Code (${params.otpCode}) — ${params.contractTitle}`;
+    const text = `Your one-time verification code to sign "${params.contractTitle}" is ${params.otpCode}. It expires in ${params.expiresInMinutes} minutes. If you did not request this code, you can ignore this email.`;
+    const html = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;color:#171B1C">
+      <h2 style="margin:0 0 12px">Contract Signing Verification Code</h2>
+      <p>Use this one-time code to verify your email address before executing <strong>${params.contractTitle.replace(/[<>&]/g, '')}</strong>:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:14px 18px;background:#F2EFE8;border-radius:10px;display:inline-block;margin:12px 0">${params.otpCode}</div>
+      <p style="color:#5C5447;font-size:13px">This code expires in ${params.expiresInMinutes} minutes.</p>
+    </div>`;
+
+    const resendKey = (process.env.RESEND_API_KEY || '').trim();
+    if (resendKey) {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ from: fromEmail, to: [params.to], subject, html, text }),
+      });
+      if (!resp.ok) {
+        const errBody: any = await safeParseResponseJson(resp);
+        throw Object.assign(new Error(errBody?.message || `Email delivery failed (${resp.status}).`), { status: 502 });
+      }
+      return;
+    }
+
+    const sendgridKey = (process.env.SENDGRID_API_KEY || '').trim();
+    if (sendgridKey) {
+      const resp = await fetch('https://api.sendgrid.com/v3/mail/send', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${sendgridKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          personalizations: [{ to: [{ email: params.to }] }],
+          from: { email: fromEmail },
+          subject,
+          content: [
+            { type: 'text/plain', value: text },
+            { type: 'text/html', value: html },
+          ],
+        }),
+      });
+      if (!resp.ok) {
+        const errBody: any = await safeParseResponseJson(resp);
+        throw Object.assign(new Error(errBody?.errors?.[0]?.message || `Email delivery failed (${resp.status}).`), { status: 502 });
+      }
+      return;
+    }
+
+    const postmarkToken = (process.env.POSTMARK_SERVER_TOKEN || '').trim();
+    if (postmarkToken) {
+      const resp = await fetch('https://api.postmarkapp.com/email', {
+        method: 'POST',
+        headers: {
+          'X-Postmark-Server-Token': postmarkToken,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ From: fromEmail, To: params.to, Subject: subject, HtmlBody: html, TextBody: text }),
+      });
+      if (!resp.ok) {
+        const errBody: any = await safeParseResponseJson(resp);
+        throw Object.assign(new Error(errBody?.Message || `Email delivery failed (${resp.status}).`), { status: 502 });
+      }
+      return;
+    }
+
+    const otpWebhookUrl = (process.env.OTP_EMAIL_WEBHOOK_URL || '').trim();
+    if (otpWebhookUrl) {
+      const safeWebhookUrl = validateOutboundIntegrationUrl(otpWebhookUrl);
+      if (!safeWebhookUrl) {
+        throw Object.assign(new Error('Configured OTP_EMAIL_WEBHOOK_URL is invalid.'), { status: 500 });
+      }
+      const resp = await fetch(safeWebhookUrl.toString(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ to: params.to, from: fromEmail, subject, text, html, contractTitle: params.contractTitle }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!resp.ok) {
+        throw Object.assign(new Error(`Email delivery webhook failed (${resp.status}).`), { status: 502 });
+      }
+      return;
+    }
+
+    throw Object.assign(
+      new Error('Email verification delivery is not configured on this server (set RESEND_API_KEY, SENDGRID_API_KEY, POSTMARK_SERVER_TOKEN, or OTP_EMAIL_WEBHOOK_URL).'),
+      { status: 503 }
+    );
+  }
+
+  app.get('/api/contracts/public/:token', publicReadLimiter, async (req, res) => {
     try {
       const token = String(req.params.token || '').trim();
-      const contract = getPublicContractByToken(token);
+      const contract = await getPublicContractByToken(token);
       if (!contract) {
         return res.status(404).json({ error: 'This contract link is invalid, expired, or has been revoked.' });
       }
@@ -4314,6 +4800,10 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
           signerTitle: contract.signerTitle,
           signerEmail: contract.signerEmail,
           signatureData: contract.signatureData,
+          signerIp: contract.signerIp,
+          signerVerified: contract.signerVerified,
+          signerVerifiedAt: contract.signerVerifiedAt,
+          signerVerificationMethod: contract.signerVerificationMethod,
           totalViews: contract.totalViews,
           uniqueViews: contract.uniqueViews,
           maxScrollPct: contract.maxScrollPct,
@@ -4324,7 +4814,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
-  app.post('/api/contracts/public/:token/track', (req, res) => {
+  app.post('/api/contracts/public/:token/track', publicReadLimiter, async (req, res) => {
     try {
       const token = String(req.params.token || '').trim();
       const rawType = String(req.body?.eventType || 'viewed');
@@ -4335,7 +4825,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       const ua = String(req.headers['user-agent'] || '');
       const visitorHash = crypto.createHash('sha256').update(`${ip}|${ua}`).digest('hex').slice(0, 24);
 
-      const updated = trackPublicContractInteraction({
+      const updated = await trackPublicContractInteraction({
         token,
         eventType,
         durationSeconds: Number(req.body?.durationSeconds || 0),
@@ -4360,14 +4850,43 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
-  app.post('/api/contracts/public/:token/sign', (req, res) => {
+  app.post('/api/contracts/public/:token/request-otp', publicOtpIpLimiter, publicOtpTargetLimiter, async (req, res) => {
     try {
       const token = String(req.params.token || '').trim();
-      const result = signPublicContract({
+      const otpResult = await createContractSigningOtp({
+        token,
+        signerEmail: String(req.body?.signerEmail || ''),
+        ipAddress: getClientIp(req),
+        userAgent: String(req.headers['user-agent'] || ''),
+      });
+      if (otpResult.ok === false) {
+        return res.status(otpResult.status).json({ error: otpResult.error });
+      }
+      await sendTransactionalOtpEmail({
+        to: otpResult.signerEmail,
+        contractTitle: otpResult.contractTitle,
+        otpCode: otpResult.otpCode,
+        expiresInMinutes: Math.round(otpResult.expiresInSeconds / 60),
+      });
+      res.json({
+        ok: true,
+        maskedEmail: otpResult.maskedEmail,
+        expiresInSeconds: otpResult.expiresInSeconds,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'sending contract verification code');
+    }
+  });
+
+  app.post('/api/contracts/public/:token/sign', publicSignIpLimiter, publicSignTargetLimiter, async (req, res) => {
+    try {
+      const token = String(req.params.token || '').trim();
+      const result = await signPublicContract({
         token,
         signerName: String(req.body?.signerName || ''),
         signerTitle: String(req.body?.signerTitle || ''),
         signerEmail: String(req.body?.signerEmail || ''),
+        otpCode: String(req.body?.otpCode || ''),
         signatureData: String(req.body?.signatureData || ''),
         ipAddress: getClientIp(req),
         userAgent: String(req.headers['user-agent'] || ''),
@@ -4381,10 +4900,10 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
-  app.post('/api/contracts/public/:token/decline', (req, res) => {
+  app.post('/api/contracts/public/:token/decline', publicSignIpLimiter, publicSignTargetLimiter, async (req, res) => {
     try {
       const token = String(req.params.token || '').trim();
-      const result = declinePublicContract({
+      const result = await declinePublicContract({
         token,
         signerName: String(req.body?.signerName || ''),
         reason: String(req.body?.reason || ''),
@@ -4404,21 +4923,21 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
-      const contract = getContractByIdForUser(resolved.user.userId, String(req.params.id));
+      const contract = await getContractByIdForUser(resolved.user.userId, String(req.params.id));
       if (!contract) return res.status(404).json({ error: 'Contract not found.' });
-      const events = listContractEvents(contract.id, 100);
+      const events = await listContractEvents(contract.id, 100);
       res.json({ contract: enrichContractWithShareUrl(req, contract), events });
     } catch (err) {
       sendJsonError(res, err, 'loading contract detail');
     }
   });
 
-  app.put('/api/contracts/:id', async (req, res) => {
+  app.put('/api/contracts/:id', requireAuthMiddleware, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
       const b = req.body || {};
-      const updated = updateContractRecord(
+      const updated = await updateContractRecord(
         resolved.user.userId,
         String(req.params.id),
         {
@@ -4454,7 +4973,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
-      const ok = deleteContractRecord(resolved.user.userId, String(req.params.id));
+      const ok = await deleteContractRecord(resolved.user.userId, String(req.params.id));
       if (!ok) return res.status(404).json({ error: 'Contract not found.' });
       res.json({ ok: true });
     } catch (err) {
@@ -4462,11 +4981,11 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
-  app.post('/api/contracts/:id/localize', async (req, res) => {
+  app.post('/api/contracts/:id/localize', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, express.json({ limit: '2mb' }), async (req, res) => {
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
-      const contract = getContractByIdForUser(resolved.user.userId, String(req.params.id));
+      const contract = await getContractByIdForUser(resolved.user.userId, String(req.params.id));
       if (!contract) return res.status(404).json({ error: 'Contract not found.' });
 
       const targetLanguage = String(req.body?.targetLanguage || 'Swahili').trim();
@@ -4509,9 +5028,9 @@ Return JSON with:
       });
 
       const parsed = JSON.parse(aiRes.text || '{}');
-      if (!finalizeTokenCharge(meter.user, meter.cost, `Localize contract (${targetLanguage})`, res)) return;
+      if (!(await finalizeTokenCharge(meter.user, meter.cost, `Localize contract (${targetLanguage})`, res, meter.requestRef))) return;
 
-      const updated = updateContractRecord(
+      const updated = await updateContractRecord(
         resolved.user.userId,
         contract.id,
         {
@@ -4537,7 +5056,7 @@ Return JSON with:
     try {
       const resolved = await resolveRequestUser(req);
       if (resolved.ok === false) return res.status(resolved.status).json({ error: resolved.error });
-      const updated = regenerateContractShareLink(resolved.user.userId, String(req.params.id), {
+      const updated = await regenerateContractShareLink(resolved.user.userId, String(req.params.id), {
         rotate: Boolean(req.body?.rotate),
         enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : true,
       });
@@ -4558,11 +5077,13 @@ Return JSON with:
       if (recipientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
         return res.status(400).json({ error: 'Please enter a valid counterparty email address.' });
       }
-      const result = sendContractToCounterparty(
+      const recipientUserId = recipientEmail ? await findSupabaseUserIdByEmail(recipientEmail) : null;
+      const result = await sendContractToCounterparty(
         resolved.user.userId,
         String(req.params.id),
         recipientName,
-        recipientEmail
+        recipientEmail,
+        recipientUserId
       );
       if (!result) return res.status(404).json({ error: 'Contract not found.' });
       const enriched = enrichContractWithShareUrl(req, result.contract);
@@ -4589,9 +5110,9 @@ Return JSON with:
   }
 
   // Public verification endpoint for Localization Studio authenticity certificates
-  app.get('/api/evaluations/verify/:token', (req, res) => {
+  app.get('/api/evaluations/verify/:token', publicReadLimiter, async (req, res) => {
     try {
-      const result = verifyPublicEvalReportByToken(String(req.params.token));
+      const result = await verifyPublicEvalReportByToken(String(req.params.token));
       if (!result) {
         return res.status(404).json({ error: 'Verification report token is invalid or disabled.' });
       }
@@ -4606,7 +5127,7 @@ Return JSON with:
   });
 
   // --- NEW FEATURE 2: DOCUMENT & FILE ANALYZER (gemini-4-hydrogen) ---
-  app.post('/api/docs/analyze', async (req, res) => {
+  app.post('/api/docs/analyze', requireAuthMiddleware, uploadIpLimiter, uploadUserLimiter, express.json({ limit: '25mb' }), async (req, res) => {
     try {
       const { fileName, mimeType, base64Data, mode = 'summary', question = '', targetLang = 'English' } = req.body;
       if (!base64Data || !mimeType) {
@@ -4716,7 +5237,7 @@ Ground all claims strictly in the attached document. If information is absent fr
           parsed = JSON.parse(aiRes.text || '{}');
         }
 
-        if (!finalizeTokenCharge(meter.user, meter.cost, `Document Analyzer (${fileName || mode})`, res)) return;
+        if (!(await finalizeTokenCharge(meter.user, meter.cost, `Document Analyzer (${fileName || mode})`, res, meter.requestRef))) return;
         res.json(parsed);
       } finally {
         if (uploadedFileName) {
@@ -4774,7 +5295,7 @@ Ground all claims strictly in the attached document. If information is absent fr
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const runs = listUserResearchPipelineRuns(resolved.user.userId, 25);
+      const runs = await listUserResearchPipelineRuns(resolved.user.userId, 25);
       res.json({ runs });
     } catch (err) {
       sendJsonError(res, err, 'listing research pipeline runs');
@@ -4787,7 +5308,7 @@ Ground all claims strictly in the attached document. If information is absent fr
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const run = getResearchPipelineRunById(resolved.user.userId, String(req.params.id));
+      const run = await getResearchPipelineRunById(resolved.user.userId, String(req.params.id));
       if (!run) {
         return res.status(404).json({ error: 'Research pipeline run not found.' });
       }
@@ -4803,14 +5324,14 @@ Ground all claims strictly in the attached document. If information is absent fr
       if (resolved.ok === false) {
         return res.status(resolved.status).json({ error: resolved.error });
       }
-      const ok = deleteResearchPipelineRun(resolved.user.userId, String(req.params.id));
+      const ok = await deleteResearchPipelineRun(resolved.user.userId, String(req.params.id));
       res.json({ ok });
     } catch (err) {
       sendJsonError(res, err, 'deleting research pipeline run');
     }
   });
 
-  app.post('/api/research-pipeline/stream', async (req, res) => {
+  app.post('/api/research-pipeline/stream', requireAuthMiddleware, aiIpLimiter, aiUserLimiter, async (req, res) => {
     const rawQuestion = String(req.body?.question || '').trim();
     const region = String(req.body?.region || 'Pan-African').trim().slice(0, 100) || 'Pan-African';
     const disciplinaryLens =
@@ -4877,7 +5398,7 @@ Ground all claims strictly in the attached document. If information is absent fr
       updatedAt: nowIso,
     };
 
-    const markStageRunning = (stageNumber: number, summary?: string) => {
+    const markStageRunning = async (stageNumber: number, summary?: string) => {
       const ts = new Date().toISOString();
       run.currentStage = stageNumber;
       run.updatedAt = ts;
@@ -4886,11 +5407,11 @@ Ground all claims strictly in the attached document. If information is absent fr
           ? { ...s, status: 'running', startedAt: s.startedAt || ts, summary: summary || s.summary }
           : s
       );
-      saveResearchPipelineRun(run);
+      await saveResearchPipelineRun(run).catch(() => undefined);
       sendSse('run_update', { run });
     };
 
-    const markStageCompleted = (stageNumber: number, summary: string) => {
+    const markStageCompleted = async (stageNumber: number, summary: string) => {
       const ts = new Date().toISOString();
       run.updatedAt = ts;
       run.stages = run.stages.map((s) =>
@@ -4898,7 +5419,7 @@ Ground all claims strictly in the attached document. If information is absent fr
           ? { ...s, status: 'completed', completedAt: ts, summary }
           : s
       );
-      saveResearchPipelineRun(run);
+      await saveResearchPipelineRun(run).catch(() => undefined);
       sendSse('run_update', { run });
     };
 
@@ -4913,15 +5434,15 @@ Ground all claims strictly in the attached document. If information is absent fr
     try {
       // STAGE 1: RESEARCH QUESTION INTAKE & SCOPING
       activeStage = 1;
-      markStageRunning(1, 'Validating question framing, regional focus, and seed references.');
-      markStageCompleted(
+      await markStageRunning(1, 'Validating question framing, regional focus, and seed references.');
+      await markStageCompleted(
         1,
         `Scoped inquiry for ${region} (${disciplinaryLens})${validatedSeedUrls.length ? ` with ${validatedSeedUrls.length} seed URL(s)` : ''}.`
       );
 
       // STAGE 2: RESEARCH PLANNING
       activeStage = 2;
-      markStageRunning(2, 'Decomposing main question into testable objectives, sub-questions, and search queries.');
+      await markStageRunning(2, 'Decomposing main question into testable objectives, sub-questions, and search queries.');
       const planSchema = {
         type: Type.OBJECT,
         properties: {
@@ -4964,7 +5485,7 @@ Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each o
       const plannedQueries: string[] = Array.isArray(parsedPlan.objectives)
         ? parsedPlan.objectives.flatMap((o: any) => (Array.isArray(o.searchQueries) ? o.searchQueries : [])).slice(0, 10)
         : [];
-      markStageCompleted(
+      await markStageCompleted(
         2,
         `Decomposed into ${Array.isArray(parsedPlan.objectives) ? parsedPlan.objectives.length : 0} research objectives and ${plannedQueries.length} targeted queries.`
       );
@@ -4972,7 +5493,7 @@ Generate 3 to 4 distinct research objectives (IDs OBJ-1, OBJ-2, ...). For each o
       assertClientOpen();
       // STAGE 3: SOURCE DISCOVERY (Google Search Grounding + URL Context, with multi-provider fallback)
       activeStage = 3;
-      markStageRunning(3, 'Querying academic publications, institutional datasets, and regulatory filings.');
+      await markStageRunning(3, 'Querying academic publications, institutional datasets, and regulatory filings.');
       const discoveryTools: any[] = [{ googleSearch: {} }];
       if (validatedSeedUrls.length > 0) {
         discoveryTools.push({ urlContext: {} });
@@ -5142,7 +5663,7 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
         ])
       ).slice(0, 12);
 
-      markStageCompleted(
+      await markStageCompleted(
         3,
         `Indexed ${sources.length} traceable sources across ${run.searchQueriesExecuted.length} search queries.`
       );
@@ -5151,7 +5672,7 @@ Return a JSON object (and ONLY a JSON object) with this exact shape:
       assertClientOpen();
       // STAGE 4: EVIDENCE EXTRACTION, INDEXING & RANKING
       activeStage = 4;
-      markStageRunning(4, 'Extracting claim-level evidence excerpts and scoring relevance and source authority.');
+      await markStageRunning(4, 'Extracting claim-level evidence excerpts and scoring relevance and source authority.');
       const evidenceSchema = {
         type: Type.OBJECT,
         properties: {
@@ -5238,7 +5759,7 @@ Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score r
         .sort((a, b) => b.compositeRankScore - a.compositeRankScore);
 
       run.evidence = rankedEvidence;
-      markStageCompleted(
+      await markStageCompleted(
         4,
         `Processed and ranked ${rankedEvidence.length} evidence units across ${sources.length} indexed sources.`
       );
@@ -5247,7 +5768,7 @@ Extract 6 to 10 concrete, distinct evidence items (IDs EV-1, EV-2, ...). Score r
       assertClientOpen();
       // STAGE 5: MULTI-AGENT INVESTIGATION (3 parallel specialized verification agents)
       activeStage = 5;
-      markStageRunning(5, 'Dispatching 3 specialist agents in parallel to independently verify extracted claims.');
+      await markStageRunning(5, 'Dispatching 3 specialist agents in parallel to independently verify extracted claims.');
 
       const agentSchema = {
         type: Type.OBJECT,
@@ -5350,7 +5871,7 @@ Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, a
       );
 
       run.agentFindings = agentResults;
-      markStageCompleted(
+      await markStageCompleted(
         5,
         `Completed independent verification across ${agentResults.length} specialist agents.`
       );
@@ -5359,7 +5880,7 @@ Verify 3 to 5 major claims from the evidence ledger, assign verdicts honestly, a
       assertClientOpen();
       // STAGE 6: RESEARCH SYNTHESIS
       activeStage = 6;
-      markStageRunning(6, 'Consolidating cross-agent findings, citations, limitations, and explicit contradictions.');
+      await markStageRunning(6, 'Consolidating cross-agent findings, citations, limitations, and explicit contradictions.');
       const synthesisSchema = {
         type: Type.OBJECT,
         properties: {
@@ -5429,7 +5950,7 @@ ${JSON.stringify(agentResults, null, 2)}`,
         overallConfidence: Math.max(0, Math.min(100, Math.round(Number(parsedSynthesis.overallConfidence || 75)))),
         evidenceCoveragePct: Math.max(0, Math.min(100, Math.round(Number(parsedSynthesis.evidenceCoveragePct || 75)))),
       };
-      markStageCompleted(
+      await markStageCompleted(
         6,
         `Synthesized ${run.synthesis.consolidatedThemes.length} themes, ${run.synthesis.contradictions.length} contradictions, and ${run.synthesis.evidenceCoveragePct}% evidence coverage.`
       );
@@ -5437,7 +5958,7 @@ ${JSON.stringify(agentResults, null, 2)}`,
       assertClientOpen();
       // STAGE 7: FINAL RESEARCH REPORT
       activeStage = 7;
-      markStageRunning(7, 'Compiling publication-grade structured research document with full bibliography.');
+      await markStageRunning(7, 'Compiling publication-grade structured research document with full bibliography.');
       const reportSchema = {
         type: Type.OBJECT,
         properties: {
@@ -5546,25 +6067,23 @@ Write rigorous academic/institutional prose using inline citation brackets like 
         fullMarkdown,
       };
 
-      const charge = consumeTokens(
-        meter.user.userId,
-        meter.user.email,
-        meter.cost,
-        `7-Stage Research Pipeline (${region})`
-      );
+      const charge = await consumeTokensPg({
+        userId: meter.user.userId,
+        email: meter.user.email,
+        cost: meter.cost,
+        externalRef: `usage:${run.id}`,
+        description: `7-Stage Research Pipeline (${region})`,
+        userJwt: meter.user.jwt,
+      });
       if (charge.ok === false) {
         throw new Error(
           `Insufficient tokens to finalize research pipeline (${charge.tokensRequired} required, ${charge.wallet.availableTokens} remaining).`
         );
       }
 
-      if (meter.user.jwt && !meter.user.isDemo) {
-        void syncProfileToSupabase(meter.user.jwt, meter.user.userId, charge.wallet);
-      }
-
       run.tokensCharged = charge.tokensCharged;
       run.status = 'completed';
-      markStageCompleted(7, `Generated final report with ${bibliography.length} cited references.`);
+      await markStageCompleted(7, `Generated final report with ${bibliography.length} cited references.`);
       sendSse('complete', { run, wallet: charge.wallet, tokensCharged: charge.tokensCharged });
       res.end();
     } catch (err: any) {
@@ -5572,7 +6091,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
         run.status = 'failed';
         run.errorMessage = 'Research stream interrupted before completion.';
         run.updatedAt = new Date().toISOString();
-        saveResearchPipelineRun(run);
+        await saveResearchPipelineRun(run).catch(() => undefined);
         if (!res.writableEnded) res.end();
         return;
       }
@@ -5591,7 +6110,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
           ? { ...s, status: 'failed', completedAt: ts, error: info.message }
           : s
       );
-      saveResearchPipelineRun(run);
+      await saveResearchPipelineRun(run).catch(() => undefined);
       sendSse('error', { error: info.message, status: info.status, run });
       if (!res.writableEnded) {
         res.end();
@@ -5599,21 +6118,47 @@ Write rigorous academic/institutional prose using inline citation brackets like 
     }
   });
 
-  app.get('/api/admin/activity', async (req, res) => {
-    const resolved = await resolveRequestUser(req);
-    if (resolved.ok === false) {
-      return res.status(resolved.status).json({ error: resolved.error });
+  app.get('/api/admin/users', requireAdminMiddleware, adminLimiter, async (_req, res) => {
+    try {
+      const users = await adminListSupabaseUsers();
+      return res.json({ users });
+    } catch (err) {
+      sendJsonError(res, err, 'listing workspace users');
     }
-    if (resolved.user.isDemo || !resolved.user.jwt) {
-      return res.status(403).json({ error: 'Administrator privileges required.' });
+  });
+
+  app.patch('/api/admin/users/:userId/role', requireAdminMiddleware, adminLimiter, async (req, res) => {
+    try {
+      const targetUserId = String(req.params.userId || '').trim();
+      const role = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'user' ? 'user' : null;
+      if (!/^[0-9a-f-]{36}$/i.test(targetUserId)) {
+        return res.status(400).json({ error: 'Invalid user identifier.' });
+      }
+      if (!role) {
+        return res.status(400).json({ error: 'Role must be "user" or "admin".' });
+      }
+      const users = await adminUpdateSupabaseUserRole(targetUserId, role);
+      return res.json({ users });
+    } catch (err) {
+      sendJsonError(res, err, 'updating user role');
     }
-    const isAdmin = await verifySupabaseAdmin(resolved.user.jwt, resolved.user.userId);
-    if (!isAdmin) {
-      return res.status(403).json({ error: 'Administrator privileges required.' });
+  });
+
+  app.get('/api/admin/activity', requireAdminMiddleware, adminLimiter, async (req, res) => {
+    try {
+      const limitParam = Number(req.query?.limit || 30);
+      const safeLimit = Math.max(1, Math.min(100, Number.isFinite(limitParam) ? limitParam : 30));
+      const [billingEvents, localEvents] = await Promise.all([
+        listRecentPostgresBillingActivity(safeLimit),
+        listRecentPlatformActivity(safeLimit),
+      ]);
+      const events = [...billingEvents, ...localEvents]
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+        .slice(0, safeLimit);
+      return res.json({ events });
+    } catch (err) {
+      sendJsonError(res, err, 'loading admin activity');
     }
-    const limitParam = Number(req.query?.limit || 30);
-    const events = listRecentPlatformActivity(Number.isFinite(limitParam) ? limitParam : 30);
-    return res.json({ events });
   });
 
   // Unmatched /api/* requests must always return JSON (never fall through to HTML SPA)
@@ -5639,7 +6184,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
       status === 400
         ? 'Invalid JSON request payload.'
         : status === 413
-        ? 'Request payload exceeds the 50 MB limit.'
+        ? 'Request payload exceeds the maximum allowed size for this endpoint.'
         : err?.message || 'Internal server error.';
     return res.status(status).json({ error: message });
   });
@@ -5905,38 +6450,62 @@ Write rigorous academic/institutional prose using inline citation brackets like 
     }
     let wsUser: ResolvedUser | null = isFreeMeetingScribe ? null : resolvedWs.user;
 
+    const wsSessionId = crypto.randomBytes(8).toString('hex');
+    let wsTurnSeq = 0;
+
     if (!isFreeMeetingScribe && wsUser) {
-      const initialWallet = getOrCreateWallet(wsUser.userId, wsUser.email);
-      if (initialWallet.availableTokens < 3) {
+      try {
+        const initialWallet = await getOrCreateWalletPg(wsUser.userId, wsUser.email, wsUser.jwt);
+        if (initialWallet.availableTokens < 3) {
+          safeSend({
+            type: 'error',
+            code: 'INSUFFICIENT_TOKENS',
+            message: `Insufficient tokens (${initialWallet.availableTokens} remaining). Each live turn requires 3 tokens.`,
+          });
+          cleanup();
+          clientWs.close(1008, 'Insufficient tokens');
+          return;
+        }
+      } catch (err: any) {
         safeSend({
           type: 'error',
-          code: 'INSUFFICIENT_TOKENS',
-          message: `Insufficient tokens (${initialWallet.availableTokens} remaining). Each live turn requires 3 tokens.`,
+          message: err?.message || 'Unable to verify token balance for live session.',
         });
         cleanup();
-        clientWs.close(1008, 'Insufficient tokens');
+        clientWs.close(1011, 'Wallet verification error');
         return;
       }
     }
 
-    const chargeWsTurn = (label: string) => {
+    const chargeWsTurn = async (label: string) => {
       if (!wsUser) return true;
-      const result = consumeTokens(wsUser.userId, wsUser.email, 3, label);
-      if (result.ok === false) {
-        safeSend({
-          type: 'error',
-          code: 'INSUFFICIENT_TOKENS',
-          message: `Token balance depleted (${result.wallet.availableTokens} remaining). Buy more tokens to continue.`,
+      try {
+        const result = await consumeTokensPg({
+          userId: wsUser.userId,
+          email: wsUser.email,
+          cost: 3,
+          externalRef: `ws:${wsSessionId}:${++wsTurnSeq}`,
+          description: label,
+          userJwt: wsUser.jwt,
         });
+        if (result.ok === false) {
+          safeSend({
+            type: 'error',
+            code: 'INSUFFICIENT_TOKENS',
+            message: `Token balance depleted (${result.wallet.availableTokens} remaining). Buy more tokens to continue.`,
+          });
+          cleanup();
+          if (clientWs.readyState === WebSocket.OPEN) clientWs.close(1008, 'Insufficient tokens');
+          return false;
+        }
+        safeSend({ type: 'wallet', availableTokens: result.wallet.availableTokens });
+        return true;
+      } catch (err: any) {
+        safeSend({ type: 'error', message: err?.message || 'Unable to process live turn billing.' });
         cleanup();
-        if (clientWs.readyState === WebSocket.OPEN) clientWs.close(1008, 'Insufficient tokens');
+        if (clientWs.readyState === WebSocket.OPEN) clientWs.close(1011, 'Billing error');
         return false;
       }
-      safeSend({ type: 'wallet', availableTokens: result.wallet.availableTokens });
-      if (wsUser.jwt && !wsUser.isDemo) {
-        void syncProfileToSupabase(wsUser.jwt, wsUser.userId, result.wallet);
-      }
-      return true;
     };
 
     try {
@@ -5970,7 +6539,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
             onopen: () => {
               safeSend({ type: 'ready', mode: 'live-translate', targetLanguageCode });
             },
-            onmessage: (msg: LiveServerMessage) => {
+            onmessage: async (msg: LiveServerMessage) => {
               const sc = msg.serverContent;
               if (sc?.inputTranscription?.text) {
                 safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
@@ -5982,7 +6551,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
                 safeSend({ type: 'interrupted' });
               }
               if (sc?.turnComplete) {
-                if (!chargeWsTurn(`Live Translation (${targetLanguageCode})`)) return;
+                if (!(await chargeWsTurn(`Live Translation (${targetLanguageCode})`))) return;
                 safeSend({ type: 'turnComplete' });
               }
               for (const part of sc?.modelTurn?.parts ?? []) {
@@ -6010,7 +6579,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
           callbacks: {
             onopen: () => {
               if (!isFreeMeetingScribe) {
-                chargeWsTurn('Live Scribe session');
+                void chargeWsTurn('Live Scribe session');
               }
               safeSend({ type: 'ready', mode: 'live-scribe' });
             },
@@ -6058,7 +6627,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
             onopen: () => {
               safeSend({ type: 'ready', mode: 'live' });
             },
-            onmessage: (msg: LiveServerMessage) => {
+            onmessage: async (msg: LiveServerMessage) => {
               const sc = msg.serverContent;
               if (sc?.inputTranscription?.text) {
                 safeSend({ type: 'inputTranscript', text: sc.inputTranscription.text });
@@ -6070,7 +6639,7 @@ Write rigorous academic/institutional prose using inline citation brackets like 
                 safeSend({ type: 'interrupted' });
               }
               if (sc?.turnComplete) {
-                if (!chargeWsTurn(`Live Voice (${targetLangName})`)) return;
+                if (!(await chargeWsTurn(`Live Voice (${targetLangName})`))) return;
                 safeSend({ type: 'turnComplete' });
               }
               for (const part of sc?.modelTurn?.parts ?? []) {

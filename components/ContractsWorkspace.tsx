@@ -908,6 +908,28 @@ const ContractsWorkspace: React.FC = () => {
                   </div>
                 </div>
 
+                {activeContract.status === 'signed' && (
+                  <div className="p-3.5 rounded-xl bg-emerald-500/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>
+                        Executed by {activeContract.signerName || 'Counterparty'}
+                        {activeContract.signerEmail ? ` (${activeContract.signerEmail})` : ''}
+                        {activeContract.signerVerified ? ' · Verified via Email OTP' : ''}
+                      </span>
+                    </div>
+                    <div className="font-mono-tabular text-[11px] text-[#5C5447] dark:text-[#B5AEA0] flex flex-wrap gap-3">
+                      {activeContract.signedAt && (
+                        <span>Signed: {new Date(activeContract.signedAt).toLocaleString()}</span>
+                      )}
+                      {activeContract.signerVerifiedAt && (
+                        <span>OTP Verified: {new Date(activeContract.signerVerifiedAt).toLocaleString()}</span>
+                      )}
+                      {activeContract.signerIp && <span>IP: {activeContract.signerIp}</span>}
+                    </div>
+                  </div>
+                )}
+
                 {/* Metadata Full Edit Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div className="md:col-span-2">
@@ -1640,7 +1662,10 @@ const ContractsWorkspace: React.FC = () => {
                                 {ev.metadata?.scrollPct !== undefined ? `${ev.metadata.scrollPct}% scroll ` : ''}
                                 {ev.metadata?.durationSeconds ? `· ${ev.metadata.durationSeconds}s ` : ''}
                                 {ev.metadata?.localizedLanguage ? `→ ${ev.metadata.localizedLanguage} ` : ''}
-                                {ev.metadata?.recipientEmail ? `to ${ev.metadata.recipientEmail}` : ''}
+                                {ev.metadata?.recipientEmail ? `to ${ev.metadata.recipientEmail} ` : ''}
+                                {ev.metadata?.maskedEmail ? `to ${ev.metadata.maskedEmail} ` : ''}
+                                {ev.metadata?.reason ? `${ev.metadata.reason} ` : ''}
+                                {ev.ipAddress ? `· IP ${ev.ipAddress}` : ''}
                               </td>
                               <td className="py-2 px-3 text-right font-mono-tabular text-[#5C5447] dark:text-[#B5AEA0] whitespace-nowrap">
                                 {new Date(ev.createdAt).toLocaleString()}

@@ -170,6 +170,94 @@ export async function fetchBillingConfig(): Promise<BillingConfig> {
   return data as BillingConfig;
 }
 
+export interface AuthSessionTokens {
+  access_token: string;
+  refresh_token: string;
+}
+
+export async function authSignIn(
+  email: string,
+  password: string
+): Promise<{ session: AuthSessionTokens; user: any }> {
+  const resp = await fetch('/api/auth/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok || !data?.session?.access_token) {
+    throw new Error(data?.error || 'Invalid login credentials.');
+  }
+  return data;
+}
+
+export async function authSignUp(payload: {
+  email: string;
+  password: string;
+  name?: string;
+  companyName?: string;
+  jobRole?: string;
+  phone?: string;
+  country?: string;
+  companyAddress?: string;
+}): Promise<{ session: AuthSessionTokens | null; user: any; needsConfirmation: boolean }> {
+  const resp = await fetch('/api/auth/signup', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to create account.');
+  }
+  return data;
+}
+
+export async function authResetPassword(email: string): Promise<void> {
+  const resp = await fetch('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Unable to send password reset email.');
+  }
+}
+
+export interface AdminDirectoryUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'user' | 'admin';
+  plan: string;
+}
+
+export async function fetchAdminUsers(): Promise<AdminDirectoryUser[]> {
+  const resp = await authorizedFetch('/api/admin/users');
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Failed to load user directory.');
+  }
+  return data.users || [];
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  role: 'user' | 'admin'
+): Promise<AdminDirectoryUser[]> {
+  const resp = await authorizedFetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) {
+    throw new Error(data?.error || 'Failed to update user role.');
+  }
+  return data.users || [];
+}
+
 export async function fetchWallet(limit = 50): Promise<{ wallet: TokenWallet; transactions: TokenTransaction[] }> {
   const resp = await authorizedFetch(`/api/billing/wallet?limit=${encodeURIComponent(String(limit))}`);
   const data = await safeParseJson<any>(resp);
@@ -683,9 +771,29 @@ export async function trackPublicContract(
   }).catch(() => {});
 }
 
+export async function requestPublicContractOtp(
+  token: string,
+  signerEmail: string
+): Promise<{ ok: boolean; maskedEmail: string; expiresInSeconds: number }> {
+  const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}/request-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ signerEmail }),
+  });
+  const data = await safeParseJson<any>(resp);
+  if (!resp.ok) throw new Error(data?.error || 'Failed to send verification code.');
+  return data;
+}
+
 export async function signPublicContract(
   token: string,
-  payload: { signerName: string; signerTitle?: string; signerEmail?: string; signatureData: string }
+  payload: {
+    signerName: string;
+    signerTitle?: string;
+    signerEmail: string;
+    otpCode: string;
+    signatureData: string;
+  }
 ): Promise<ContractRecord> {
   const resp = await fetch(`/api/contracts/public/${encodeURIComponent(token)}/sign`, {
     method: 'POST',

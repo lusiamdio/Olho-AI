@@ -1,4 +1,4 @@
-import { describe, it, after } from 'node:test';
+import { describe, it } from 'node:test';
 import { Type } from '@google/genai';
 import {
   geminiSchemaToJsonSchema,
@@ -8,8 +8,8 @@ import {
 } from '../serverAi.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 import {
   parseRoute,
@@ -20,41 +20,171 @@ import {
 import { safeHttpUrl } from '../services/tokenClient.ts';
 import { parseZoomLink } from '../services/zoomService.ts';
 import { getOfflineTranslation, getBatchOfflineTranslations } from '../services/offlineService.ts';
+import { isSupabaseConfigured } from '../supabaseClient.ts';
 import {
-  getOrCreateWallet,
-  consumeTokens,
-  creditPurchasedTokens,
+  getSupabaseConfig,
+  getOrCreateWalletPg,
+  consumeTokensPg,
+  creditPurchasedTokensPg,
+} from '../serverPgWallet.ts';
+import {
+  createIntegrationWebhook,
+  getRawWebhookForTest,
+  deleteIntegrationWebhook,
   createContractRecord,
+  createContractSigningOtp,
   signPublicContract,
   deleteContractRecord,
   createContactInquiry,
   listRecentPlatformActivity,
 } from '../serverDb.ts';
 
-const testIds = {
-  userIds: [] as string[],
-  contractIds: [] as string[],
-  inquiryIds: [] as string[],
-};
+function createInMemoryPostgrestMock() {
+  const tables: Record<string, Array<Record<string, any>>> = {
+    integration_webhooks: [],
+    contracts: [],
+    contract_events: [],
+    contract_signing_otps: [],
+    contract_unique_views: [],
+    contact_inquiries: [],
+    eval_runs: [],
+    research_pipeline_runs: [],
+  };
+  let monthlyRemaining = 1000;
+  let purchasedTokens = 0;
+  const seenExternalRefs = new Set<string>();
 
-after(() => {
-  try {
-    const db = new DatabaseSync(path.join(process.cwd(), '.data', 'olho.db'));
-    for (const cid of testIds.contractIds) {
-      db.prepare('DELETE FROM contract_events WHERE contract_id = ?').run(cid);
-      db.prepare('DELETE FROM contracts WHERE id = ?').run(cid);
+  function matchesFilter(row: Record<string, any>, key: string, expr: string): boolean {
+    if (expr === 'is.null') return row[key] === null || row[key] === undefined;
+    if (expr === 'not.is.null') return row[key] !== null && row[key] !== undefined;
+    if (expr.startsWith('eq.')) {
+      const target = expr.slice(3);
+      if (target === 'true') return row[key] === true;
+      if (target === 'false') return row[key] === false;
+      return String(row[key] ?? '') === target;
     }
-    for (const uid of testIds.userIds) {
-      db.prepare('DELETE FROM token_transactions WHERE user_id = ?').run(uid);
-      db.prepare('DELETE FROM user_token_accounts WHERE user_id = ?').run(uid);
+    if (expr.startsWith('neq.')) {
+      return String(row[key] ?? '') !== expr.slice(4);
     }
-    for (const iid of testIds.inquiryIds) {
-      db.prepare('DELETE FROM contact_inquiries WHERE id = ?').run(iid);
-    }
-  } catch {
-    // ignore cleanup failure
+    return true;
   }
-});
+
+  function applyQuery(table: string, searchParams: URLSearchParams) {
+    let rows = [...(tables[table] || [])];
+    for (const [key, val] of searchParams.entries()) {
+      if (key === 'select' || key === 'order' || key === 'limit' || key === 'offset' || key === 'on_conflict') continue;
+      rows = rows.filter((r) => matchesFilter(r, key, val));
+    }
+    const order = searchParams.get('order');
+    if (order) {
+      const [col, dir] = order.split('.');
+      rows.sort((a, b) => {
+        const av = String(a[col] ?? '');
+        const bv = String(b[col] ?? '');
+        return dir === 'desc' ? bv.localeCompare(av) : av.localeCompare(bv);
+      });
+    }
+    const limit = Number(searchParams.get('limit'));
+    if (Number.isFinite(limit) && limit > 0) {
+      rows = rows.slice(0, limit);
+    }
+    return rows;
+  }
+
+  const handler: typeof fetch = (async (input: any, init?: RequestInit) => {
+    const parsedUrl = new URL(String(input));
+    const method = (init?.method || 'GET').toUpperCase();
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+
+    if (parsedUrl.pathname.startsWith('/rest/v1/rpc/')) {
+      const fnName = parsedUrl.pathname.replace('/rest/v1/rpc/', '');
+      const snapshot = () => ({
+        userId: body.p_user_id,
+        email: body.p_email || null,
+        plan: purchasedTokens > 0 ? 'Pro Tokens' : 'Free',
+        monthlyFreeAllowance: 1000,
+        monthlyFreeRemaining: monthlyRemaining,
+        monthlyPeriod: '2026-12',
+        purchasedTokens,
+        availableTokens: monthlyRemaining + purchasedTokens,
+        totalTokensConsumed: 1000 - monthlyRemaining,
+        totalRequests: 1,
+        updatedAt: new Date().toISOString(),
+      });
+
+      if (fnName === 'olho_get_or_create_wallet') {
+        return new Response(JSON.stringify(snapshot()), { status: 200 });
+      }
+      if (fnName === 'olho_consume_tokens') {
+        assert.ok(String(body.p_external_ref || '').trim().length > 0);
+        if (seenExternalRefs.has(body.p_external_ref)) {
+          return new Response(
+            JSON.stringify({ ok: true, tokensCharged: body.p_cost, alreadyProcessed: true, wallet: snapshot() }),
+            { status: 200 }
+          );
+        }
+        if (monthlyRemaining + purchasedTokens < body.p_cost) {
+          return new Response(
+            JSON.stringify({ ok: false, tokensRequired: body.p_cost, wallet: snapshot() }),
+            { status: 200 }
+          );
+        }
+        seenExternalRefs.add(body.p_external_ref);
+        monthlyRemaining -= body.p_cost;
+        return new Response(
+          JSON.stringify({ ok: true, tokensCharged: body.p_cost, alreadyProcessed: false, wallet: snapshot() }),
+          { status: 200 }
+        );
+      }
+      if (fnName === 'olho_credit_purchased_tokens') {
+        assert.ok(String(body.p_external_ref || '').trim().length > 0);
+        if (seenExternalRefs.has(body.p_external_ref)) {
+          return new Response(JSON.stringify({ alreadyProcessed: true, wallet: snapshot() }), { status: 200 });
+        }
+        seenExternalRefs.add(body.p_external_ref);
+        purchasedTokens += Number(body.p_tokens || 0);
+        return new Response(JSON.stringify({ alreadyProcessed: false, wallet: snapshot() }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: `Unexpected RPC ${fnName}` }), { status: 404 });
+    }
+
+    if (parsedUrl.pathname.startsWith('/rest/v1/')) {
+      const table = parsedUrl.pathname.replace('/rest/v1/', '');
+      const store = tables[table] || (tables[table] = []);
+
+      if (method === 'GET') {
+        return new Response(JSON.stringify(applyQuery(table, parsedUrl.searchParams)), { status: 200 });
+      }
+      if (method === 'POST') {
+        const items = Array.isArray(body) ? body : [body];
+        const inserted: Array<Record<string, any>> = [];
+        for (const row of items) {
+          const cloned = { ...row };
+          store.push(cloned);
+          inserted.push(cloned);
+        }
+        return new Response(JSON.stringify(inserted), { status: 201 });
+      }
+      if (method === 'PATCH') {
+        const matched = applyQuery(table, parsedUrl.searchParams);
+        for (const row of matched) {
+          Object.assign(row, body);
+        }
+        return new Response(JSON.stringify(matched), { status: 200 });
+      }
+      if (method === 'DELETE') {
+        const matched = new Set(applyQuery(table, parsedUrl.searchParams));
+        const deleted = store.filter((r) => matched.has(r));
+        tables[table] = store.filter((r) => !matched.has(r));
+        return new Response(JSON.stringify(deleted), { status: 200 });
+      }
+    }
+
+    return new Response(JSON.stringify({ error: 'Unexpected URL' }), { status: 404 });
+  }) as typeof fetch;
+
+  return { handler, tables };
+}
 
 describe('URL & link sanitization', () => {
   it('blocks unsafe schemes and protocol-relative URLs', () => {
@@ -98,113 +228,296 @@ describe('Offline translation service', () => {
   });
 });
 
-describe('Server DB wallets, contracts, and activity', () => {
-  it('enforces monthly balance, deducts tokens, prevents overdraft, and credits idempotently', () => {
-    const uid = `test-user-${crypto.randomBytes(6).toString('hex')}`;
-    testIds.userIds.push(uid);
+describe('Fail-closed Supabase configuration (zero hardcoded fallbacks)', () => {
+  it('fails closed when Supabase env vars are absent and leaves SQLite/legacy refs out of serverDb', async () => {
+    const prevEnv = {
+      SUPABASE_URL: process.env.SUPABASE_URL,
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
+      SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY,
+      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY,
+      SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    };
 
-    const initial = getOrCreateWallet(uid, `${uid}@example.com`);
-    assert.equal(initial.availableTokens, 1000);
+    try {
+      delete process.env.SUPABASE_URL;
+      delete process.env.VITE_SUPABASE_URL;
+      delete process.env.SUPABASE_ANON_KEY;
+      delete process.env.VITE_SUPABASE_ANON_KEY;
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-    const spend = consumeTokens(uid, `${uid}@example.com`, 15, 'Unit test translation');
-    assert.equal(spend.ok, true);
-    if (spend.ok) {
-      assert.equal(spend.tokensCharged, 15);
-      assert.equal(spend.wallet.availableTokens, 985);
+      const cfg = getSupabaseConfig();
+      assert.equal(cfg.url, '');
+      assert.equal(cfg.anonKey, '');
+      assert.equal(cfg.serviceRoleKey, '');
+      assert.equal(isSupabaseConfigured, false);
+
+      await assert.rejects(
+        () => getOrCreateWalletPg('00000000-0000-0000-0000-000000000000'),
+        (err: any) => err?.status === 503
+      );
+
+      const serverDbSrc = fs.readFileSync(path.join(process.cwd(), 'serverDb.ts'), 'utf8');
+      assert.equal(serverDbSrc.includes('node:sqlite'), false);
+      assert.equal(serverDbSrc.includes('avmbwggilwebofyroqol'), false);
+    } finally {
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
     }
+  });
+});
 
-    const overdraft = consumeTokens(uid, `${uid}@example.com`, 5000, 'Should fail');
-    assert.equal(overdraft.ok, false);
+describe('Postgres token ledger, encrypted secrets, OTP contract signing, and activity', () => {
+  it('uses atomic Postgres wallet RPCs for grants, spends, and idempotent top-ups', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origFetch = globalThis.fetch;
 
-    const extRef = `test_topup_${crypto.randomBytes(6).toString('hex')}`;
-    const topup1 = creditPurchasedTokens({
-      userId: uid,
-      email: `${uid}@example.com`,
-      tokens: 100,
-      amountUsdCents: 89,
-      provider: 'stripe',
-      externalRef: extRef,
-      description: 'Test pack',
-    });
-    assert.equal(topup1.alreadyProcessed, false);
-    assert.equal(topup1.wallet.availableTokens, 1085);
+    try {
+      process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      const mock = createInMemoryPostgrestMock();
+      globalThis.fetch = mock.handler;
 
-    const topup2 = creditPurchasedTokens({
-      userId: uid,
-      email: `${uid}@example.com`,
-      tokens: 100,
-      amountUsdCents: 89,
-      provider: 'stripe',
-      externalRef: extRef,
-      description: 'Duplicate callback',
-    });
-    assert.equal(topup2.alreadyProcessed, true);
-    assert.equal(topup2.wallet.availableTokens, 1085);
+      const uid = `pg-user-${crypto.randomBytes(6).toString('hex')}`;
+      const initial = await getOrCreateWalletPg(uid, `${uid}@example.com`);
+      assert.equal(initial.availableTokens, 1000);
+
+      const spend = await consumeTokensPg({
+        userId: uid,
+        email: `${uid}@example.com`,
+        cost: 15,
+        externalRef: `usage:${crypto.randomUUID()}`,
+        description: 'Unit test translation',
+      });
+      assert.equal(spend.ok, true);
+      if (spend.ok) {
+        assert.equal(spend.tokensCharged, 15);
+        assert.equal(spend.wallet.availableTokens, 985);
+      }
+
+      const overdraft = await consumeTokensPg({
+        userId: uid,
+        email: `${uid}@example.com`,
+        cost: 5000,
+        externalRef: `usage:${crypto.randomUUID()}`,
+        description: 'Should fail',
+      });
+      assert.equal(overdraft.ok, false);
+
+      const extRef = `stripe:cs_test_${crypto.randomBytes(6).toString('hex')}`;
+      const topup1 = await creditPurchasedTokensPg({
+        userId: uid,
+        email: `${uid}@example.com`,
+        tokens: 100,
+        amountUsdCents: 89,
+        provider: 'stripe',
+        externalRef: extRef,
+        description: 'Test pack',
+      });
+      assert.equal(topup1.alreadyProcessed, false);
+      assert.equal(topup1.wallet.availableTokens, 1085);
+
+      const topup2 = await creditPurchasedTokensPg({
+        userId: uid,
+        email: `${uid}@example.com`,
+        tokens: 100,
+        amountUsdCents: 89,
+        provider: 'stripe',
+        externalRef: extRef,
+        description: 'Duplicate callback',
+      });
+      assert.equal(topup2.alreadyProcessed, true);
+      assert.equal(topup2.wallet.availableTokens, 1085);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+    }
   });
 
-  it('validates contract signatures and rejects double signing', () => {
-    const uid = `test-contract-owner-${crypto.randomBytes(4).toString('hex')}`;
-    const contract = createContractRecord({
-      userId: uid,
-      ownerEmail: 'counsel@olho.ai',
-      title: 'Test Pan-African Services Agreement',
-      contractType: 'MSA',
-      jurisdictionCode: 'KE',
-      jurisdictionName: 'Kenya',
-      governingLaw: 'Laws of Kenya',
-      language: 'English',
-      currency: 'USD',
-      counterpartyName: 'Nairobi Partner Ltd',
-      counterpartyEmail: 'legal@partner.ke',
-    });
-    testIds.contractIds.push(contract.id);
-    assert.ok(contract.shareToken);
+  it('encrypts webhook signing secrets at rest before persisting to Postgres', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origFetch = globalThis.fetch;
 
-    const unsafeSig = signPublicContract({
-      token: contract.shareToken!,
-      signerName: 'Jane Doe',
-      signatureData: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
-    });
-    assert.equal(unsafeSig.ok, false);
-    if (!unsafeSig.ok) {
-      assert.equal(unsafeSig.status, 400);
+    try {
+      process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      const mock = createInMemoryPostgrestMock();
+      globalThis.fetch = mock.handler;
+
+      const uid = `test-hook-owner-${crypto.randomBytes(4).toString('hex')}`;
+      const created = await createIntegrationWebhook(uid, {
+        name: 'Audit Hook',
+        url: 'https://hooks.example.com/olho',
+        events: ['translation.completed'],
+      });
+
+      const rawRow = mock.tables.integration_webhooks.find((r) => r.id === created.webhook.id);
+      assert.ok(rawRow?.signing_secret);
+      assert.ok(String(rawRow.signing_secret).startsWith('enc:v1:'));
+      assert.notEqual(rawRow.signing_secret, created.signingSecret);
+
+      const decrypted = await getRawWebhookForTest(uid, created.webhook.id);
+      assert.equal(decrypted?.signingSecret, created.signingSecret);
+      assert.equal(await deleteIntegrationWebhook(uid, created.webhook.id), true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
     }
-
-    const validSig = signPublicContract({
-      token: contract.shareToken!,
-      signerName: 'Jane Doe',
-      signerTitle: 'General Counsel',
-      signatureData: 'typed:Jane Doe',
-    });
-    assert.equal(validSig.ok, true);
-    if (validSig.ok) {
-      assert.equal(validSig.contract.status, 'signed');
-    }
-
-    const secondSig = signPublicContract({
-      token: contract.shareToken!,
-      signerName: 'Someone Else',
-      signatureData: 'typed:Someone Else',
-    });
-    assert.equal(secondSig.ok, false);
-    if (!secondSig.ok) {
-      assert.equal(secondSig.status, 409);
-    }
-
-    assert.equal(deleteContractRecord(uid, contract.id), true);
   });
 
-  it('persists contact inquiries and surfaces real entries in platform activity', () => {
-    const inq = createContactInquiry({
-      name: 'Test Lead',
-      company: 'Kigali Labs',
-      email: 'lead@kigalilabs.example',
-      message: 'Enterprise localization rollout inquiry.',
-    });
-    testIds.inquiryIds.push(inq.id);
+  it('requires email OTP verification before signing contracts, records IP & verification, and rejects replay', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origFetch = globalThis.fetch;
 
-    const events = listRecentPlatformActivity(20);
-    assert.ok(events.some((e) => e.id === `inq-${inq.id}`));
+    try {
+      process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      const mock = createInMemoryPostgrestMock();
+      globalThis.fetch = mock.handler;
+
+      const uid = `test-contract-owner-${crypto.randomBytes(4).toString('hex')}`;
+      const contract = await createContractRecord({
+        userId: uid,
+        ownerEmail: 'counsel@olho.ai',
+        title: 'Test Pan-African Services Agreement',
+        contractType: 'MSA',
+        jurisdictionCode: 'KE',
+        jurisdictionName: 'Kenya',
+        governingLaw: 'Laws of Kenya',
+        language: 'English',
+        currency: 'USD',
+        counterpartyName: 'Nairobi Partner Ltd',
+        counterpartyEmail: 'legal@partner.ke',
+      });
+      assert.ok(contract.shareToken);
+
+      const missingOtp = await signPublicContract({
+        token: contract.shareToken!,
+        signerName: 'Jane Doe',
+        signerEmail: 'legal@partner.ke',
+        signatureData: 'typed:Jane Doe',
+        ipAddress: '203.0.113.42',
+      });
+      assert.equal(missingOtp.ok, false);
+      if (!missingOtp.ok) assert.equal(missingOtp.status, 400);
+
+      const otpIssue = await createContractSigningOtp({
+        token: contract.shareToken!,
+        signerEmail: 'legal@partner.ke',
+        ipAddress: '203.0.113.42',
+        userAgent: 'OlhoTest/1.0',
+      });
+      assert.equal(otpIssue.ok, true);
+      if (!otpIssue.ok) return;
+
+      const wrongOtp = await signPublicContract({
+        token: contract.shareToken!,
+        signerName: 'Jane Doe',
+        signerEmail: 'legal@partner.ke',
+        otpCode: otpIssue.otpCode === '000000' ? '999999' : '000000',
+        signatureData: 'typed:Jane Doe',
+        ipAddress: '203.0.113.42',
+      });
+      assert.equal(wrongOtp.ok, false);
+      if (!wrongOtp.ok) assert.equal(wrongOtp.status, 401);
+
+      const freshOtp = await createContractSigningOtp({
+        token: contract.shareToken!,
+        signerEmail: 'legal@partner.ke',
+        ipAddress: '203.0.113.42',
+        userAgent: 'OlhoTest/1.0',
+      });
+      assert.equal(freshOtp.ok, true);
+      if (!freshOtp.ok) return;
+
+      const unsafeSig = await signPublicContract({
+        token: contract.shareToken!,
+        signerName: 'Jane Doe',
+        signerEmail: 'legal@partner.ke',
+        otpCode: freshOtp.otpCode,
+        signatureData: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+        ipAddress: '203.0.113.42',
+      });
+      assert.equal(unsafeSig.ok, false);
+      if (!unsafeSig.ok) assert.equal(unsafeSig.status, 400);
+
+      const validSig = await signPublicContract({
+        token: contract.shareToken!,
+        signerName: 'Jane Doe',
+        signerTitle: 'General Counsel',
+        signerEmail: 'legal@partner.ke',
+        otpCode: freshOtp.otpCode,
+        signatureData: 'typed:Jane Doe',
+        ipAddress: '203.0.113.42',
+        userAgent: 'OlhoTest/1.0',
+      });
+      assert.equal(validSig.ok, true);
+      if (validSig.ok) {
+        assert.equal(validSig.contract.status, 'signed');
+        assert.equal(validSig.contract.signerVerified, true);
+        assert.equal(validSig.contract.signerVerificationMethod, 'email_otp');
+        assert.equal(validSig.contract.signerIp, '203.0.113.42');
+        assert.ok(validSig.contract.signerVerifiedAt);
+      }
+
+      const secondSig = await signPublicContract({
+        token: contract.shareToken!,
+        signerName: 'Someone Else',
+        signerEmail: 'legal@partner.ke',
+        otpCode: freshOtp.otpCode,
+        signatureData: 'typed:Someone Else',
+        ipAddress: '203.0.113.42',
+      });
+      assert.equal(secondSig.ok, false);
+      if (!secondSig.ok) assert.equal(secondSig.status, 409);
+
+      assert.equal(await deleteContractRecord(uid, contract.id), true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+    }
+  });
+
+  it('persists contact inquiries in Postgres and surfaces real entries in platform activity', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origFetch = globalThis.fetch;
+
+    try {
+      process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      const mock = createInMemoryPostgrestMock();
+      globalThis.fetch = mock.handler;
+
+      const inq = await createContactInquiry({
+        name: 'Test Lead',
+        company: 'Kigali Labs',
+        email: 'lead@kigalilabs.example',
+        message: 'Enterprise localization rollout inquiry.',
+      });
+
+      const events = await listRecentPlatformActivity(20);
+      assert.ok(events.some((e) => e.id === `inq-${inq.id}`));
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+    }
   });
 });
 

@@ -560,6 +560,9 @@ export interface ContractInteractionEvent {
         | 'link_clicked'
         | 'viewed'
         | 'scroll_milestone'
+        | 'otp_sent'
+        | 'otp_verified'
+        | 'otp_failed'
         | 'signed'
         | 'declined';
     actorLabel: string;
@@ -602,6 +605,10 @@ export interface ContractRecord {
     signerTitle: string | null;
     signerEmail: string | null;
     signatureData: string | null;
+    signerIp?: string | null;
+    signerVerified?: boolean;
+    signerVerifiedAt?: string | null;
+    signerVerificationMethod?: string | null;
     totalViews: number;
     uniqueViews: number;
     totalReadSeconds: number;

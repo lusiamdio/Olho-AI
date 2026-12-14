@@ -1,504 +1,260 @@
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
-import { fileURLToPath } from 'url';
-import { DatabaseSync } from 'node:sqlite';
+import { getSupabaseConfig } from './serverPgWallet.ts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// --- Runtime Secrets (sourced from environment variables; never written to disk/DB) ---
+const ephemeralSecrets = new Map<string, string>();
+const warnedSecrets = new Set<string>();
 
-const DATA_DIR = path.join(__dirname, '.data');
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
-
-const DB_PATH = path.join(DATA_DIR, 'olho.db');
-const db = new DatabaseSync(DB_PATH);
-
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA busy_timeout = 5000;
-
-  CREATE TABLE IF NOT EXISTS app_secrets (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS meeting_bots (
-    bot_id TEXT PRIMARY KEY,
-    payload TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS meeting_webhook_logs (
-    id TEXT PRIMARY KEY,
-    received_at TEXT NOT NULL,
-    payload TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS processed_webhook_ids (
-    idempotency_key TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS user_token_accounts (
-    user_id TEXT PRIMARY KEY,
-    email TEXT,
-    plan TEXT NOT NULL DEFAULT 'Free',
-    monthly_free_remaining INTEGER NOT NULL DEFAULT 1000,
-    monthly_period TEXT NOT NULL,
-    purchased_tokens INTEGER NOT NULL DEFAULT 0,
-    total_tokens_consumed INTEGER NOT NULL DEFAULT 0,
-    total_requests INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS token_transactions (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    tokens_delta INTEGER NOT NULL,
-    amount_usd_cents INTEGER NOT NULL DEFAULT 0,
-    provider TEXT NOT NULL DEFAULT 'system',
-    external_ref TEXT UNIQUE,
-    description TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-`);
-
-export const FREE_MONTHLY_TOKENS = 1000;
-export const TOKENS_PER_PACK = 100;
-export const PACK_PRICE_USD_CENTS = 89;
-
-export interface WalletSnapshot {
-  userId: string;
-  email: string | null;
-  plan: string;
-  monthlyFreeAllowance: number;
-  monthlyFreeRemaining: number;
-  monthlyPeriod: string;
-  purchasedTokens: number;
-  availableTokens: number;
-  totalTokensConsumed: number;
-  totalRequests: number;
-  updatedAt: string;
-}
-
-export interface TokenTransactionRecord {
-  id: string;
-  userId: string;
-  kind: 'monthly_grant' | 'usage' | 'topup';
-  tokensDelta: number;
-  amountUsdCents: number;
-  provider: string;
-  externalRef: string | null;
-  description: string;
-  createdAt: string;
-}
-
-function getCurrentMonthPeriod(): string {
-  return new Date().toISOString().slice(0, 7);
-}
-
-// --- Persistent Secrets (survives restarts when env var isn't explicitly provided) ---
 export function getOrCreatePersistentSecret(key: string, envValue?: string): string {
-  const fromEnv = (envValue || '').trim();
+  const fromEnv = (envValue || process.env[key] || '').trim();
   if (fromEnv) return fromEnv;
 
-  const existing = db.prepare('SELECT value FROM app_secrets WHERE key = ?').get(key) as
-    | { value: string }
-    | undefined;
-  if (existing?.value) {
-    return existing.value;
+  const existing = ephemeralSecrets.get(key);
+  if (existing) return existing;
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  ephemeralSecrets.set(key, generated);
+  if (!warnedSecrets.has(key)) {
+    warnedSecrets.add(key);
+    console.warn(`[Security] ${key} is not set in environment variables; using an ephemeral in-memory key for this process.`);
+  }
+  return generated;
+}
+
+const ENC_PREFIX = 'enc:v1:';
+
+function getDataEncryptionKey(): Buffer {
+  const raw = (
+    process.env.OLHO_DATA_ENCRYPTION_KEY ||
+    getOrCreatePersistentSecret('OLHO_DATA_ENCRYPTION_KEY')
+  ).trim();
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) {
+    return Buffer.from(raw, 'hex');
+  }
+  return crypto.scryptSync(raw, 'olho-sqlite-at-rest-v1', 32);
+}
+
+export function encryptAtRest(plaintext: string): string {
+  const value = String(plaintext || '');
+  if (!value) return '';
+  if (value.startsWith(ENC_PREFIX)) return value;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', getDataEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${ENC_PREFIX}${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
+}
+
+export function decryptAtRest(stored: string): string {
+  const value = String(stored || '');
+  if (!value) return '';
+  if (!value.startsWith(ENC_PREFIX)) return value;
+  const parts = value.slice(ENC_PREFIX.length).split(':');
+  if (parts.length !== 3) return '';
+  try {
+    const iv = Buffer.from(parts[0], 'base64');
+    const tag = Buffer.from(parts[1], 'base64');
+    const ciphertext = Buffer.from(parts[2], 'base64');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', getDataEncryptionKey(), iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+// --- Supabase Postgres PostgREST & RPC Transport ---
+function requireServiceRoleConfig(): { url: string; serviceRoleKey: string } {
+  const { url, serviceRoleKey } = getSupabaseConfig();
+  if (!url) {
+    throw Object.assign(new Error('SUPABASE_URL is not configured on the server.'), { status: 503 });
+  }
+  if (!serviceRoleKey) {
+    throw Object.assign(
+      new Error('SUPABASE_SERVICE_ROLE_KEY is required on the server for Postgres persistence.'),
+      { status: 503 }
+    );
+  }
+  return { url, serviceRoleKey };
+}
+
+function enc(val: string | number | boolean): string {
+  return encodeURIComponent(String(val));
+}
+
+function quoteInList(values: string[]): string {
+  return values.map((v) => `"${String(v).replace(/"/g, '\\"')}"`).join(',');
+}
+
+async function pgRest<T = any>(
+  pathWithQuery: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    body?: unknown;
+    prefer?: string;
+  } = {}
+): Promise<T> {
+  const { url, serviceRoleKey } = requireServiceRoleConfig();
+  const headers: Record<string, string> = {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+  };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (options.prefer) {
+    headers['Prefer'] = options.prefer;
   }
 
-  const generated = crypto.randomBytes(24).toString('hex');
-  db.prepare('INSERT OR IGNORE INTO app_secrets (key, value, updated_at) VALUES (?, ?, ?)').run(
-    key,
-    generated,
-    new Date().toISOString()
-  );
-  const resolved = db.prepare('SELECT value FROM app_secrets WHERE key = ?').get(key) as
-    | { value: string }
-    | undefined;
-  return resolved?.value || generated;
+  const resp = await fetch(`${url}/rest/v1/${pathWithQuery}`, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+  });
+
+  const raw = await resp.text();
+  let parsed: any = null;
+  try {
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {
+    parsed = { message: raw };
+  }
+
+  if (!resp.ok) {
+    const msg = parsed?.message || parsed?.error || parsed?.hint || `Postgres request failed (${resp.status}).`;
+    throw Object.assign(new Error(msg), {
+      status: resp.status >= 400 && resp.status < 500 ? resp.status : 502,
+      code: parsed?.code,
+    });
+  }
+
+  return parsed as T;
+}
+
+async function pgRpc<T = any>(fnName: string, payload: Record<string, any>): Promise<T> {
+  const { url, serviceRoleKey } = requireServiceRoleConfig();
+  const resp = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const raw = await resp.text();
+  let parsed: any = null;
+  try {
+    parsed = raw ? JSON.parse(raw) : null;
+  } catch {
+    parsed = { message: raw };
+  }
+
+  if (!resp.ok) {
+    const msg = parsed?.message || parsed?.error || parsed?.hint || `Postgres RPC ${fnName} failed (${resp.status}).`;
+    throw Object.assign(new Error(msg), {
+      status: resp.status >= 400 && resp.status < 500 ? resp.status : 502,
+      code: parsed?.code,
+    });
+  }
+
+  return parsed as T;
+}
+
+function parseMaybeJson<T>(raw: unknown, fallback: T): T {
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  if (typeof raw === 'object') {
+    return raw as T;
+  }
+  return fallback;
 }
 
 // --- Persistent MeetingBaaS Bots, Logs & Idempotency ---
-export function loadPersistedBots<T>(): T[] {
-  const rows = db
-    .prepare('SELECT payload FROM meeting_bots ORDER BY updated_at DESC LIMIT 200')
-    .all() as { payload: string }[];
+export async function loadPersistedBots<T>(): Promise<T[]> {
+  const rows = await pgRest<Array<{ payload: unknown }>>(
+    'meeting_bots?select=payload&order=updated_at.desc&limit=200'
+  );
   const out: T[] = [];
-  for (const r of rows) {
-    try {
-      out.push(JSON.parse(r.payload) as T);
-    } catch {
-      // ignore corrupted row
-    }
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const item = parseMaybeJson<T | null>(r.payload, null);
+    if (item) out.push(item);
   }
   return out;
 }
 
-export function persistTrackedBot(botId: string, payload: unknown, updatedAt: string): void {
-  db.prepare(
-    `INSERT INTO meeting_bots (bot_id, payload, updated_at)
-     VALUES (?, ?, ?)
-     ON CONFLICT(bot_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`
-  ).run(botId, JSON.stringify(payload), updatedAt);
+export async function persistTrackedBot(botId: string, payload: unknown, updatedAt: string): Promise<void> {
+  await pgRest('meeting_bots?on_conflict=bot_id', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=minimal',
+    body: {
+      bot_id: botId,
+      payload,
+      updated_at: updatedAt,
+    },
+  });
 }
 
-export function loadPersistedWebhookLogs<T>(limit = 80): T[] {
-  const rows = db
-    .prepare('SELECT payload FROM meeting_webhook_logs ORDER BY received_at DESC LIMIT ?')
-    .all(limit) as { payload: string }[];
+export async function loadPersistedWebhookLogs<T>(limit = 80): Promise<T[]> {
+  const safeLimit = Math.max(1, Math.min(250, Math.floor(Number(limit) || 80)));
+  const rows = await pgRest<Array<{ payload: unknown }>>(
+    `meeting_webhook_logs?select=payload&order=received_at.desc&limit=${safeLimit}`
+  );
   const out: T[] = [];
-  for (const r of rows) {
-    try {
-      out.push(JSON.parse(r.payload) as T);
-    } catch {
-      // ignore
-    }
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const item = parseMaybeJson<T | null>(r.payload, null);
+    if (item) out.push(item);
   }
   return out;
 }
 
-export function persistWebhookLog(id: string, receivedAt: string, payload: unknown): void {
-  db.prepare(
-    `INSERT OR REPLACE INTO meeting_webhook_logs (id, received_at, payload) VALUES (?, ?, ?)`
-  ).run(id, receivedAt, JSON.stringify(payload));
-  db.prepare(
-    `DELETE FROM meeting_webhook_logs WHERE id NOT IN (
-       SELECT id FROM meeting_webhook_logs ORDER BY received_at DESC LIMIT 250
-     )`
-  ).run();
-}
-
-export function isWebhookIdProcessed(idempotencyKey: string): boolean {
-  const row = db
-    .prepare('SELECT idempotency_key FROM processed_webhook_ids WHERE idempotency_key = ?')
-    .get(idempotencyKey);
-  return Boolean(row);
-}
-
-export function markWebhookIdProcessed(idempotencyKey: string): void {
-  db.prepare('INSERT OR IGNORE INTO processed_webhook_ids (idempotency_key, created_at) VALUES (?, ?)').run(
-    idempotencyKey,
-    new Date().toISOString()
-  );
-}
-
-// --- Token Wallet & Consumption Ledger ---
-function mapWalletRow(row: any): WalletSnapshot {
-  const monthlyFreeRemaining = Number(row.monthly_free_remaining || 0);
-  const purchasedTokens = Number(row.purchased_tokens || 0);
-  return {
-    userId: String(row.user_id),
-    email: row.email ? String(row.email) : null,
-    plan: String(row.plan || 'Free'),
-    monthlyFreeAllowance: FREE_MONTHLY_TOKENS,
-    monthlyFreeRemaining,
-    monthlyPeriod: String(row.monthly_period),
-    purchasedTokens,
-    availableTokens: monthlyFreeRemaining + purchasedTokens,
-    totalTokensConsumed: Number(row.total_tokens_consumed || 0),
-    totalRequests: Number(row.total_requests || 0),
-    updatedAt: String(row.updated_at),
-  };
-}
-
-export function getOrCreateWallet(userId: string, email?: string | null): WalletSnapshot {
-  const safeUserId = String(userId || '').trim();
-  const period = getCurrentMonthPeriod();
-  const nowIso = new Date().toISOString();
-
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    let row = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(safeUserId) as any;
-
-    if (!row) {
-      db.prepare(
-        `INSERT INTO user_token_accounts
-         (user_id, email, plan, monthly_free_remaining, monthly_period, purchased_tokens, total_tokens_consumed, total_requests, updated_at)
-         VALUES (?, ?, 'Free', ?, ?, 0, 0, 0, ?)`
-      ).run(safeUserId, email || null, FREE_MONTHLY_TOKENS, period, nowIso);
-
-      db.prepare(
-        `INSERT INTO token_transactions (id, user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at)
-         VALUES (?, ?, 'monthly_grant', ?, 0, 'system', NULL, ?, ?)`
-      ).run(crypto.randomUUID(), safeUserId, FREE_MONTHLY_TOKENS, `Monthly free grant (${period})`, nowIso);
-
-      row = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(safeUserId);
-    } else if (row.monthly_period !== period) {
-      db.prepare(
-        `UPDATE user_token_accounts
-         SET monthly_free_remaining = ?, monthly_period = ?, email = COALESCE(?, email), updated_at = ?
-         WHERE user_id = ?`
-      ).run(FREE_MONTHLY_TOKENS, period, email || null, nowIso, safeUserId);
-
-      db.prepare(
-        `INSERT INTO token_transactions (id, user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at)
-         VALUES (?, ?, 'monthly_grant', ?, 0, 'system', NULL, ?, ?)`
-      ).run(crypto.randomUUID(), safeUserId, FREE_MONTHLY_TOKENS, `Monthly free allowance refresh (${period})`, nowIso);
-
-      row = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(safeUserId);
-    } else if (email && row.email !== email) {
-      db.prepare('UPDATE user_token_accounts SET email = ?, updated_at = ? WHERE user_id = ?').run(
-        email,
-        nowIso,
-        safeUserId
-      );
-      row = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(safeUserId);
+export async function persistWebhookLog(id: string, receivedAt: string, payload: unknown): Promise<void> {
+  await pgRest('meeting_webhook_logs?on_conflict=id', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=minimal',
+    body: {
+      id,
+      received_at: receivedAt,
+      payload,
+    },
+  });
+  const overflow = await pgRest<Array<{ id: string }>>(
+    'meeting_webhook_logs?select=id&order=received_at.desc&offset=250&limit=100'
+  ).catch(() => []);
+  if (Array.isArray(overflow) && overflow.length > 0) {
+    const ids = overflow.map((r) => r.id).filter(Boolean);
+    if (ids.length > 0) {
+      await pgRest(`meeting_webhook_logs?id=in.(${quoteInList(ids)})`, { method: 'DELETE' }).catch(() => undefined);
     }
-
-    db.exec('COMMIT');
-    return mapWalletRow(row);
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {}
-    throw err;
   }
 }
 
-export function consumeTokens(
-  userId: string,
-  email: string | null | undefined,
-  cost: number,
-  description: string
-): { ok: true; tokensCharged: number; wallet: WalletSnapshot } | { ok: false; tokensRequired: number; wallet: WalletSnapshot } {
-  const safeCost = Math.max(3, Math.ceil(cost));
-  const wallet = getOrCreateWallet(userId, email);
-  const nowIso = new Date().toISOString();
-
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const row = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(wallet.userId) as any;
-    const freeRem = Number(row.monthly_free_remaining || 0);
-    const purchased = Number(row.purchased_tokens || 0);
-    const available = freeRem + purchased;
-
-    if (available < safeCost) {
-      db.exec('ROLLBACK');
-      return {
-        ok: false,
-        tokensRequired: safeCost,
-        wallet: mapWalletRow(row),
-      };
-    }
-
-    const deductFromFree = Math.min(freeRem, safeCost);
-    const deductFromPurchased = safeCost - deductFromFree;
-
-    const nextFree = freeRem - deductFromFree;
-    const nextPurchased = purchased - deductFromPurchased;
-
-    db.prepare(
-      `UPDATE user_token_accounts
-       SET monthly_free_remaining = ?,
-           purchased_tokens = ?,
-           total_tokens_consumed = total_tokens_consumed + ?,
-           total_requests = total_requests + 1,
-           updated_at = ?
-       WHERE user_id = ?`
-    ).run(nextFree, nextPurchased, safeCost, nowIso, wallet.userId);
-
-    db.prepare(
-      `INSERT INTO token_transactions (id, user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at)
-       VALUES (?, ?, 'usage', ?, 0, 'system', NULL, ?, ?)`
-    ).run(crypto.randomUUID(), wallet.userId, -safeCost, description, nowIso);
-
-    const updated = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(wallet.userId);
-    db.exec('COMMIT');
-    return {
-      ok: true,
-      tokensCharged: safeCost,
-      wallet: mapWalletRow(updated),
-    };
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {}
-    throw err;
-  }
+export async function isWebhookIdProcessed(idempotencyKey: string): Promise<boolean> {
+  const rows = await pgRest<Array<{ idempotency_key: string }>>(
+    `processed_webhook_ids?select=idempotency_key&idempotency_key=eq.${enc(idempotencyKey)}&limit=1`
+  );
+  return Array.isArray(rows) && rows.length > 0;
 }
 
-export function creditPurchasedTokens(params: {
-  userId: string;
-  email?: string | null;
-  tokens: number;
-  amountUsdCents: number;
-  provider: 'stripe' | 'paypal' | 'eft';
-  externalRef: string;
-  description: string;
-}): { alreadyProcessed: boolean; wallet: WalletSnapshot } {
-  const wallet = getOrCreateWallet(params.userId, params.email);
-  const nowIso = new Date().toISOString();
-
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const existingTx = db
-      .prepare('SELECT id FROM token_transactions WHERE external_ref = ?')
-      .get(params.externalRef);
-
-    if (existingTx) {
-      const currentRow = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(wallet.userId);
-      db.exec('COMMIT');
-      return { alreadyProcessed: true, wallet: mapWalletRow(currentRow) };
-    }
-
-    db.prepare(
-      `INSERT INTO token_transactions (id, user_id, kind, tokens_delta, amount_usd_cents, provider, external_ref, description, created_at)
-       VALUES (?, ?, 'topup', ?, ?, ?, ?, ?, ?)`
-    ).run(
-      crypto.randomUUID(),
-      wallet.userId,
-      params.tokens,
-      params.amountUsdCents,
-      params.provider,
-      params.externalRef,
-      params.description,
-      nowIso
-    );
-
-    db.prepare(
-      `UPDATE user_token_accounts
-       SET purchased_tokens = purchased_tokens + ?,
-           plan = CASE WHEN plan = 'Free' THEN 'Pro Tokens' ELSE plan END,
-           updated_at = ?
-       WHERE user_id = ?`
-    ).run(params.tokens, nowIso, wallet.userId);
-
-    const updated = db.prepare('SELECT * FROM user_token_accounts WHERE user_id = ?').get(wallet.userId);
-    db.exec('COMMIT');
-    return { alreadyProcessed: false, wallet: mapWalletRow(updated) };
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {}
-    throw err;
-  }
+export async function markWebhookIdProcessed(idempotencyKey: string): Promise<void> {
+  await pgRest('processed_webhook_ids?on_conflict=idempotency_key', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=minimal',
+    body: {
+      idempotency_key: idempotencyKey,
+      created_at: new Date().toISOString(),
+    },
+  });
 }
 
-export function getTokenTransactions(userId: string, limit = 25): TokenTransactionRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM token_transactions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-
-  return rows.map((r) => ({
-    id: String(r.id),
-    userId: String(r.user_id),
-    kind: r.kind,
-    tokensDelta: Number(r.tokens_delta),
-    amountUsdCents: Number(r.amount_usd_cents || 0),
-    provider: String(r.provider || 'system'),
-    externalRef: r.external_ref ? String(r.external_ref) : null,
-    description: String(r.description || ''),
-    createdAt: String(r.created_at),
-  }));
-}
-
-// --- Profile Preferences, Glossary, Library & Integrations Tables ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS user_preferences (
-    user_id TEXT PRIMARY KEY,
-    default_source_lang TEXT NOT NULL DEFAULT 'en',
-    default_target_lang TEXT NOT NULL DEFAULT 'sw',
-    default_region TEXT NOT NULL DEFAULT 'General',
-    default_tone TEXT NOT NULL DEFAULT 'Business',
-    auto_back_translation INTEGER NOT NULL DEFAULT 1,
-    preserve_placeholders INTEGER NOT NULL DEFAULT 1,
-    include_phonetics INTEGER NOT NULL DEFAULT 1,
-    low_balance_alert INTEGER NOT NULL DEFAULT 150,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS user_glossary_terms (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    source TEXT NOT NULL,
-    target TEXT NOT NULL,
-    lock_verbatim INTEGER NOT NULL DEFAULT 0,
-    notes TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS user_library_bookmarks (
-    user_id TEXT NOT NULL,
-    item_key TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, item_key)
-  );
-
-  CREATE TABLE IF NOT EXISTS user_custom_library (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    type TEXT NOT NULL,
-    text TEXT NOT NULL,
-    source TEXT NOT NULL,
-    target TEXT NOT NULL,
-    tone TEXT NOT NULL DEFAULT 'Business',
-    meaning TEXT NOT NULL,
-    domain TEXT NOT NULL DEFAULT 'Operations',
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS integration_api_keys (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    email TEXT,
-    name TEXT NOT NULL,
-    key_prefix TEXT NOT NULL,
-    key_hash TEXT NOT NULL UNIQUE,
-    scopes TEXT NOT NULL DEFAULT 'translate,strategy,analyze',
-    request_count INTEGER NOT NULL DEFAULT 0,
-    last_used_at TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS integration_webhooks (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    url TEXT NOT NULL,
-    events TEXT NOT NULL,
-    signing_secret TEXT NOT NULL,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    last_status INTEGER,
-    last_triggered_at TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS integration_connectors (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    provider TEXT NOT NULL,
-    enabled INTEGER NOT NULL DEFAULT 0,
-    workspace_label TEXT NOT NULL DEFAULT '',
-    webhook_url TEXT NOT NULL DEFAULT '',
-    default_target_lang TEXT NOT NULL DEFAULT 'sw',
-    sync_mode TEXT NOT NULL DEFAULT 'manual',
-    last_tested_at TEXT,
-    last_status TEXT,
-    updated_at TEXT NOT NULL,
-    UNIQUE(user_id, provider)
-  );
-
-  CREATE TABLE IF NOT EXISTS integration_delivery_logs (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    target_type TEXT NOT NULL,
-    target_name TEXT NOT NULL,
-    event TEXT NOT NULL,
-    status_code INTEGER,
-    latency_ms INTEGER,
-    ok INTEGER NOT NULL,
-    response_summary TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-`);
-
+// --- Profile Preferences, Glossary, Library & Integrations ---
 export interface UserPreferencesRecord {
   userId: string;
   defaultSourceLang: string;
@@ -594,14 +350,7 @@ function maskUrlOrSecret(raw: string): string {
   return `${s.slice(0, 10)}••••${s.slice(-4)}`;
 }
 
-export function getOrCreateUserPreferences(userId: string): UserPreferencesRecord {
-  const nowIso = new Date().toISOString();
-  db.prepare(
-    `INSERT OR IGNORE INTO user_preferences
-     (user_id, default_source_lang, default_target_lang, default_region, default_tone, auto_back_translation, preserve_placeholders, include_phonetics, low_balance_alert, updated_at)
-     VALUES (?, 'en', 'sw', 'General', 'Business', 1, 1, 1, 150, ?)`
-  ).run(userId, nowIso);
-  const row = db.prepare('SELECT * FROM user_preferences WHERE user_id = ?').get(userId) as any;
+function mapUserPreferencesRow(row: any): UserPreferencesRecord {
   return {
     userId: String(row.user_id),
     defaultSourceLang: String(row.default_source_lang),
@@ -616,49 +365,82 @@ export function getOrCreateUserPreferences(userId: string): UserPreferencesRecor
   };
 }
 
-export function saveUserPreferences(
+export async function getOrCreateUserPreferences(userId: string): Promise<UserPreferencesRecord> {
+  const existing = await pgRest<any[]>(`user_preferences?user_id=eq.${enc(userId)}&limit=1`);
+  if (Array.isArray(existing) && existing[0]) {
+    return mapUserPreferencesRow(existing[0]);
+  }
+  const nowIso = new Date().toISOString();
+  const inserted = await pgRest<any[]>('user_preferences?on_conflict=user_id', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=representation',
+    body: {
+      user_id: userId,
+      default_source_lang: 'en',
+      default_target_lang: 'sw',
+      default_region: 'General',
+      default_tone: 'Business',
+      auto_back_translation: true,
+      preserve_placeholders: true,
+      include_phonetics: true,
+      low_balance_alert: 150,
+      updated_at: nowIso,
+    },
+  });
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapUserPreferencesRow(inserted[0]);
+  }
+  const retry = await pgRest<any[]>(`user_preferences?user_id=eq.${enc(userId)}&limit=1`);
+  if (Array.isArray(retry) && retry[0]) {
+    return mapUserPreferencesRow(retry[0]);
+  }
+  return {
+    userId,
+    defaultSourceLang: 'en',
+    defaultTargetLang: 'sw',
+    defaultRegion: 'General',
+    defaultTone: 'Business',
+    autoBackTranslation: true,
+    preservePlaceholders: true,
+    includePhonetics: true,
+    lowBalanceAlert: 150,
+    updatedAt: nowIso,
+  };
+}
+
+export async function saveUserPreferences(
   userId: string,
   patch: Partial<Omit<UserPreferencesRecord, 'userId' | 'updatedAt'>>
-): UserPreferencesRecord {
-  const current = getOrCreateUserPreferences(userId);
+): Promise<UserPreferencesRecord> {
+  const current = await getOrCreateUserPreferences(userId);
   const next = {
-    defaultSourceLang: String(patch.defaultSourceLang ?? current.defaultSourceLang).slice(0, 12),
-    defaultTargetLang: String(patch.defaultTargetLang ?? current.defaultTargetLang).slice(0, 12),
-    defaultRegion: String(patch.defaultRegion ?? current.defaultRegion).slice(0, 80),
-    defaultTone: String(patch.defaultTone ?? current.defaultTone).slice(0, 40),
-    autoBackTranslation: patch.autoBackTranslation ?? current.autoBackTranslation,
-    preservePlaceholders: patch.preservePlaceholders ?? current.preservePlaceholders,
-    includePhonetics: patch.includePhonetics ?? current.includePhonetics,
-    lowBalanceAlert: Math.min(1000, Math.max(0, Number(patch.lowBalanceAlert ?? current.lowBalanceAlert) || 0)),
-    updatedAt: new Date().toISOString(),
+    default_source_lang: String(patch.defaultSourceLang ?? current.defaultSourceLang).slice(0, 12),
+    default_target_lang: String(patch.defaultTargetLang ?? current.defaultTargetLang).slice(0, 12),
+    default_region: String(patch.defaultRegion ?? current.defaultRegion).slice(0, 80),
+    default_tone: String(patch.defaultTone ?? current.defaultTone).slice(0, 40),
+    auto_back_translation: Boolean(patch.autoBackTranslation ?? current.autoBackTranslation),
+    preserve_placeholders: Boolean(patch.preservePlaceholders ?? current.preservePlaceholders),
+    include_phonetics: Boolean(patch.includePhonetics ?? current.includePhonetics),
+    low_balance_alert: Math.min(1000, Math.max(0, Number(patch.lowBalanceAlert ?? current.lowBalanceAlert) || 0)),
+    updated_at: new Date().toISOString(),
   };
 
-  db.prepare(
-    `UPDATE user_preferences
-     SET default_source_lang = ?, default_target_lang = ?, default_region = ?, default_tone = ?,
-         auto_back_translation = ?, preserve_placeholders = ?, include_phonetics = ?, low_balance_alert = ?, updated_at = ?
-     WHERE user_id = ?`
-  ).run(
-    next.defaultSourceLang,
-    next.defaultTargetLang,
-    next.defaultRegion,
-    next.defaultTone,
-    next.autoBackTranslation ? 1 : 0,
-    next.preservePlaceholders ? 1 : 0,
-    next.includePhonetics ? 1 : 0,
-    next.lowBalanceAlert,
-    next.updatedAt,
-    userId
-  );
-
+  const rows = await pgRest<any[]>(`user_preferences?user_id=eq.${enc(userId)}`, {
+    method: 'PATCH',
+    prefer: 'return=representation',
+    body: next,
+  });
+  if (Array.isArray(rows) && rows[0]) {
+    return mapUserPreferencesRow(rows[0]);
+  }
   return getOrCreateUserPreferences(userId);
 }
 
-export function listGlossaryTerms(userId: string): GlossaryTermRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM user_glossary_terms WHERE user_id = ? ORDER BY created_at DESC LIMIT 200')
-    .all(userId) as any[];
-  return rows.map((r) => ({
+export async function listGlossaryTerms(userId: string): Promise<GlossaryTermRecord[]> {
+  const rows = await pgRest<any[]>(
+    `user_glossary_terms?user_id=eq.${enc(userId)}&order=created_at.desc&limit=200`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
     id: String(r.id),
     userId: String(r.user_id),
     source: String(r.source),
@@ -669,19 +451,28 @@ export function listGlossaryTerms(userId: string): GlossaryTermRecord[] {
   }));
 }
 
-export function addGlossaryTerm(
+export async function addGlossaryTerm(
   userId: string,
   input: { source: string; target: string; lockVerbatim: boolean; notes?: string }
-): GlossaryTermRecord {
+): Promise<GlossaryTermRecord> {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const source = input.source.trim().slice(0, 120);
   const target = (input.lockVerbatim ? source : input.target.trim()).slice(0, 120);
   const notes = String(input.notes || '').trim().slice(0, 160);
-  db.prepare(
-    `INSERT INTO user_glossary_terms (id, user_id, source, target, lock_verbatim, notes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, userId, source, target, input.lockVerbatim ? 1 : 0, notes, createdAt);
+  await pgRest('user_glossary_terms', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      user_id: userId,
+      source,
+      target,
+      lock_verbatim: Boolean(input.lockVerbatim),
+      notes,
+      created_at: createdAt,
+    },
+  });
   return {
     id,
     userId,
@@ -693,39 +484,51 @@ export function addGlossaryTerm(
   };
 }
 
-export function deleteGlossaryTerm(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM user_glossary_terms WHERE id = ? AND user_id = ?').run(id, userId);
-  return Number(res.changes || 0) > 0;
-}
-
-export function listLibraryBookmarks(userId: string): string[] {
-  const rows = db
-    .prepare('SELECT item_key FROM user_library_bookmarks WHERE user_id = ? ORDER BY created_at DESC')
-    .all(userId) as any[];
-  return rows.map((r) => String(r.item_key));
-}
-
-export function toggleLibraryBookmark(userId: string, itemKey: string): { saved: boolean; bookmarks: string[] } {
-  const existing = db
-    .prepare('SELECT item_key FROM user_library_bookmarks WHERE user_id = ? AND item_key = ?')
-    .get(userId, itemKey);
-  if (existing) {
-    db.prepare('DELETE FROM user_library_bookmarks WHERE user_id = ? AND item_key = ?').run(userId, itemKey);
-    return { saved: false, bookmarks: listLibraryBookmarks(userId) };
-  }
-  db.prepare('INSERT INTO user_library_bookmarks (user_id, item_key, created_at) VALUES (?, ?, ?)').run(
-    userId,
-    itemKey,
-    new Date().toISOString()
+export async function deleteGlossaryTerm(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `user_glossary_terms?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
   );
-  return { saved: true, bookmarks: listLibraryBookmarks(userId) };
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function listCustomLibraryItems(userId: string): CustomLibraryRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM user_custom_library WHERE user_id = ? ORDER BY created_at DESC LIMIT 200')
-    .all(userId) as any[];
-  return rows.map((r) => ({
+export async function listLibraryBookmarks(userId: string): Promise<string[]> {
+  const rows = await pgRest<Array<{ item_key: string }>>(
+    `user_library_bookmarks?select=item_key&user_id=eq.${enc(userId)}&order=created_at.desc`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => String(r.item_key));
+}
+
+export async function toggleLibraryBookmark(
+  userId: string,
+  itemKey: string
+): Promise<{ saved: boolean; bookmarks: string[] }> {
+  const existing = await pgRest<any[]>(
+    `user_library_bookmarks?select=item_key&user_id=eq.${enc(userId)}&item_key=eq.${enc(itemKey)}&limit=1`
+  );
+  if (Array.isArray(existing) && existing.length > 0) {
+    await pgRest(`user_library_bookmarks?user_id=eq.${enc(userId)}&item_key=eq.${enc(itemKey)}`, {
+      method: 'DELETE',
+    });
+    return { saved: false, bookmarks: await listLibraryBookmarks(userId) };
+  }
+  await pgRest('user_library_bookmarks?on_conflict=user_id,item_key', {
+    method: 'POST',
+    prefer: 'resolution=ignore-duplicates,return=minimal',
+    body: {
+      user_id: userId,
+      item_key: itemKey,
+      created_at: new Date().toISOString(),
+    },
+  });
+  return { saved: true, bookmarks: await listLibraryBookmarks(userId) };
+}
+
+export async function listCustomLibraryItems(userId: string): Promise<CustomLibraryRecord[]> {
+  const rows = await pgRest<any[]>(
+    `user_custom_library?user_id=eq.${enc(userId)}&order=created_at.desc&limit=200`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
     id: String(r.id),
     userId: String(r.user_id),
     type: String(r.type),
@@ -739,10 +542,10 @@ export function listCustomLibraryItems(userId: string): CustomLibraryRecord[] {
   }));
 }
 
-export function createCustomLibraryItem(
+export async function createCustomLibraryItem(
   userId: string,
   input: { type: string; text: string; source: string; target: string; tone?: string; meaning: string; domain?: string }
-): CustomLibraryRecord {
+): Promise<CustomLibraryRecord> {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const item: CustomLibraryRecord = {
@@ -757,24 +560,39 @@ export function createCustomLibraryItem(
     domain: String(input.domain || 'Operations').slice(0, 60),
     createdAt,
   };
-  db.prepare(
-    `INSERT INTO user_custom_library (id, user_id, type, text, source, target, tone, meaning, domain, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(item.id, item.userId, item.type, item.text, item.source, item.target, item.tone, item.meaning, item.domain, item.createdAt);
+  await pgRest('user_custom_library', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id: item.id,
+      user_id: item.userId,
+      type: item.type,
+      text: item.text,
+      source: item.source,
+      target: item.target,
+      tone: item.tone,
+      meaning: item.meaning,
+      domain: item.domain,
+      created_at: item.createdAt,
+    },
+  });
   return item;
 }
 
-export function deleteCustomLibraryItem(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM user_custom_library WHERE id = ? AND user_id = ?').run(id, userId);
-  return Number(res.changes || 0) > 0;
+export async function deleteCustomLibraryItem(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `user_custom_library?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
 // --- Integrations: API Keys, Webhooks, Workspace Connectors, Delivery Logs ---
-export function listApiKeys(userId: string): IntegrationApiKeyRecord[] {
-  const rows = db
-    .prepare('SELECT id, user_id, name, key_prefix, scopes, request_count, last_used_at, created_at FROM integration_api_keys WHERE user_id = ? ORDER BY created_at DESC')
-    .all(userId) as any[];
-  return rows.map((r) => ({
+export async function listApiKeys(userId: string): Promise<IntegrationApiKeyRecord[]> {
+  const rows = await pgRest<any[]>(
+    `integration_api_keys?select=id,user_id,name,key_prefix,scopes,request_count,last_used_at,created_at&user_id=eq.${enc(userId)}&order=created_at.desc`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
     id: String(r.id),
     userId: String(r.user_id),
     name: String(r.name),
@@ -786,12 +604,12 @@ export function listApiKeys(userId: string): IntegrationApiKeyRecord[] {
   }));
 }
 
-export function createApiKey(
+export async function createApiKey(
   userId: string,
   email: string | null,
   name: string,
   scopes: string[] = ['translate', 'strategy', 'analyze']
-): { record: IntegrationApiKeyRecord; rawKey: string } {
+): Promise<{ record: IntegrationApiKeyRecord; rawKey: string }> {
   const rawSecret = crypto.randomBytes(24).toString('hex');
   const rawKey = `olho_live_${rawSecret}`;
   const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
@@ -801,10 +619,22 @@ export function createApiKey(
   const cleanName = name.trim().slice(0, 80) || 'Workspace API Key';
   const cleanScopes = (scopes.length > 0 ? scopes : ['translate']).map((s) => s.trim()).filter(Boolean).slice(0, 8);
 
-  db.prepare(
-    `INSERT INTO integration_api_keys (id, user_id, email, name, key_prefix, key_hash, scopes, request_count, last_used_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)`
-  ).run(id, userId, email || null, cleanName, keyPrefix, keyHash, cleanScopes.join(','), createdAt);
+  await pgRest('integration_api_keys', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      user_id: userId,
+      email: email || null,
+      name: cleanName,
+      key_prefix: keyPrefix,
+      key_hash: keyHash,
+      scopes: cleanScopes.join(','),
+      request_count: 0,
+      last_used_at: null,
+      created_at: createdAt,
+    },
+  });
 
   return {
     record: {
@@ -821,18 +651,19 @@ export function createApiKey(
   };
 }
 
-export function verifyApiKey(rawKey: string): { userId: string; email: string | null; keyId: string } | null {
+export async function verifyApiKey(
+  rawKey: string
+): Promise<{ userId: string; email: string | null; keyId: string } | null> {
   const clean = (rawKey || '').trim();
   if (!clean.startsWith('olho_live_')) return null;
   const keyHash = crypto.createHash('sha256').update(clean).digest('hex');
-  const row = db
-    .prepare('SELECT id, user_id, email FROM integration_api_keys WHERE key_hash = ?')
-    .get(keyHash) as any;
+  const rows = await pgRest<any[]>(
+    `integration_api_keys?select=id,user_id,email&key_hash=eq.${enc(keyHash)}&limit=1`
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return null;
 
-  db.prepare(
-    'UPDATE integration_api_keys SET request_count = request_count + 1, last_used_at = ? WHERE id = ?'
-  ).run(new Date().toISOString(), row.id);
+  await pgRpc('olho_increment_api_key_usage', { p_key_id: String(row.id) }).catch(() => undefined);
 
   return {
     keyId: String(row.id),
@@ -841,29 +672,33 @@ export function verifyApiKey(rawKey: string): { userId: string; email: string | 
   };
 }
 
-export function revokeApiKey(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM integration_api_keys WHERE id = ? AND user_id = ?').run(id, userId);
-  return Number(res.changes || 0) > 0;
+export async function revokeApiKey(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `integration_api_keys?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function listIntegrationWebhooks(userId: string): IntegrationWebhookRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM integration_webhooks WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
-    .all(userId) as any[];
-  return rows.map((r) => {
+export async function listIntegrationWebhooks(userId: string): Promise<IntegrationWebhookRecord[]> {
+  const rows = await pgRest<any[]>(
+    `integration_webhooks?user_id=eq.${enc(userId)}&order=created_at.desc&limit=50`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => {
     let parsedEvents: string[] = [];
     try {
       parsedEvents = JSON.parse(String(r.events || '[]'));
     } catch {
       parsedEvents = [];
     }
+    const plainSecret = decryptAtRest(String(r.signing_secret || ''));
     return {
       id: String(r.id),
       userId: String(r.user_id),
       name: String(r.name),
       url: String(r.url),
       events: Array.isArray(parsedEvents) ? parsedEvents : [],
-      signingSecretMasked: maskUrlOrSecret(String(r.signing_secret)),
+      signingSecretMasked: maskUrlOrSecret(plainSecret),
       enabled: Boolean(r.enabled),
       lastStatus: r.last_status !== null && r.last_status !== undefined ? Number(r.last_status) : null,
       lastTriggeredAt: r.last_triggered_at ? String(r.last_triggered_at) : null,
@@ -872,26 +707,41 @@ export function listIntegrationWebhooks(userId: string): IntegrationWebhookRecor
   });
 }
 
-export function createIntegrationWebhook(
+export async function createIntegrationWebhook(
   userId: string,
   input: { name: string; url: string; events: string[] }
-): { webhook: IntegrationWebhookRecord; signingSecret: string } {
+): Promise<{ webhook: IntegrationWebhookRecord; signingSecret: string }> {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const signingSecret = `whsec_olho_${crypto.randomBytes(18).toString('hex')}`;
+  const encryptedSecret = encryptAtRest(signingSecret);
   const cleanEvents = Array.from(new Set(input.events.map((e) => e.trim()).filter(Boolean))).slice(0, 10);
+  const cleanName = input.name.trim().slice(0, 80);
+  const cleanUrl = input.url.trim();
 
-  db.prepare(
-    `INSERT INTO integration_webhooks (id, user_id, name, url, events, signing_secret, enabled, last_status, last_triggered_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, NULL, NULL, ?)`
-  ).run(id, userId, input.name.trim().slice(0, 80), input.url.trim(), JSON.stringify(cleanEvents), signingSecret, createdAt);
+  await pgRest('integration_webhooks', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      user_id: userId,
+      name: cleanName,
+      url: cleanUrl,
+      events: JSON.stringify(cleanEvents),
+      signing_secret: encryptedSecret,
+      enabled: true,
+      last_status: null,
+      last_triggered_at: null,
+      created_at: createdAt,
+    },
+  });
 
   return {
     webhook: {
       id,
       userId,
-      name: input.name.trim().slice(0, 80),
-      url: input.url.trim(),
+      name: cleanName,
+      url: cleanUrl,
       events: cleanEvents,
       signingSecretMasked: maskUrlOrSecret(signingSecret),
       enabled: true,
@@ -903,63 +753,81 @@ export function createIntegrationWebhook(
   };
 }
 
-export function toggleIntegrationWebhook(userId: string, id: string, enabled: boolean): boolean {
-  const res = db
-    .prepare('UPDATE integration_webhooks SET enabled = ? WHERE id = ? AND user_id = ?')
-    .run(enabled ? 1 : 0, id, userId);
-  return Number(res.changes || 0) > 0;
+export async function toggleIntegrationWebhook(userId: string, id: string, enabled: boolean): Promise<boolean> {
+  const updated = await pgRest<any[]>(
+    `integration_webhooks?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { enabled: Boolean(enabled) },
+    }
+  );
+  return Array.isArray(updated) && updated.length > 0;
 }
 
-export function deleteIntegrationWebhook(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM integration_webhooks WHERE id = ? AND user_id = ?').run(id, userId);
-  return Number(res.changes || 0) > 0;
+export async function deleteIntegrationWebhook(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `integration_webhooks?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function getRawWebhookForTest(
+export async function getRawWebhookForTest(
   userId: string,
   id: string
-): { id: string; name: string; url: string; signingSecret: string } | null {
-  const row = db
-    .prepare('SELECT id, name, url, signing_secret FROM integration_webhooks WHERE id = ? AND user_id = ?')
-    .get(id, userId) as any;
+): Promise<{ id: string; name: string; url: string; signingSecret: string } | null> {
+  const rows = await pgRest<any[]>(
+    `integration_webhooks?select=id,name,url,signing_secret&id=eq.${enc(id)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return null;
+  const plainSecret = decryptAtRest(String(row.signing_secret || ''));
   return {
     id: String(row.id),
     name: String(row.name),
     url: String(row.url),
-    signingSecret: String(row.signing_secret),
+    signingSecret: plainSecret,
   };
 }
 
-export function updateWebhookDeliveryStatus(id: string, status: number): void {
-  db.prepare('UPDATE integration_webhooks SET last_status = ?, last_triggered_at = ? WHERE id = ?').run(
-    status,
-    new Date().toISOString(),
-    id
-  );
+export async function updateWebhookDeliveryStatus(id: string, status: number): Promise<void> {
+  await pgRest(`integration_webhooks?id=eq.${enc(id)}`, {
+    method: 'PATCH',
+    prefer: 'return=minimal',
+    body: {
+      last_status: status,
+      last_triggered_at: new Date().toISOString(),
+    },
+  });
 }
 
-export function listIntegrationConnectors(userId: string): IntegrationConnectorRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM integration_connectors WHERE user_id = ? ORDER BY updated_at DESC')
-    .all(userId) as any[];
-  return rows.map((r) => ({
+function mapConnectorRow(r: any): IntegrationConnectorRecord {
+  const plainWebhookUrl = decryptAtRest(String(r.webhook_url || ''));
+  return {
     id: String(r.id),
     userId: String(r.user_id),
     provider: String(r.provider),
     enabled: Boolean(r.enabled),
     workspaceLabel: String(r.workspace_label || ''),
-    webhookUrlMasked: maskUrlOrSecret(String(r.webhook_url || '')),
-    hasWebhookUrl: Boolean(String(r.webhook_url || '').trim()),
+    webhookUrlMasked: maskUrlOrSecret(plainWebhookUrl),
+    hasWebhookUrl: Boolean(plainWebhookUrl.trim()),
     defaultTargetLang: String(r.default_target_lang || 'sw'),
     syncMode: String(r.sync_mode || 'manual'),
     lastTestedAt: r.last_tested_at ? String(r.last_tested_at) : null,
     lastStatus: r.last_status ? String(r.last_status) : null,
     updatedAt: String(r.updated_at),
-  }));
+  };
 }
 
-export function upsertIntegrationConnector(
+export async function listIntegrationConnectors(userId: string): Promise<IntegrationConnectorRecord[]> {
+  const rows = await pgRest<any[]>(
+    `integration_connectors?user_id=eq.${enc(userId)}&order=updated_at.desc`
+  );
+  return (Array.isArray(rows) ? rows : []).map(mapConnectorRow);
+}
+
+export async function upsertIntegrationConnector(
   userId: string,
   input: {
     provider: string;
@@ -969,90 +837,83 @@ export function upsertIntegrationConnector(
     defaultTargetLang?: string;
     syncMode?: string;
   }
-): IntegrationConnectorRecord {
+): Promise<IntegrationConnectorRecord> {
   const nowIso = new Date().toISOString();
-  const existing = db
-    .prepare('SELECT * FROM integration_connectors WHERE user_id = ? AND provider = ?')
-    .get(userId, input.provider) as any;
+  const existingRows = await pgRest<any[]>(
+    `integration_connectors?user_id=eq.${enc(userId)}&provider=eq.${enc(input.provider)}&limit=1`
+  );
+  const existing = Array.isArray(existingRows) ? existingRows[0] : null;
 
-  const nextWebhookUrl =
+  const existingPlainUrl = existing ? decryptAtRest(String(existing.webhook_url || '')) : '';
+  const nextPlainUrl =
     input.webhookUrl !== undefined && input.webhookUrl.trim() !== ''
       ? input.webhookUrl.trim()
-      : existing
-      ? String(existing.webhook_url || '')
-      : '';
+      : existingPlainUrl;
+  const encryptedWebhookUrl = nextPlainUrl ? encryptAtRest(nextPlainUrl) : '';
 
   if (existing) {
-    db.prepare(
-      `UPDATE integration_connectors
-       SET enabled = ?, workspace_label = ?, webhook_url = ?, default_target_lang = ?, sync_mode = ?, updated_at = ?
-       WHERE user_id = ? AND provider = ?`
-    ).run(
-      input.enabled ? 1 : 0,
-      String(input.workspaceLabel ?? existing.workspace_label).slice(0, 100),
-      nextWebhookUrl,
-      String(input.defaultTargetLang ?? existing.default_target_lang).slice(0, 12),
-      String(input.syncMode ?? existing.sync_mode).slice(0, 32),
-      nowIso,
-      userId,
-      input.provider
+    const updated = await pgRest<any[]>(
+      `integration_connectors?user_id=eq.${enc(userId)}&provider=eq.${enc(input.provider)}`,
+      {
+        method: 'PATCH',
+        prefer: 'return=representation',
+        body: {
+          enabled: Boolean(input.enabled),
+          workspace_label: String(input.workspaceLabel ?? existing.workspace_label).slice(0, 100),
+          webhook_url: encryptedWebhookUrl,
+          default_target_lang: String(input.defaultTargetLang ?? existing.default_target_lang).slice(0, 12),
+          sync_mode: String(input.syncMode ?? existing.sync_mode).slice(0, 32),
+          updated_at: nowIso,
+        },
+      }
     );
-  } else {
-    db.prepare(
-      `INSERT INTO integration_connectors
-       (id, user_id, provider, enabled, workspace_label, webhook_url, default_target_lang, sync_mode, last_tested_at, last_status, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`
-    ).run(
-      crypto.randomUUID(),
-      userId,
-      input.provider,
-      input.enabled ? 1 : 0,
-      String(input.workspaceLabel || '').slice(0, 100),
-      nextWebhookUrl,
-      String(input.defaultTargetLang || 'sw').slice(0, 12),
-      String(input.syncMode || 'manual').slice(0, 32),
-      nowIso
-    );
+    return mapConnectorRow(updated[0] || existing);
   }
 
-  const row = db
-    .prepare('SELECT * FROM integration_connectors WHERE user_id = ? AND provider = ?')
-    .get(userId, input.provider) as any;
-
-  return {
-    id: String(row.id),
-    userId: String(row.user_id),
-    provider: String(row.provider),
-    enabled: Boolean(row.enabled),
-    workspaceLabel: String(row.workspace_label || ''),
-    webhookUrlMasked: maskUrlOrSecret(String(row.webhook_url || '')),
-    hasWebhookUrl: Boolean(String(row.webhook_url || '').trim()),
-    defaultTargetLang: String(row.default_target_lang || 'sw'),
-    syncMode: String(row.sync_mode || 'manual'),
-    lastTestedAt: row.last_tested_at ? String(row.last_tested_at) : null,
-    lastStatus: row.last_status ? String(row.last_status) : null,
-    updatedAt: String(row.updated_at),
-  };
+  const inserted = await pgRest<any[]>('integration_connectors', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id: crypto.randomUUID(),
+      user_id: userId,
+      provider: input.provider,
+      enabled: Boolean(input.enabled),
+      workspace_label: String(input.workspaceLabel || '').slice(0, 100),
+      webhook_url: encryptedWebhookUrl,
+      default_target_lang: String(input.defaultTargetLang || 'sw').slice(0, 12),
+      sync_mode: String(input.syncMode || 'manual').slice(0, 32),
+      last_tested_at: null,
+      last_status: null,
+      updated_at: nowIso,
+    },
+  });
+  return mapConnectorRow(inserted[0]);
 }
 
-export function getRawConnectorWebhookUrl(userId: string, provider: string): string | null {
-  const row = db
-    .prepare('SELECT webhook_url FROM integration_connectors WHERE user_id = ? AND provider = ?')
-    .get(userId, provider) as any;
-  return row?.webhook_url ? String(row.webhook_url) : null;
-}
-
-export function recordConnectorTestStatus(userId: string, provider: string, statusText: string): void {
-  db.prepare('UPDATE integration_connectors SET last_tested_at = ?, last_status = ?, updated_at = ? WHERE user_id = ? AND provider = ?').run(
-    new Date().toISOString(),
-    statusText,
-    new Date().toISOString(),
-    userId,
-    provider
+export async function getRawConnectorWebhookUrl(userId: string, provider: string): Promise<string | null> {
+  const rows = await pgRest<any[]>(
+    `integration_connectors?select=webhook_url&user_id=eq.${enc(userId)}&provider=eq.${enc(provider)}&limit=1`
   );
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row?.webhook_url) return null;
+  const plain = decryptAtRest(String(row.webhook_url));
+  return plain || null;
 }
 
-export function appendIntegrationDeliveryLog(entry: {
+export async function recordConnectorTestStatus(userId: string, provider: string, statusText: string): Promise<void> {
+  const nowIso = new Date().toISOString();
+  await pgRest(`integration_connectors?user_id=eq.${enc(userId)}&provider=eq.${enc(provider)}`, {
+    method: 'PATCH',
+    prefer: 'return=minimal',
+    body: {
+      last_tested_at: nowIso,
+      last_status: statusText,
+      updated_at: nowIso,
+    },
+  });
+}
+
+export async function appendIntegrationDeliveryLog(entry: {
   userId: string;
   targetType: 'webhook' | 'connector';
   targetName: string;
@@ -1061,37 +922,45 @@ export function appendIntegrationDeliveryLog(entry: {
   latencyMs: number | null;
   ok: boolean;
   responseSummary: string;
-}): IntegrationDeliveryLogRecord {
+}): Promise<IntegrationDeliveryLogRecord> {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO integration_delivery_logs (id, user_id, target_type, target_name, event, status_code, latency_ms, ok, response_summary, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    entry.userId,
-    entry.targetType,
-    entry.targetName.slice(0, 80),
-    entry.event.slice(0, 60),
-    entry.statusCode,
-    entry.latencyMs,
-    entry.ok ? 1 : 0,
-    entry.responseSummary.slice(0, 200),
-    createdAt
-  );
-  db.prepare(
-    `DELETE FROM integration_delivery_logs WHERE user_id = ? AND id NOT IN (
-       SELECT id FROM integration_delivery_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 80
-     )`
-  ).run(entry.userId, entry.userId);
+  await pgRest('integration_delivery_logs', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      user_id: entry.userId,
+      target_type: entry.targetType,
+      target_name: entry.targetName.slice(0, 80),
+      event: entry.event.slice(0, 60),
+      status_code: entry.statusCode,
+      latency_ms: entry.latencyMs,
+      ok: Boolean(entry.ok),
+      response_summary: entry.responseSummary.slice(0, 200),
+      created_at: createdAt,
+    },
+  });
+
+  const overflow = await pgRest<Array<{ id: string }>>(
+    `integration_delivery_logs?select=id&user_id=eq.${enc(entry.userId)}&order=created_at.desc&offset=80&limit=100`
+  ).catch(() => []);
+  if (Array.isArray(overflow) && overflow.length > 0) {
+    const ids = overflow.map((r) => r.id).filter(Boolean);
+    if (ids.length > 0) {
+      await pgRest(`integration_delivery_logs?id=in.(${quoteInList(ids)})`, { method: 'DELETE' }).catch(() => undefined);
+    }
+  }
+
   return { id, ...entry, createdAt };
 }
 
-export function listIntegrationDeliveryLogs(userId: string, limit = 25): IntegrationDeliveryLogRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM integration_delivery_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-  return rows.map((r) => ({
+export async function listIntegrationDeliveryLogs(userId: string, limit = 25): Promise<IntegrationDeliveryLogRecord[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 25)));
+  const rows = await pgRest<any[]>(
+    `integration_delivery_logs?user_id=eq.${enc(userId)}&order=created_at.desc&limit=${safeLimit}`
+  );
+  return (Array.isArray(rows) ? rows : []).map((r) => ({
     id: String(r.id),
     userId: String(r.user_id),
     targetType: r.target_type === 'connector' ? 'connector' : 'webhook',
@@ -1105,74 +974,7 @@ export function listIntegrationDeliveryLogs(userId: string, limit = 25): Integra
   }));
 }
 
-// --- Contracts (54 African Jurisdictions) Tables & Helpers ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS contracts (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    owner_email TEXT,
-    title TEXT NOT NULL,
-    contract_type TEXT NOT NULL,
-    jurisdiction_code TEXT NOT NULL,
-    jurisdiction_name TEXT NOT NULL,
-    governing_law TEXT NOT NULL,
-    language TEXT NOT NULL DEFAULT 'English',
-    localized_language TEXT,
-    currency TEXT NOT NULL DEFAULT 'USD',
-    contract_value TEXT NOT NULL DEFAULT '',
-    counterparty_name TEXT NOT NULL DEFAULT '',
-    counterparty_email TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'draft',
-    direction TEXT NOT NULL DEFAULT 'outbound',
-    summary TEXT NOT NULL DEFAULT '',
-    clauses_json TEXT NOT NULL DEFAULT '[]',
-    body_markdown TEXT NOT NULL DEFAULT '',
-    localized_title TEXT,
-    localized_body TEXT,
-    share_token TEXT,
-    share_enabled INTEGER NOT NULL DEFAULT 1,
-    sent_at TEXT,
-    first_viewed_at TEXT,
-    last_viewed_at TEXT,
-    signed_at TEXT,
-    signer_name TEXT,
-    signer_title TEXT,
-    signer_email TEXT,
-    signature_data TEXT,
-    signer_ip TEXT,
-    total_views INTEGER NOT NULL DEFAULT 0,
-    unique_views INTEGER NOT NULL DEFAULT 0,
-    total_read_seconds INTEGER NOT NULL DEFAULT 0,
-    max_scroll_pct INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_contracts_user ON contracts(user_id, updated_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_contracts_token ON contracts(share_token);
-
-  CREATE TABLE IF NOT EXISTS contract_events (
-    id TEXT PRIMARY KEY,
-    contract_id TEXT NOT NULL,
-    event_type TEXT NOT NULL,
-    actor_label TEXT NOT NULL,
-    actor_email TEXT,
-    metadata_json TEXT NOT NULL DEFAULT '{}',
-    ip_address TEXT,
-    user_agent TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_contract_events_cid ON contract_events(contract_id, created_at DESC);
-
-  CREATE TABLE IF NOT EXISTS contract_unique_views (
-    contract_id TEXT NOT NULL,
-    visitor_hash TEXT NOT NULL,
-    first_seen_at TEXT NOT NULL,
-    PRIMARY KEY (contract_id, visitor_hash)
-  );
-`);
-
+// --- Contracts (54 African Jurisdictions) ---
 export interface DbContractClause {
   id: string;
   heading: string;
@@ -1211,6 +1013,10 @@ export interface DbContractRecord {
   signerTitle: string | null;
   signerEmail: string | null;
   signatureData: string | null;
+  signerIp: string | null;
+  signerVerified: boolean;
+  signerVerifiedAt: string | null;
+  signerVerificationMethod: string | null;
   totalViews: number;
   uniqueViews: number;
   totalReadSeconds: number;
@@ -1232,6 +1038,9 @@ export interface DbContractEventRecord {
     | 'link_clicked'
     | 'viewed'
     | 'scroll_milestone'
+    | 'otp_sent'
+    | 'otp_verified'
+    | 'otp_failed'
     | 'signed'
     | 'declined';
   actorLabel: string;
@@ -1244,7 +1053,7 @@ export interface DbContractEventRecord {
 function mapContractRow(r: any): DbContractRecord {
   let clauses: DbContractClause[] = [];
   try {
-    const parsed = JSON.parse(String(r.clauses_json || '[]'));
+    const parsed = parseMaybeJson<any[]>(r.clauses_json, []);
     if (Array.isArray(parsed)) {
       clauses = parsed.map((c: any, idx: number) => ({
         id: String(c?.id || `clause-${idx + 1}`),
@@ -1292,6 +1101,10 @@ function mapContractRow(r: any): DbContractRecord {
     signerTitle: r.signer_title ? String(r.signer_title) : null,
     signerEmail: r.signer_email ? String(r.signer_email) : null,
     signatureData: r.signature_data ? String(r.signature_data) : null,
+    signerIp: r.signer_ip ? String(r.signer_ip) : null,
+    signerVerified: Boolean(r.signer_verified),
+    signerVerifiedAt: r.signer_verified_at ? String(r.signer_verified_at) : null,
+    signerVerificationMethod: r.signer_verification_method ? String(r.signer_verification_method) : null,
     totalViews: Number(r.total_views || 0),
     uniqueViews: Number(r.unique_views || 0),
     totalReadSeconds: Number(r.total_read_seconds || 0),
@@ -1302,12 +1115,7 @@ function mapContractRow(r: any): DbContractRecord {
 }
 
 function mapContractEventRow(r: any): DbContractEventRecord {
-  let metadata: Record<string, any> = {};
-  try {
-    metadata = JSON.parse(String(r.metadata_json || '{}')) || {};
-  } catch {
-    metadata = {};
-  }
+  const metadata = parseMaybeJson<Record<string, any>>(r.metadata_json, {});
   return {
     id: String(r.id),
     contractId: String(r.contract_id),
@@ -1320,7 +1128,7 @@ function mapContractEventRow(r: any): DbContractEventRecord {
   };
 }
 
-export function recordContractEvent(input: {
+export async function recordContractEvent(input: {
   contractId: string;
   eventType: DbContractEventRecord['eventType'];
   actorLabel: string;
@@ -1328,70 +1136,76 @@ export function recordContractEvent(input: {
   metadata?: Record<string, any>;
   ipAddress?: string | null;
   userAgent?: string | null;
-}): DbContractEventRecord {
+}): Promise<DbContractEventRecord> {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const metadataJson = JSON.stringify(input.metadata || {});
-  db.prepare(
-    `INSERT INTO contract_events (id, contract_id, event_type, actor_label, actor_email, metadata_json, ip_address, user_agent, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    input.contractId,
-    input.eventType,
-    input.actorLabel.slice(0, 120),
-    input.actorEmail ? input.actorEmail.slice(0, 160) : null,
-    metadataJson,
-    input.ipAddress ? input.ipAddress.slice(0, 80) : null,
-    input.userAgent ? input.userAgent.slice(0, 240) : null,
-    createdAt
-  );
+  const cleanLabel = input.actorLabel.slice(0, 120);
+  const cleanEmail = input.actorEmail ? input.actorEmail.slice(0, 160) : null;
+  const cleanIp = input.ipAddress ? input.ipAddress.slice(0, 80) : null;
+  const cleanUa = input.userAgent ? input.userAgent.slice(0, 240) : null;
+
+  await pgRest('contract_events', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      contract_id: input.contractId,
+      event_type: input.eventType,
+      actor_label: cleanLabel,
+      actor_email: cleanEmail,
+      metadata_json: metadataJson,
+      ip_address: cleanIp,
+      user_agent: cleanUa,
+      created_at: createdAt,
+    },
+  });
+
   return {
     id,
     contractId: input.contractId,
     eventType: input.eventType,
-    actorLabel: input.actorLabel.slice(0, 120),
-    actorEmail: input.actorEmail ? input.actorEmail.slice(0, 160) : null,
+    actorLabel: cleanLabel,
+    actorEmail: cleanEmail,
     metadata: input.metadata || {},
-    ipAddress: input.ipAddress ? input.ipAddress.slice(0, 80) : null,
+    ipAddress: cleanIp,
     createdAt,
   };
 }
 
-export function listContractEvents(contractId: string, limit = 80): DbContractEventRecord[] {
-  const rows = db
-    .prepare('SELECT * FROM contract_events WHERE contract_id = ? ORDER BY created_at DESC LIMIT ?')
-    .all(contractId, limit) as any[];
-  return rows.map(mapContractEventRow);
+export async function listContractEvents(contractId: string, limit = 80): Promise<DbContractEventRecord[]> {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 80)));
+  const rows = await pgRest<any[]>(
+    `contract_events?contract_id=eq.${enc(contractId)}&order=created_at.desc&limit=${safeLimit}`
+  );
+  return (Array.isArray(rows) ? rows : []).map(mapContractEventRow);
 }
 
-export function listUserContracts(userId: string, box?: string): DbContractRecord[] {
-  let sql = 'SELECT * FROM contracts WHERE user_id = ?';
-  const params: any[] = [userId];
-
+export async function listUserContracts(userId: string, box?: string): Promise<DbContractRecord[]> {
+  let query = `contracts?user_id=eq.${enc(userId)}`;
   if (box === 'sent') {
-    sql += " AND direction = 'outbound' AND status != 'draft'";
+    query += `&direction=eq.outbound&status=neq.draft`;
   } else if (box === 'received') {
-    sql += " AND direction = 'inbound'";
+    query += `&direction=eq.inbound`;
   } else if (box === 'drafts') {
-    sql += " AND status = 'draft'";
+    query += `&status=eq.draft`;
   } else if (box === 'signed') {
-    sql += " AND status = 'signed'";
+    query += `&status=eq.signed`;
   }
-  sql += ' ORDER BY updated_at DESC LIMIT 200';
+  query += '&order=updated_at.desc&limit=200';
 
-  const rows = db.prepare(sql).all(...params) as any[];
-  return rows.map(mapContractRow);
+  const rows = await pgRest<any[]>(query);
+  return (Array.isArray(rows) ? rows : []).map(mapContractRow);
 }
 
-export function getContractByIdForUser(userId: string, contractId: string): DbContractRecord | null {
-  const row = db
-    .prepare('SELECT * FROM contracts WHERE id = ? AND user_id = ?')
-    .get(contractId, userId) as any;
-  return row ? mapContractRow(row) : null;
+export async function getContractByIdForUser(userId: string, contractId: string): Promise<DbContractRecord | null> {
+  const rows = await pgRest<any[]>(
+    `contracts?id=eq.${enc(contractId)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  return Array.isArray(rows) && rows[0] ? mapContractRow(rows[0]) : null;
 }
 
-export function createContractRecord(input: {
+export async function createContractRecord(input: {
   userId: string;
   ownerEmail: string | null;
   title: string;
@@ -1409,45 +1223,49 @@ export function createContractRecord(input: {
   summary?: string;
   clauses?: DbContractClause[];
   bodyMarkdown?: string;
-}): DbContractRecord {
+}): Promise<DbContractRecord> {
   const id = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const shareToken = crypto.randomBytes(24).toString('base64url');
   const clauses = Array.isArray(input.clauses) ? input.clauses : [];
 
-  db.prepare(
-    `INSERT INTO contracts (
-      id, user_id, owner_email, title, contract_type, jurisdiction_code, jurisdiction_name,
-      governing_law, language, localized_language, currency, contract_value,
-      counterparty_name, counterparty_email, status, direction, summary, clauses_json, body_markdown,
-      localized_title, localized_body, share_token, share_enabled,
-      total_views, unique_views, total_read_seconds, max_scroll_pct, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, 1, 0, 0, 0, 0, ?, ?)`
-  ).run(
-    id,
-    input.userId,
-    input.ownerEmail || null,
-    String(input.title || 'Untitled Agreement').trim().slice(0, 180),
-    String(input.contractType || 'Commercial Agreement').trim().slice(0, 100),
-    String(input.jurisdictionCode || 'NG').trim().slice(0, 8),
-    String(input.jurisdictionName || 'Nigeria').trim().slice(0, 100),
-    String(input.governingLaw || '').trim().slice(0, 300),
-    String(input.language || 'English').trim().slice(0, 60),
-    String(input.currency || 'USD').trim().slice(0, 16),
-    String(input.contractValue || '').trim().slice(0, 80),
-    String(input.counterpartyName || '').trim().slice(0, 140),
-    String(input.counterpartyEmail || '').trim().slice(0, 160),
-    input.status || 'draft',
-    input.direction === 'inbound' ? 'inbound' : 'outbound',
-    String(input.summary || '').trim().slice(0, 1500),
-    JSON.stringify(clauses),
-    String(input.bodyMarkdown || ''),
-    shareToken,
-    nowIso,
-    nowIso
-  );
+  const inserted = await pgRest<any[]>('contracts', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id,
+      user_id: input.userId,
+      owner_email: input.ownerEmail || null,
+      title: String(input.title || 'Untitled Agreement').trim().slice(0, 180),
+      contract_type: String(input.contractType || 'Commercial Agreement').trim().slice(0, 100),
+      jurisdiction_code: String(input.jurisdictionCode || 'NG').trim().slice(0, 8),
+      jurisdiction_name: String(input.jurisdictionName || 'Nigeria').trim().slice(0, 100),
+      governing_law: String(input.governingLaw || '').trim().slice(0, 300),
+      language: String(input.language || 'English').trim().slice(0, 60),
+      localized_language: null,
+      currency: String(input.currency || 'USD').trim().slice(0, 16),
+      contract_value: String(input.contractValue || '').trim().slice(0, 80),
+      counterparty_name: String(input.counterpartyName || '').trim().slice(0, 140),
+      counterparty_email: String(input.counterpartyEmail || '').trim().slice(0, 160),
+      status: input.status || 'draft',
+      direction: input.direction === 'inbound' ? 'inbound' : 'outbound',
+      summary: String(input.summary || '').trim().slice(0, 1500),
+      clauses_json: JSON.stringify(clauses),
+      body_markdown: String(input.bodyMarkdown || ''),
+      localized_title: null,
+      localized_body: null,
+      share_token: shareToken,
+      share_enabled: true,
+      total_views: 0,
+      unique_views: 0,
+      total_read_seconds: 0,
+      max_scroll_pct: 0,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  });
 
-  recordContractEvent({
+  await recordContractEvent({
     contractId: id,
     eventType: input.direction === 'inbound' ? 'received' : 'created',
     actorLabel: input.ownerEmail || 'Workspace Owner',
@@ -1459,10 +1277,13 @@ export function createContractRecord(input: {
     },
   });
 
-  return getContractByIdForUser(input.userId, id)!;
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapContractRow(inserted[0]);
+  }
+  return (await getContractByIdForUser(input.userId, id))!;
 }
 
-export function updateContractRecord(
+export async function updateContractRecord(
   userId: string,
   contractId: string,
   patch: Partial<{
@@ -1486,60 +1307,56 @@ export function updateContractRecord(
   }>,
   actorLabel = 'Workspace Editor',
   eventType: DbContractEventRecord['eventType'] = 'edited'
-): DbContractRecord | null {
-  const existing = getContractByIdForUser(userId, contractId);
+): Promise<DbContractRecord | null> {
+  const existing = await getContractByIdForUser(userId, contractId);
   if (!existing) return null;
 
   const nowIso = new Date().toISOString();
-  const nextTitle = patch.title !== undefined ? String(patch.title).trim().slice(0, 180) : existing.title;
-  const nextType = patch.contractType !== undefined ? String(patch.contractType).trim().slice(0, 100) : existing.contractType;
-  const nextJurCode = patch.jurisdictionCode !== undefined ? String(patch.jurisdictionCode).trim().slice(0, 8) : existing.jurisdictionCode;
-  const nextJurName = patch.jurisdictionName !== undefined ? String(patch.jurisdictionName).trim().slice(0, 100) : existing.jurisdictionName;
-  const nextGovLaw = patch.governingLaw !== undefined ? String(patch.governingLaw).trim().slice(0, 300) : existing.governingLaw;
-  const nextLang = patch.language !== undefined ? String(patch.language).trim().slice(0, 60) : existing.language;
   const nextLocLang = patch.localizedLanguage !== undefined ? patch.localizedLanguage : existing.localizedLanguage;
-  const nextCurrency = patch.currency !== undefined ? String(patch.currency).trim().slice(0, 16) : existing.currency;
-  const nextValue = patch.contractValue !== undefined ? String(patch.contractValue).trim().slice(0, 80) : existing.contractValue;
-  const nextCpName = patch.counterpartyName !== undefined ? String(patch.counterpartyName).trim().slice(0, 140) : existing.counterpartyName;
-  const nextCpEmail = patch.counterpartyEmail !== undefined ? String(patch.counterpartyEmail).trim().slice(0, 160) : existing.counterpartyEmail;
-  const nextSummary = patch.summary !== undefined ? String(patch.summary).trim().slice(0, 1500) : existing.summary;
-  const nextClauses = patch.clauses !== undefined ? patch.clauses : existing.clauses;
-  const nextBody = patch.bodyMarkdown !== undefined ? String(patch.bodyMarkdown) : existing.bodyMarkdown;
-  const nextLocTitle = patch.localizedTitle !== undefined ? patch.localizedTitle : existing.localizedTitle;
-  const nextLocBody = patch.localizedBody !== undefined ? patch.localizedBody : existing.localizedBody;
-  const nextShareEnabled = patch.shareEnabled !== undefined ? patch.shareEnabled : existing.shareEnabled;
+  const nextJurCode =
+    patch.jurisdictionCode !== undefined ? String(patch.jurisdictionCode).trim().slice(0, 8) : existing.jurisdictionCode;
 
-  db.prepare(
-    `UPDATE contracts
-     SET title = ?, contract_type = ?, jurisdiction_code = ?, jurisdiction_name = ?,
-         governing_law = ?, language = ?, localized_language = ?, currency = ?, contract_value = ?,
-         counterparty_name = ?, counterparty_email = ?, summary = ?, clauses_json = ?, body_markdown = ?,
-         localized_title = ?, localized_body = ?, share_enabled = ?, updated_at = ?
-     WHERE id = ? AND user_id = ?`
-  ).run(
-    nextTitle,
-    nextType,
-    nextJurCode,
-    nextJurName,
-    nextGovLaw,
-    nextLang,
-    nextLocLang,
-    nextCurrency,
-    nextValue,
-    nextCpName,
-    nextCpEmail,
-    nextSummary,
-    JSON.stringify(nextClauses),
-    nextBody,
-    nextLocTitle,
-    nextLocBody,
-    nextShareEnabled ? 1 : 0,
-    nowIso,
-    contractId,
-    userId
+  const updatedRows = await pgRest<any[]>(
+    `contracts?id=eq.${enc(contractId)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        title: patch.title !== undefined ? String(patch.title).trim().slice(0, 180) : existing.title,
+        contract_type:
+          patch.contractType !== undefined ? String(patch.contractType).trim().slice(0, 100) : existing.contractType,
+        jurisdiction_code: nextJurCode,
+        jurisdiction_name:
+          patch.jurisdictionName !== undefined
+            ? String(patch.jurisdictionName).trim().slice(0, 100)
+            : existing.jurisdictionName,
+        governing_law:
+          patch.governingLaw !== undefined ? String(patch.governingLaw).trim().slice(0, 300) : existing.governingLaw,
+        language: patch.language !== undefined ? String(patch.language).trim().slice(0, 60) : existing.language,
+        localized_language: nextLocLang,
+        currency: patch.currency !== undefined ? String(patch.currency).trim().slice(0, 16) : existing.currency,
+        contract_value:
+          patch.contractValue !== undefined ? String(patch.contractValue).trim().slice(0, 80) : existing.contractValue,
+        counterparty_name:
+          patch.counterpartyName !== undefined
+            ? String(patch.counterpartyName).trim().slice(0, 140)
+            : existing.counterpartyName,
+        counterparty_email:
+          patch.counterpartyEmail !== undefined
+            ? String(patch.counterpartyEmail).trim().slice(0, 160)
+            : existing.counterpartyEmail,
+        summary: patch.summary !== undefined ? String(patch.summary).trim().slice(0, 1500) : existing.summary,
+        clauses_json: JSON.stringify(patch.clauses !== undefined ? patch.clauses : existing.clauses),
+        body_markdown: patch.bodyMarkdown !== undefined ? String(patch.bodyMarkdown) : existing.bodyMarkdown,
+        localized_title: patch.localizedTitle !== undefined ? patch.localizedTitle : existing.localizedTitle,
+        localized_body: patch.localizedBody !== undefined ? patch.localizedBody : existing.localizedBody,
+        share_enabled: Boolean(patch.shareEnabled !== undefined ? patch.shareEnabled : existing.shareEnabled),
+        updated_at: nowIso,
+      },
+    }
   );
 
-  recordContractEvent({
+  await recordContractEvent({
     contractId,
     eventType,
     actorLabel,
@@ -1550,24 +1367,31 @@ export function updateContractRecord(
     },
   });
 
+  if (Array.isArray(updatedRows) && updatedRows[0]) {
+    return mapContractRow(updatedRows[0]);
+  }
   return getContractByIdForUser(userId, contractId);
 }
 
-export function deleteContractRecord(userId: string, contractId: string): boolean {
-  const existing = getContractByIdForUser(userId, contractId);
+export async function deleteContractRecord(userId: string, contractId: string): Promise<boolean> {
+  const existing = await getContractByIdForUser(userId, contractId);
   if (!existing) return false;
-  db.prepare('DELETE FROM contract_events WHERE contract_id = ?').run(contractId);
-  db.prepare('DELETE FROM contract_unique_views WHERE contract_id = ?').run(contractId);
-  const res = db.prepare('DELETE FROM contracts WHERE id = ? AND user_id = ?').run(contractId, userId);
-  return Number(res.changes || 0) > 0;
+  await pgRest(`contract_signing_otps?contract_id=eq.${enc(contractId)}`, { method: 'DELETE' }).catch(() => undefined);
+  await pgRest(`contract_events?contract_id=eq.${enc(contractId)}`, { method: 'DELETE' }).catch(() => undefined);
+  await pgRest(`contract_unique_views?contract_id=eq.${enc(contractId)}`, { method: 'DELETE' }).catch(() => undefined);
+  const deleted = await pgRest<any[]>(
+    `contracts?id=eq.${enc(contractId)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function regenerateContractShareLink(
+export async function regenerateContractShareLink(
   userId: string,
   contractId: string,
   options?: { rotate?: boolean; enabled?: boolean }
-): DbContractRecord | null {
-  const existing = getContractByIdForUser(userId, contractId);
+): Promise<DbContractRecord | null> {
+  const existing = await getContractByIdForUser(userId, contractId);
   if (!existing) return null;
 
   const nextToken =
@@ -1575,11 +1399,20 @@ export function regenerateContractShareLink(
   const nextEnabled = options?.enabled !== undefined ? options.enabled : true;
   const nowIso = new Date().toISOString();
 
-  db.prepare(
-    `UPDATE contracts SET share_token = ?, share_enabled = ?, updated_at = ? WHERE id = ? AND user_id = ?`
-  ).run(nextToken, nextEnabled ? 1 : 0, nowIso, contractId, userId);
+  const updated = await pgRest<any[]>(
+    `contracts?id=eq.${enc(contractId)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        share_token: nextToken,
+        share_enabled: Boolean(nextEnabled),
+        updated_at: nowIso,
+      },
+    }
+  );
 
-  recordContractEvent({
+  await recordContractEvent({
     contractId,
     eventType: 'link_generated',
     actorLabel: existing.ownerEmail || 'Workspace Owner',
@@ -1587,16 +1420,20 @@ export function regenerateContractShareLink(
     metadata: { rotated: Boolean(options?.rotate), shareEnabled: nextEnabled },
   });
 
+  if (Array.isArray(updated) && updated[0]) {
+    return mapContractRow(updated[0]);
+  }
   return getContractByIdForUser(userId, contractId);
 }
 
-export function sendContractToCounterparty(
+export async function sendContractToCounterparty(
   userId: string,
   contractId: string,
   recipientName: string,
-  recipientEmail: string
-): { contract: DbContractRecord; inboundDeliveredToUserId: string | null } | null {
-  const existing = getContractByIdForUser(userId, contractId);
+  recipientEmail: string,
+  recipientUserId?: string | null
+): Promise<{ contract: DbContractRecord; inboundDeliveredToUserId: string | null } | null> {
+  const existing = await getContractByIdForUser(userId, contractId);
   if (!existing) return null;
 
   const nowIso = new Date().toISOString();
@@ -1605,14 +1442,21 @@ export function sendContractToCounterparty(
   const cleanName = recipientName.trim().slice(0, 140) || existing.counterpartyName || 'Counterparty';
   const cleanEmail = recipientEmail.trim().slice(0, 160) || existing.counterpartyEmail;
 
-  db.prepare(
-    `UPDATE contracts
-     SET counterparty_name = ?, counterparty_email = ?, status = ?, share_token = ?,
-         share_enabled = 1, sent_at = COALESCE(sent_at, ?), updated_at = ?
-     WHERE id = ? AND user_id = ?`
-  ).run(cleanName, cleanEmail, nextStatus, shareToken, nowIso, nowIso, contractId, userId);
+  await pgRest(`contracts?id=eq.${enc(contractId)}&user_id=eq.${enc(userId)}`, {
+    method: 'PATCH',
+    prefer: 'return=minimal',
+    body: {
+      counterparty_name: cleanName,
+      counterparty_email: cleanEmail,
+      status: nextStatus,
+      share_token: shareToken,
+      share_enabled: true,
+      sent_at: existing.sentAt || nowIso,
+      updated_at: nowIso,
+    },
+  });
 
-  recordContractEvent({
+  await recordContractEvent({
     contractId,
     eventType: 'sent',
     actorLabel: existing.ownerEmail || 'Sender',
@@ -1620,129 +1464,132 @@ export function sendContractToCounterparty(
     metadata: { recipientName: cleanName, recipientEmail: cleanEmail },
   });
 
-  // Auto-deliver inbound copy if recipient email belongs to another workspace user account
   let inboundDeliveredToUserId: string | null = null;
-  if (cleanEmail) {
-    const recipientAccount = db
-      .prepare('SELECT user_id, email FROM user_token_accounts WHERE LOWER(email) = LOWER(?) LIMIT 1')
-      .get(cleanEmail) as { user_id: string; email: string } | undefined;
+  const resolvedRecipientUserId = recipientUserId ? String(recipientUserId).trim() : null;
+  if (resolvedRecipientUserId && resolvedRecipientUserId !== userId) {
+    const existingInbound = await pgRest<any[]>(
+      `contracts?select=id&user_id=eq.${enc(resolvedRecipientUserId)}&share_token=eq.${enc(shareToken)}&direction=eq.inbound&limit=1`
+    );
 
-    if (recipientAccount && recipientAccount.user_id !== userId) {
-      const existingInbound = db
-        .prepare("SELECT id FROM contracts WHERE user_id = ? AND share_token = ? AND direction = 'inbound' LIMIT 1")
-        .get(recipientAccount.user_id, shareToken) as { id: string } | undefined;
-
-      if (!existingInbound) {
-        const inboundId = crypto.randomUUID();
-        db.prepare(
-          `INSERT INTO contracts (
-            id, user_id, owner_email, title, contract_type, jurisdiction_code, jurisdiction_name,
-            governing_law, language, localized_language, currency, contract_value,
-            counterparty_name, counterparty_email, status, direction, summary, clauses_json, body_markdown,
-            localized_title, localized_body, share_token, share_enabled, sent_at,
-            total_views, unique_views, total_read_seconds, max_scroll_pct, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sent', 'inbound', ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, 0, 0, ?, ?)`
-        ).run(
-          inboundId,
-          recipientAccount.user_id,
-          existing.ownerEmail,
-          existing.title,
-          existing.contractType,
-          existing.jurisdictionCode,
-          existing.jurisdictionName,
-          existing.governingLaw,
-          existing.language,
-          existing.localizedLanguage,
-          existing.currency,
-          existing.contractValue,
-          existing.ownerEmail || 'Counterparty Sender',
-          cleanEmail,
-          existing.summary,
-          JSON.stringify(existing.clauses),
-          existing.bodyMarkdown,
-          existing.localizedTitle,
-          existing.localizedBody,
-          shareToken,
-          nowIso,
-          nowIso,
-          nowIso
-        );
-        recordContractEvent({
-          contractId: inboundId,
-          eventType: 'received',
-          actorLabel: existing.ownerEmail || 'External Sender',
-          actorEmail: existing.ownerEmail,
-          metadata: { sourceContractId: contractId },
-        });
-      }
-      inboundDeliveredToUserId = recipientAccount.user_id;
+    if (!Array.isArray(existingInbound) || existingInbound.length === 0) {
+      const inboundId = crypto.randomUUID();
+      await pgRest('contracts', {
+        method: 'POST',
+        prefer: 'return=minimal',
+        body: {
+          id: inboundId,
+          user_id: resolvedRecipientUserId,
+          owner_email: existing.ownerEmail,
+          title: existing.title,
+          contract_type: existing.contractType,
+          jurisdiction_code: existing.jurisdictionCode,
+          jurisdiction_name: existing.jurisdictionName,
+          governing_law: existing.governingLaw,
+          language: existing.language,
+          localized_language: existing.localizedLanguage,
+          currency: existing.currency,
+          contract_value: existing.contractValue,
+          counterparty_name: existing.ownerEmail || 'Counterparty Sender',
+          counterparty_email: cleanEmail,
+          status: 'sent',
+          direction: 'inbound',
+          summary: existing.summary,
+          clauses_json: JSON.stringify(existing.clauses),
+          body_markdown: existing.bodyMarkdown,
+          localized_title: existing.localizedTitle,
+          localized_body: existing.localizedBody,
+          share_token: shareToken,
+          share_enabled: true,
+          sent_at: nowIso,
+          total_views: 0,
+          unique_views: 0,
+          total_read_seconds: 0,
+          max_scroll_pct: 0,
+          created_at: nowIso,
+          updated_at: nowIso,
+        },
+      });
+      await recordContractEvent({
+        contractId: inboundId,
+        eventType: 'received',
+        actorLabel: existing.ownerEmail || 'External Sender',
+        actorEmail: existing.ownerEmail,
+        metadata: { sourceContractId: contractId },
+      });
     }
+    inboundDeliveredToUserId = resolvedRecipientUserId;
   }
 
-  return { contract: getContractByIdForUser(userId, contractId)!, inboundDeliveredToUserId };
+  return { contract: (await getContractByIdForUser(userId, contractId))!, inboundDeliveredToUserId };
 }
 
-export function receiveContractByTokenIntoInbox(
+export async function receiveContractByTokenIntoInbox(
   userId: string,
   userEmail: string | null,
   token: string
-): DbContractRecord | null {
-  const sourceRow = db
-    .prepare("SELECT * FROM contracts WHERE share_token = ? AND share_enabled = 1 AND direction = 'outbound' LIMIT 1")
-    .get(token) as any;
+): Promise<DbContractRecord | null> {
+  const sourceRows = await pgRest<any[]>(
+    `contracts?share_token=eq.${enc(token)}&share_enabled=eq.true&direction=eq.outbound&limit=1`
+  );
+  const sourceRow = Array.isArray(sourceRows) ? sourceRows[0] : null;
   if (!sourceRow) return null;
 
-  const existingInbound = db
-    .prepare("SELECT * FROM contracts WHERE user_id = ? AND share_token = ? AND direction = 'inbound' LIMIT 1")
-    .get(userId, token) as any;
-  if (existingInbound) {
-    return mapContractRow(existingInbound);
+  const existingInbound = await pgRest<any[]>(
+    `contracts?user_id=eq.${enc(userId)}&share_token=eq.${enc(token)}&direction=eq.inbound&limit=1`
+  );
+  if (Array.isArray(existingInbound) && existingInbound[0]) {
+    return mapContractRow(existingInbound[0]);
   }
 
   const inboundId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO contracts (
-      id, user_id, owner_email, title, contract_type, jurisdiction_code, jurisdiction_name,
-      governing_law, language, localized_language, currency, contract_value,
-      counterparty_name, counterparty_email, status, direction, summary, clauses_json, body_markdown,
-      localized_title, localized_body, share_token, share_enabled, sent_at, signed_at,
-      signer_name, signer_title, signer_email, signature_data,
-      total_views, unique_views, total_read_seconds, max_scroll_pct, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'inbound', ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)`
-  ).run(
-    inboundId,
-    userId,
-    sourceRow.owner_email || null,
-    sourceRow.title,
-    sourceRow.contract_type,
-    sourceRow.jurisdiction_code,
-    sourceRow.jurisdiction_name,
-    sourceRow.governing_law,
-    sourceRow.language,
-    sourceRow.localized_language,
-    sourceRow.currency,
-    sourceRow.contract_value,
-    sourceRow.owner_email || sourceRow.counterparty_name || 'External Counterparty',
-    userEmail || sourceRow.counterparty_email || '',
-    sourceRow.status === 'draft' ? 'sent' : sourceRow.status,
-    sourceRow.summary,
-    sourceRow.clauses_json,
-    sourceRow.body_markdown,
-    sourceRow.localized_title,
-    sourceRow.localized_body,
-    token,
-    sourceRow.sent_at || nowIso,
-    sourceRow.signed_at || null,
-    sourceRow.signer_name || null,
-    sourceRow.signer_title || null,
-    sourceRow.signer_email || null,
-    sourceRow.signature_data || null,
-    nowIso,
-    nowIso
-  );
+  const inserted = await pgRest<any[]>('contracts', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id: inboundId,
+      user_id: userId,
+      owner_email: sourceRow.owner_email || null,
+      title: sourceRow.title,
+      contract_type: sourceRow.contract_type,
+      jurisdiction_code: sourceRow.jurisdiction_code,
+      jurisdiction_name: sourceRow.jurisdiction_name,
+      governing_law: sourceRow.governing_law,
+      language: sourceRow.language,
+      localized_language: sourceRow.localized_language,
+      currency: sourceRow.currency,
+      contract_value: sourceRow.contract_value,
+      counterparty_name: sourceRow.owner_email || sourceRow.counterparty_name || 'External Counterparty',
+      counterparty_email: userEmail || sourceRow.counterparty_email || '',
+      status: sourceRow.status === 'draft' ? 'sent' : sourceRow.status,
+      direction: 'inbound',
+      summary: sourceRow.summary,
+      clauses_json: sourceRow.clauses_json,
+      body_markdown: sourceRow.body_markdown,
+      localized_title: sourceRow.localized_title,
+      localized_body: sourceRow.localized_body,
+      share_token: token,
+      share_enabled: true,
+      sent_at: sourceRow.sent_at || nowIso,
+      signed_at: sourceRow.signed_at || null,
+      signer_name: sourceRow.signer_name || null,
+      signer_title: sourceRow.signer_title || null,
+      signer_email: sourceRow.signer_email || null,
+      signature_data: sourceRow.signature_data || null,
+      signer_ip: sourceRow.signer_ip || null,
+      signer_verified: Boolean(sourceRow.signer_verified),
+      signer_verified_at: sourceRow.signer_verified_at || null,
+      signer_verification_method: sourceRow.signer_verification_method || null,
+      total_views: 0,
+      unique_views: 0,
+      total_read_seconds: 0,
+      max_scroll_pct: 0,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  });
 
-  recordContractEvent({
+  await recordContractEvent({
     contractId: inboundId,
     eventType: 'received',
     actorLabel: userEmail || 'Recipient Inbox',
@@ -1750,23 +1597,26 @@ export function receiveContractByTokenIntoInbox(
     metadata: { importedFromToken: true },
   });
 
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapContractRow(inserted[0]);
+  }
   return getContractByIdForUser(userId, inboundId);
 }
 
-export function getPublicContractByToken(token: string): DbContractRecord | null {
+export async function getPublicContractByToken(token: string): Promise<DbContractRecord | null> {
   const clean = (token || '').trim();
   if (!clean) return null;
-  const row = db
-    .prepare("SELECT * FROM contracts WHERE share_token = ? AND share_enabled = 1 AND direction = 'outbound' LIMIT 1")
-    .get(clean) as any;
-  if (row) return mapContractRow(row);
-  const fallback = db
-    .prepare('SELECT * FROM contracts WHERE share_token = ? AND share_enabled = 1 ORDER BY created_at ASC LIMIT 1')
-    .get(clean) as any;
-  return fallback ? mapContractRow(fallback) : null;
+  const rows = await pgRest<any[]>(
+    `contracts?share_token=eq.${enc(clean)}&share_enabled=eq.true&direction=eq.outbound&limit=1`
+  );
+  if (Array.isArray(rows) && rows[0]) return mapContractRow(rows[0]);
+  const fallback = await pgRest<any[]>(
+    `contracts?share_token=eq.${enc(clean)}&share_enabled=eq.true&order=created_at.asc&limit=1`
+  );
+  return Array.isArray(fallback) && fallback[0] ? mapContractRow(fallback[0]) : null;
 }
 
-export function trackPublicContractInteraction(params: {
+export async function trackPublicContractInteraction(params: {
   token: string;
   eventType: 'link_clicked' | 'viewed' | 'scroll_milestone';
   durationSeconds?: number;
@@ -1774,71 +1624,28 @@ export function trackPublicContractInteraction(params: {
   visitorHash?: string;
   ipAddress?: string | null;
   userAgent?: string | null;
-}): DbContractRecord | null {
-  const pub = getPublicContractByToken(params.token);
+}): Promise<DbContractRecord | null> {
+  const pub = await getPublicContractByToken(params.token);
   if (!pub) return null;
 
-  const matchingRows = db
-    .prepare('SELECT id, status, first_viewed_at, total_views, unique_views, total_read_seconds, max_scroll_pct FROM contracts WHERE share_token = ?')
-    .all(params.token) as any[];
-  const nowIso = new Date().toISOString();
   const safeDuration = Math.min(3600, Math.max(0, Math.floor(Number(params.durationSeconds) || 0)));
   const safeScroll = Math.min(100, Math.max(0, Math.floor(Number(params.scrollPct) || 0)));
 
-  let isNewUniqueVisitor = false;
-  if (params.visitorHash && (params.eventType === 'viewed' || params.eventType === 'link_clicked')) {
-    const seen = db
-      .prepare('SELECT visitor_hash FROM contract_unique_views WHERE contract_id = ? AND visitor_hash = ?')
-      .get(pub.id, params.visitorHash);
-    if (!seen) {
-      isNewUniqueVisitor = true;
-      db.prepare('INSERT OR IGNORE INTO contract_unique_views (contract_id, visitor_hash, first_seen_at) VALUES (?, ?, ?)').run(
-        pub.id,
-        params.visitorHash,
-        nowIso
-      );
-    }
-  }
+  const isNewUniqueVisitor = await pgRpc<boolean>('olho_track_contract_view', {
+    p_share_token: params.token,
+    p_contract_id: pub.id,
+    p_event_type: params.eventType,
+    p_duration_seconds: safeDuration,
+    p_scroll_pct: safeScroll,
+    p_visitor_hash: params.visitorHash || null,
+  });
 
-  for (const row of matchingRows) {
-    const nextStatus =
-      row.status === 'signed' || row.status === 'declined'
-        ? row.status
-        : 'viewed';
-    const viewInc = params.eventType === 'viewed' || params.eventType === 'link_clicked' ? 1 : 0;
-    const uniqInc = isNewUniqueVisitor ? 1 : 0;
-    const nextMaxScroll = Math.max(Number(row.max_scroll_pct || 0), safeScroll);
-
-    db.prepare(
-      `UPDATE contracts
-       SET status = ?,
-           first_viewed_at = COALESCE(first_viewed_at, ?),
-           last_viewed_at = ?,
-           total_views = total_views + ?,
-           unique_views = unique_views + ?,
-           total_read_seconds = total_read_seconds + ?,
-           max_scroll_pct = ?,
-           updated_at = ?
-       WHERE id = ?`
-    ).run(
-      nextStatus,
-      nowIso,
-      nowIso,
-      viewInc,
-      uniqInc,
-      safeDuration,
-      nextMaxScroll,
-      nowIso,
-      row.id
-    );
-  }
-
-  recordContractEvent({
+  await recordContractEvent({
     contractId: pub.id,
     eventType: params.eventType,
     actorLabel: pub.counterpartyName || pub.counterpartyEmail || 'Recipient Viewer',
     actorEmail: pub.counterpartyEmail || null,
-    metadata: { durationSeconds: safeDuration, scrollPct: safeScroll, uniqueVisitor: isNewUniqueVisitor },
+    metadata: { durationSeconds: safeDuration, scrollPct: safeScroll, uniqueVisitor: Boolean(isNewUniqueVisitor) },
     ipAddress: params.ipAddress,
     userAgent: params.userAgent,
   });
@@ -1846,30 +1653,151 @@ export function trackPublicContractInteraction(params: {
   return getPublicContractByToken(params.token);
 }
 
-export function signPublicContract(params: {
+function hashContractOtp(shareToken: string, signerEmail: string, otpCode: string): string {
+  const secret = getOrCreatePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+  return crypto
+    .createHmac('sha256', secret)
+    .update(`${shareToken}|${signerEmail.toLowerCase()}|${otpCode.trim()}`)
+    .digest('hex');
+}
+
+function maskEmailForUi(email: string): string {
+  const [local, domain] = String(email || '').split('@');
+  if (!local || !domain) return 'your email';
+  const shown = local.length <= 2 ? `${local[0] || '*'}*` : `${local.slice(0, 2)}${'*'.repeat(Math.min(5, local.length - 2))}`;
+  return `${shown}@${domain}`;
+}
+
+export async function createContractSigningOtp(params: {
   token: string;
-  signerName: string;
-  signerTitle?: string;
-  signerEmail?: string;
-  signatureData: string;
+  signerEmail: string;
   ipAddress?: string | null;
   userAgent?: string | null;
-}): { ok: true; contract: DbContractRecord } | { ok: false; status: number; error: string } {
-  const pub = getPublicContractByToken(params.token);
+}): Promise<
+  | { ok: true; contractTitle: string; signerEmail: string; maskedEmail: string; otpCode: string; expiresInSeconds: number }
+  | { ok: false; status: number; error: string }
+> {
+  const pub = await getPublicContractByToken(params.token);
   if (!pub) {
     return { ok: false, status: 404, error: 'Contract link is invalid or has been disabled.' };
   }
   if (pub.status === 'signed') {
     return { ok: false, status: 409, error: 'This contract has already been executed and signed.' };
   }
+  if (pub.status === 'declined') {
+    return { ok: false, status: 409, error: 'This contract has been declined and can no longer be signed.' };
+  }
+
+  const cleanEmail = String(params.signerEmail || pub.counterpartyEmail || '').trim().slice(0, 160);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, status: 400, error: 'A valid signer email address is required for verification.' };
+  }
+  if (pub.counterpartyEmail && pub.counterpartyEmail.trim().toLowerCase() !== cleanEmail.toLowerCase()) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Verification code must be sent to the designated counterparty email (${pub.counterpartyEmail}).`,
+    };
+  }
+
+  const otpCode = String(crypto.randomInt(100000, 1000000));
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const expiresInSeconds = 600;
+  const expiresAt = new Date(now + expiresInSeconds * 1000).toISOString();
+  const codeHash = hashContractOtp(params.token, cleanEmail, otpCode);
+  const otpId = crypto.randomUUID();
+  const normalizedEmail = cleanEmail.toLowerCase();
+
+  await pgRest(
+    `contract_signing_otps?share_token=eq.${enc(params.token)}&signer_email=eq.${enc(normalizedEmail)}&consumed_at=is.null`,
+    {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: { consumed_at: nowIso },
+    }
+  );
+
+  await pgRest('contract_signing_otps', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id: otpId,
+      contract_id: pub.id,
+      share_token: params.token,
+      signer_email: normalizedEmail,
+      code_hash: codeHash,
+      expires_at: expiresAt,
+      attempts: 0,
+      consumed_at: null,
+      ip_address: params.ipAddress ? params.ipAddress.slice(0, 80) : null,
+      created_at: nowIso,
+    },
+  });
+
+  await recordContractEvent({
+    contractId: pub.id,
+    eventType: 'otp_sent',
+    actorLabel: pub.counterpartyName || cleanEmail,
+    actorEmail: cleanEmail,
+    metadata: { maskedEmail: maskEmailForUi(cleanEmail), expiresInSeconds },
+    ipAddress: params.ipAddress,
+    userAgent: params.userAgent,
+  });
+
+  return {
+    ok: true,
+    contractTitle: pub.title,
+    signerEmail: cleanEmail,
+    maskedEmail: maskEmailForUi(cleanEmail),
+    otpCode,
+    expiresInSeconds,
+  };
+}
+
+export async function signPublicContract(params: {
+  token: string;
+  signerName: string;
+  signerTitle?: string;
+  signerEmail?: string;
+  otpCode?: string;
+  signatureData: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}): Promise<{ ok: true; contract: DbContractRecord } | { ok: false; status: number; error: string }> {
+  const pub = await getPublicContractByToken(params.token);
+  if (!pub) {
+    return { ok: false, status: 404, error: 'Contract link is invalid or has been disabled.' };
+  }
+  if (pub.status === 'signed') {
+    return { ok: false, status: 409, error: 'This contract has already been executed and signed.' };
+  }
+  if (pub.status === 'declined') {
+    return { ok: false, status: 409, error: 'This contract has been declined and can no longer be signed.' };
+  }
   const cleanName = String(params.signerName || '').trim().slice(0, 140);
   const cleanTitle = String(params.signerTitle || '').trim().slice(0, 120);
   const cleanEmail = String(params.signerEmail || pub.counterpartyEmail || '').trim().slice(0, 160);
+  const cleanOtp = String(params.otpCode || '').trim();
   const cleanSig = String(params.signatureData || '').trim();
 
   if (!cleanName || !cleanSig) {
     return { ok: false, status: 400, error: 'Signer full name and signature capture are required.' };
   }
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return { ok: false, status: 400, error: 'A valid signer email address is required to execute this contract.' };
+  }
+  if (pub.counterpartyEmail && pub.counterpartyEmail.trim().toLowerCase() !== cleanEmail.toLowerCase()) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Signer email must match the designated counterparty email (${pub.counterpartyEmail}).`,
+    };
+  }
+  if (!/^\d{6}$/.test(cleanOtp)) {
+    return { ok: false, status: 400, error: 'Enter the 6-digit verification code sent to your email before signing.' };
+  }
+
   const isSafeTypedSig = cleanSig.startsWith('typed:') && cleanSig.slice(6).trim().length > 0 && cleanSig.length <= 240;
   const isSafeRasterImageSig = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cleanSig);
   if (!isSafeTypedSig && !isSafeRasterImageSig) {
@@ -1883,55 +1811,138 @@ export function signPublicContract(params: {
     return { ok: false, status: 400, error: 'Signature payload exceeds maximum allowed size.' };
   }
 
-  const nowIso = new Date().toISOString();
-  const matchingRows = db.prepare('SELECT id FROM contracts WHERE share_token = ?').all(params.token) as { id: string }[];
+  const normalizedEmail = cleanEmail.toLowerCase();
+  const otpRows = await pgRest<any[]>(
+    `contract_signing_otps?share_token=eq.${enc(params.token)}&signer_email=eq.${enc(normalizedEmail)}&consumed_at=is.null&order=created_at.desc&limit=1`
+  );
+  const otpRow = Array.isArray(otpRows) ? otpRows[0] : null;
 
-  for (const row of matchingRows) {
-    db.prepare(
-      `UPDATE contracts
-       SET status = 'signed',
-           signed_at = ?,
-           signer_name = ?,
-           signer_title = ?,
-           signer_email = ?,
-           signature_data = ?,
-           signer_ip = ?,
-           max_scroll_pct = 100,
-           updated_at = ?
-       WHERE id = ?`
-    ).run(
-      nowIso,
-      cleanName,
-      cleanTitle,
-      cleanEmail,
-      cleanSig,
-      params.ipAddress ? params.ipAddress.slice(0, 80) : null,
-      nowIso,
-      row.id
-    );
+  if (!otpRow) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'No active email verification code found. Request a new verification code and try again.',
+    };
+  }
 
-    recordContractEvent({
-      contractId: row.id,
-      eventType: 'signed',
+  if (Date.now() > new Date(String(otpRow.expires_at)).getTime()) {
+    await pgRest(`contract_signing_otps?id=eq.${enc(otpRow.id)}`, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: { consumed_at: new Date().toISOString() },
+    });
+    return { ok: false, status: 401, error: 'Verification code has expired. Request a new code.' };
+  }
+
+  if (Number(otpRow.attempts || 0) >= 5) {
+    return {
+      ok: false,
+      status: 429,
+      error: 'Too many invalid verification attempts. Please request a fresh verification code.',
+    };
+  }
+
+  const expectedBuf = Buffer.from(String(otpRow.code_hash), 'hex');
+  const candidateBuf = Buffer.from(hashContractOtp(params.token, cleanEmail, cleanOtp), 'hex');
+  const codeMatches =
+    expectedBuf.length === candidateBuf.length && crypto.timingSafeEqual(expectedBuf, candidateBuf);
+
+  if (!codeMatches) {
+    const nextAttempts = Number(otpRow.attempts || 0) + 1;
+    await pgRest(`contract_signing_otps?id=eq.${enc(otpRow.id)}`, {
+      method: 'PATCH',
+      prefer: 'return=minimal',
+      body: { attempts: nextAttempts },
+    });
+    await recordContractEvent({
+      contractId: pub.id,
+      eventType: 'otp_failed',
       actorLabel: cleanName,
-      actorEmail: cleanEmail || null,
-      metadata: { signerTitle: cleanTitle || null, executedAt: nowIso },
+      actorEmail: cleanEmail,
+      metadata: { attempts: nextAttempts },
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,
     });
+    return { ok: false, status: 401, error: 'Invalid verification code. Please check your email and try again.' };
   }
 
-  return { ok: true, contract: getPublicContractByToken(params.token)! };
+  const nowIso = new Date().toISOString();
+  const consumed = await pgRest<any[]>(
+    `contract_signing_otps?id=eq.${enc(otpRow.id)}&consumed_at=is.null`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { consumed_at: nowIso },
+    }
+  );
+  if (!Array.isArray(consumed) || consumed.length === 0) {
+    return { ok: false, status: 409, error: 'This verification code has already been consumed.' };
+  }
+
+  const cleanIp = params.ipAddress ? params.ipAddress.slice(0, 80) : null;
+  const cleanUa = params.userAgent ? params.userAgent.slice(0, 240) : null;
+
+  const matchingRows = await pgRest<Array<{ id: string }>>(
+    `contracts?share_token=eq.${enc(params.token)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        status: 'signed',
+        signed_at: nowIso,
+        signer_name: cleanName,
+        signer_title: cleanTitle,
+        signer_email: cleanEmail,
+        signature_data: cleanSig,
+        signer_ip: cleanIp,
+        signer_verified: true,
+        signer_verified_at: nowIso,
+        signer_verification_method: 'email_otp',
+        signer_user_agent: cleanUa,
+        max_scroll_pct: 100,
+        updated_at: nowIso,
+      },
+    }
+  );
+
+  for (const row of Array.isArray(matchingRows) ? matchingRows : [{ id: pub.id }]) {
+    await recordContractEvent({
+      contractId: row.id,
+      eventType: 'otp_verified',
+      actorLabel: cleanName,
+      actorEmail: cleanEmail,
+      metadata: { method: 'email_otp', verifiedAt: nowIso },
+      ipAddress: cleanIp,
+      userAgent: cleanUa,
+    });
+
+    await recordContractEvent({
+      contractId: row.id,
+      eventType: 'signed',
+      actorLabel: cleanName,
+      actorEmail: cleanEmail,
+      metadata: {
+        signerTitle: cleanTitle || null,
+        executedAt: nowIso,
+        verifiedByEmailOtp: true,
+        verifiedAt: nowIso,
+      },
+      ipAddress: cleanIp,
+      userAgent: cleanUa,
+    });
+  }
+
+  return { ok: true, contract: (await getPublicContractByToken(params.token))! };
 }
 
-export function declinePublicContract(params: {
+export async function declinePublicContract(params: {
   token: string;
   signerName?: string;
   reason?: string;
   ipAddress?: string | null;
   userAgent?: string | null;
-}): { ok: true; contract: DbContractRecord } | { ok: false; status: number; error: string } {
-  const pub = getPublicContractByToken(params.token);
+}): Promise<{ ok: true; contract: DbContractRecord } | { ok: false; status: number; error: string }> {
+  const pub = await getPublicContractByToken(params.token);
   if (!pub) {
     return { ok: false, status: 404, error: 'Contract link is invalid or disabled.' };
   }
@@ -1942,10 +1953,17 @@ export function declinePublicContract(params: {
   const actor = String(params.signerName || pub.counterpartyName || 'Recipient').trim().slice(0, 140);
   const reason = String(params.reason || 'Declined by counterparty').trim().slice(0, 400);
 
-  const matchingRows = db.prepare('SELECT id FROM contracts WHERE share_token = ?').all(params.token) as { id: string }[];
-  for (const row of matchingRows) {
-    db.prepare("UPDATE contracts SET status = 'declined', updated_at = ? WHERE id = ?").run(nowIso, row.id);
-    recordContractEvent({
+  const matchingRows = await pgRest<Array<{ id: string }>>(
+    `contracts?share_token=eq.${enc(params.token)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { status: 'declined', updated_at: nowIso },
+    }
+  );
+
+  for (const row of Array.isArray(matchingRows) ? matchingRows : [{ id: pub.id }]) {
+    await recordContractEvent({
       contractId: row.id,
       eventType: 'declined',
       actorLabel: actor,
@@ -1956,11 +1974,11 @@ export function declinePublicContract(params: {
     });
   }
 
-  return { ok: true, contract: getPublicContractByToken(params.token)! };
+  return { ok: true, contract: (await getPublicContractByToken(params.token))! };
 }
 
-export function getContractsAnalytics(userId: string) {
-  const contracts = listUserContracts(userId);
+export async function getContractsAnalytics(userId: string) {
+  const contracts = await listUserContracts(userId);
   const totalContracts = contracts.length;
   let outboundCount = 0;
   let inboundCount = 0;
@@ -2031,11 +2049,10 @@ export function getContractsAnalytics(userId: string) {
   const titleMap = new Map(contracts.map((c) => [c.id, c.title]));
   let recentEvents: any[] = [];
   if (contractIds.length > 0) {
-    const placeholders = contractIds.map(() => '?').join(',');
-    const eventRows = db
-      .prepare(`SELECT * FROM contract_events WHERE contract_id IN (${placeholders}) ORDER BY created_at DESC LIMIT 40`)
-      .all(...contractIds) as any[];
-    recentEvents = eventRows.map((r) => ({
+    const eventRows = await pgRest<any[]>(
+      `contract_events?contract_id=in.(${quoteInList(contractIds)})&order=created_at.desc&limit=40`
+    );
+    recentEvents = (Array.isArray(eventRows) ? eventRows : []).map((r) => ({
       ...mapContractEventRow(r),
       contractTitle: titleMap.get(String(r.contract_id)) || 'Contract',
     }));
@@ -2073,119 +2090,6 @@ export function getContractsAnalytics(userId: string) {
 }
 
 // --- AI Evaluation, African Benchmarks, Continuous Lifecycle & Verifiable Reports ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS eval_runs (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    mode TEXT NOT NULL,
-    model_id TEXT NOT NULL,
-    baseline_model_id TEXT,
-    pack_id TEXT NOT NULL,
-    pack_name TEXT NOT NULL,
-    target_hardware TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'completed',
-    overall_score REAL NOT NULL DEFAULT 0,
-    african_context_score REAL NOT NULL DEFAULT 0,
-    accuracy_score REAL NOT NULL DEFAULT 0,
-    hallucination_score REAL NOT NULL DEFAULT 0,
-    linguistic_score REAL NOT NULL DEFAULT 0,
-    instruction_score REAL NOT NULL DEFAULT 0,
-    avg_latency_ms REAL NOT NULL DEFAULT 0,
-    p50_latency_ms REAL NOT NULL DEFAULT 0,
-    p95_latency_ms REAL NOT NULL DEFAULT 0,
-    p99_latency_ms REAL NOT NULL DEFAULT 0,
-    avg_tokens_per_sec REAL NOT NULL DEFAULT 0,
-    total_prompt_tokens INTEGER NOT NULL DEFAULT 0,
-    total_output_tokens INTEGER NOT NULL DEFAULT 0,
-    total_tokens INTEGER NOT NULL DEFAULT 0,
-    estimated_cost_usd REAL NOT NULL DEFAULT 0,
-    cost_per_1k_requests_usd REAL NOT NULL DEFAULT 0,
-    quality_per_dollar REAL NOT NULL DEFAULT 0,
-    decision_status TEXT NOT NULL DEFAULT 'conditional',
-    case_results_json TEXT NOT NULL,
-    baseline_results_json TEXT,
-    baseline_summary_json TEXT,
-    host_snapshot_json TEXT NOT NULL,
-    pipeline_id TEXT,
-    drift_detected INTEGER NOT NULL DEFAULT 0,
-    drift_delta REAL NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_eval_runs_user_created ON eval_runs(user_id, created_at DESC);
-
-  CREATE TABLE IF NOT EXISTS eval_pipelines (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    model_id TEXT NOT NULL,
-    pack_id TEXT NOT NULL,
-    target_hardware TEXT NOT NULL,
-    cadence TEXT NOT NULL DEFAULT 'daily',
-    quality_threshold REAL NOT NULL DEFAULT 82,
-    max_p95_latency_ms REAL NOT NULL DEFAULT 3500,
-    max_cost_per_1k_usd REAL NOT NULL DEFAULT 5.0,
-    enabled INTEGER NOT NULL DEFAULT 1,
-    last_run_id TEXT,
-    last_run_at TEXT,
-    next_run_at TEXT,
-    last_score REAL,
-    last_p95_latency_ms REAL,
-    consecutive_passes INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_eval_pipelines_user ON eval_pipelines(user_id, updated_at DESC);
-
-  CREATE TABLE IF NOT EXISTS eval_alerts (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    pipeline_id TEXT,
-    pipeline_name TEXT,
-    run_id TEXT NOT NULL,
-    severity TEXT NOT NULL,
-    metric TEXT NOT NULL,
-    baseline_value REAL NOT NULL,
-    observed_value REAL NOT NULL,
-    threshold_value REAL NOT NULL,
-    message TEXT NOT NULL,
-    acknowledged INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_eval_alerts_user ON eval_alerts(user_id, created_at DESC);
-
-  CREATE TABLE IF NOT EXISTS eval_reports (
-    id TEXT PRIMARY KEY,
-    report_code TEXT NOT NULL UNIQUE,
-    user_id TEXT NOT NULL,
-    run_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    organization_name TEXT NOT NULL,
-    intended_use TEXT NOT NULL,
-    jurisdiction_code TEXT NOT NULL,
-    model_evaluated TEXT NOT NULL,
-    decision_verdict TEXT NOT NULL,
-    executive_summary TEXT NOT NULL,
-    overall_score REAL NOT NULL,
-    african_context_score REAL NOT NULL,
-    p95_latency_ms REAL NOT NULL,
-    cost_per_1k_usd REAL NOT NULL,
-    payload_hash TEXT NOT NULL,
-    signature_hmac TEXT NOT NULL,
-    canonical_payload TEXT NOT NULL,
-    share_token TEXT UNIQUE,
-    share_enabled INTEGER NOT NULL DEFAULT 1,
-    verify_count INTEGER NOT NULL DEFAULT 0,
-    last_verified_at TEXT,
-    issued_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_eval_reports_user ON eval_reports(user_id, issued_at DESC);
-`);
-
 function getEvalSigningSecret(): string {
   return getOrCreatePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
 }
@@ -2200,30 +2104,6 @@ export function computeNextEvalRunIso(cadence: string, fromDate = new Date()): s
 }
 
 function mapEvalRunRow(r: any) {
-  let caseResults: any[] = [];
-  let baselineResults: any[] | null = null;
-  let baselineSummary: any = null;
-  let hostSnapshot: any = {};
-  try {
-    caseResults = JSON.parse(String(r.case_results_json || '[]'));
-  } catch {
-    caseResults = [];
-  }
-  try {
-    baselineResults = r.baseline_results_json ? JSON.parse(String(r.baseline_results_json)) : null;
-  } catch {
-    baselineResults = null;
-  }
-  try {
-    baselineSummary = r.baseline_summary_json ? JSON.parse(String(r.baseline_summary_json)) : null;
-  } catch {
-    baselineSummary = null;
-  }
-  try {
-    hostSnapshot = JSON.parse(String(r.host_snapshot_json || '{}'));
-  } catch {
-    hostSnapshot = {};
-  }
   return {
     id: String(r.id),
     userId: String(r.user_id),
@@ -2253,10 +2133,10 @@ function mapEvalRunRow(r: any) {
     costPer1kRequestsUsd: Number(r.cost_per_1k_requests_usd || 0),
     qualityPerDollar: Number(r.quality_per_dollar || 0),
     decisionStatus: String(r.decision_status) as 'approved' | 'conditional' | 'rejected',
-    caseResults,
-    baselineResults,
-    baselineSummary,
-    hostSnapshot,
+    caseResults: parseMaybeJson<any[]>(r.case_results_json, []),
+    baselineResults: r.baseline_results_json ? parseMaybeJson<any[] | null>(r.baseline_results_json, null) : null,
+    baselineSummary: r.baseline_summary_json ? parseMaybeJson<any | null>(r.baseline_summary_json, null) : null,
+    hostSnapshot: parseMaybeJson<any>(r.host_snapshot_json, {}),
     pipelineId: r.pipeline_id ? String(r.pipeline_id) : null,
     driftDetected: Boolean(r.drift_detected),
     driftDelta: Number(r.drift_delta || 0),
@@ -2338,7 +2218,7 @@ function mapEvalReportRow(r: any) {
   };
 }
 
-export function saveEvalRunRecord(run: {
+export async function saveEvalRunRecord(run: {
   id?: string;
   userId: string;
   title: string;
@@ -2377,100 +2257,101 @@ export function saveEvalRunRecord(run: {
 }) {
   const id = run.id || crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO eval_runs (
-      id, user_id, title, mode, model_id, baseline_model_id, pack_id, pack_name,
-      target_hardware, status, overall_score, african_context_score, accuracy_score,
-      hallucination_score, linguistic_score, instruction_score, avg_latency_ms,
-      p50_latency_ms, p95_latency_ms, p99_latency_ms, avg_tokens_per_sec,
-      total_prompt_tokens, total_output_tokens, total_tokens, estimated_cost_usd,
-      cost_per_1k_requests_usd, quality_per_dollar, decision_status, case_results_json,
-      baseline_results_json, baseline_summary_json, host_snapshot_json, pipeline_id,
-      drift_detected, drift_delta, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    run.userId,
-    run.title.slice(0, 180),
-    run.mode,
-    run.modelId,
-    run.baselineModelId || null,
-    run.packId,
-    run.packName.slice(0, 160),
-    run.targetHardware,
-    run.status,
-    run.overallScore,
-    run.africanContextScore,
-    run.accuracyScore,
-    run.hallucinationScore,
-    run.linguisticScore,
-    run.instructionScore,
-    run.avgLatencyMs,
-    run.p50LatencyMs,
-    run.p95LatencyMs,
-    run.p99LatencyMs,
-    run.avgTokensPerSec,
-    run.totalPromptTokens,
-    run.totalOutputTokens,
-    run.totalTokens,
-    run.estimatedCostUsd,
-    run.costPer1kRequestsUsd,
-    run.qualityPerDollar,
-    run.decisionStatus,
-    JSON.stringify(run.caseResults || []),
-    run.baselineResults ? JSON.stringify(run.baselineResults) : null,
-    run.baselineSummary ? JSON.stringify(run.baselineSummary) : null,
-    JSON.stringify(run.hostSnapshot || {}),
-    run.pipelineId || null,
-    run.driftDetected ? 1 : 0,
-    Number(run.driftDelta || 0),
-    createdAt
+  const inserted = await pgRest<any[]>('eval_runs', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id,
+      user_id: run.userId,
+      title: run.title.slice(0, 180),
+      mode: run.mode,
+      model_id: run.modelId,
+      baseline_model_id: run.baselineModelId || null,
+      pack_id: run.packId,
+      pack_name: run.packName.slice(0, 160),
+      target_hardware: run.targetHardware,
+      status: run.status,
+      overall_score: run.overallScore,
+      african_context_score: run.africanContextScore,
+      accuracy_score: run.accuracyScore,
+      hallucination_score: run.hallucinationScore,
+      linguistic_score: run.linguisticScore,
+      instruction_score: run.instructionScore,
+      avg_latency_ms: run.avgLatencyMs,
+      p50_latency_ms: run.p50LatencyMs,
+      p95_latency_ms: run.p95LatencyMs,
+      p99_latency_ms: run.p99LatencyMs,
+      avg_tokens_per_sec: run.avgTokensPerSec,
+      total_prompt_tokens: run.totalPromptTokens,
+      total_output_tokens: run.totalOutputTokens,
+      total_tokens: run.totalTokens,
+      estimated_cost_usd: run.estimatedCostUsd,
+      cost_per_1k_requests_usd: run.costPer1kRequestsUsd,
+      quality_per_dollar: run.qualityPerDollar,
+      decision_status: run.decisionStatus,
+      case_results_json: JSON.stringify(run.caseResults || []),
+      baseline_results_json: run.baselineResults ? JSON.stringify(run.baselineResults) : null,
+      baseline_summary_json: run.baselineSummary ? JSON.stringify(run.baselineSummary) : null,
+      host_snapshot_json: JSON.stringify(run.hostSnapshot || {}),
+      pipeline_id: run.pipelineId || null,
+      drift_detected: Boolean(run.driftDetected),
+      drift_delta: Number(run.driftDelta || 0),
+      created_at: createdAt,
+    },
+  });
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapEvalRunRow(inserted[0]);
+  }
+  return (await getEvalRunByIdForUser(run.userId, id))!;
+}
+
+export async function listUserEvalRuns(userId: string, limit = 50) {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 50)));
+  const rows = await pgRest<any[]>(
+    `eval_runs?user_id=eq.${enc(userId)}&order=created_at.desc&limit=${safeLimit}`
   );
-  return getEvalRunByIdForUser(run.userId, id)!;
+  return (Array.isArray(rows) ? rows : []).map(mapEvalRunRow);
 }
 
-export function listUserEvalRuns(userId: string, limit = 50) {
-  const rows = db
-    .prepare('SELECT * FROM eval_runs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-  return rows.map(mapEvalRunRow);
+export async function getEvalRunByIdForUser(userId: string, id: string) {
+  const rows = await pgRest<any[]>(
+    `eval_runs?id=eq.${enc(id)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  return Array.isArray(rows) && rows[0] ? mapEvalRunRow(rows[0]) : null;
 }
 
-export function getEvalRunByIdForUser(userId: string, id: string) {
-  const row = db.prepare('SELECT * FROM eval_runs WHERE id = ? AND user_id = ?').get(id, userId) as any;
-  return row ? mapEvalRunRow(row) : null;
+export async function deleteEvalRunForUser(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `eval_runs?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function deleteEvalRunForUser(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM eval_runs WHERE id = ? AND user_id = ?').run(id, userId);
-  return res.changes > 0;
+export async function listUserEvalPipelines(userId: string) {
+  const rows = await pgRest<any[]>(
+    `eval_pipelines?user_id=eq.${enc(userId)}&order=updated_at.desc`
+  );
+  return (Array.isArray(rows) ? rows : []).map(mapEvalPipelineRow);
 }
 
-export function listUserEvalPipelines(userId: string) {
-  const rows = db
-    .prepare('SELECT * FROM eval_pipelines WHERE user_id = ? ORDER BY updated_at DESC')
-    .all(userId) as any[];
-  return rows.map(mapEvalPipelineRow);
-}
-
-export function listDueEvalPipelines(limit = 5) {
+export async function listDueEvalPipelines(limit = 5) {
   const nowIso = new Date().toISOString();
-  const rows = db
-    .prepare(
-      `SELECT * FROM eval_pipelines
-       WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?
-       ORDER BY next_run_at ASC LIMIT ?`
-    )
-    .all(nowIso, limit) as any[];
-  return rows.map(mapEvalPipelineRow);
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(Number(limit) || 5)));
+  const rows = await pgRest<any[]>(
+    `eval_pipelines?enabled=eq.true&next_run_at=not.is.null&next_run_at=lte.${enc(nowIso)}&order=next_run_at.asc&limit=${safeLimit}`
+  );
+  return (Array.isArray(rows) ? rows : []).map(mapEvalPipelineRow);
 }
 
-export function getEvalPipelineById(userId: string, id: string) {
-  const row = db.prepare('SELECT * FROM eval_pipelines WHERE id = ? AND user_id = ?').get(id, userId) as any;
-  return row ? mapEvalPipelineRow(row) : null;
+export async function getEvalPipelineById(userId: string, id: string) {
+  const rows = await pgRest<any[]>(
+    `eval_pipelines?id=eq.${enc(id)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  return Array.isArray(rows) && rows[0] ? mapEvalPipelineRow(rows[0]) : null;
 }
 
-export function createEvalPipeline(input: {
+export async function createEvalPipeline(input: {
   userId: string;
   name: string;
   modelId: string;
@@ -2484,31 +2365,34 @@ export function createEvalPipeline(input: {
   const id = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   const nextRunAt = computeNextEvalRunIso(input.cadence);
-  db.prepare(
-    `INSERT INTO eval_pipelines (
-      id, user_id, name, model_id, pack_id, target_hardware, cadence,
-      quality_threshold, max_p95_latency_ms, max_cost_per_1k_usd, enabled,
-      consecutive_passes, next_run_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`
-  ).run(
-    id,
-    input.userId,
-    input.name.trim().slice(0, 120) || 'Continuous African Benchmark Gate',
-    input.modelId,
-    input.packId,
-    input.targetHardware,
-    input.cadence,
-    Math.min(100, Math.max(40, Number(input.qualityThreshold || 82))),
-    Math.max(200, Number(input.maxP95LatencyMs || 3500)),
-    Math.max(0.05, Number(input.maxCostPer1kUsd || 5)),
-    nextRunAt,
-    nowIso,
-    nowIso
-  );
-  return getEvalPipelineById(input.userId, id)!;
+  const inserted = await pgRest<any[]>('eval_pipelines', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id,
+      user_id: input.userId,
+      name: input.name.trim().slice(0, 120) || 'Continuous African Benchmark Gate',
+      model_id: input.modelId,
+      pack_id: input.packId,
+      target_hardware: input.targetHardware,
+      cadence: input.cadence,
+      quality_threshold: Math.min(100, Math.max(40, Number(input.qualityThreshold || 82))),
+      max_p95_latency_ms: Math.max(200, Number(input.maxP95LatencyMs || 3500)),
+      max_cost_per_1k_usd: Math.max(0.05, Number(input.maxCostPer1kUsd || 5)),
+      enabled: true,
+      consecutive_passes: 0,
+      next_run_at: nextRunAt,
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  });
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapEvalPipelineRow(inserted[0]);
+  }
+  return (await getEvalPipelineById(input.userId, id))!;
 }
 
-export function updateEvalPipelineStatus(
+export async function updateEvalPipelineStatus(
   userId: string,
   id: string,
   patch: Partial<{
@@ -2525,7 +2409,7 @@ export function updateEvalPipelineStatus(
     consecutivePasses: number;
   }>
 ) {
-  const current = getEvalPipelineById(userId, id);
+  const current = await getEvalPipelineById(userId, id);
   if (!current) return null;
   const nowIso = new Date().toISOString();
   const nextCadence = patch.cadence || current.cadence;
@@ -2536,37 +2420,39 @@ export function updateEvalPipelineStatus(
       ? computeNextEvalRunIso(nextCadence)
       : current.nextRunAt;
 
-  db.prepare(
-    `UPDATE eval_pipelines
-     SET enabled = ?, cadence = ?, quality_threshold = ?, max_p95_latency_ms = ?,
-         max_cost_per_1k_usd = ?, last_run_id = ?, last_run_at = ?, next_run_at = ?,
-         last_score = ?, last_p95_latency_ms = ?, consecutive_passes = ?, updated_at = ?
-     WHERE id = ? AND user_id = ?`
-  ).run(
-    typeof patch.enabled === 'boolean' ? (patch.enabled ? 1 : 0) : current.enabled ? 1 : 0,
-    nextCadence,
-    patch.qualityThreshold ?? current.qualityThreshold,
-    patch.maxP95LatencyMs ?? current.maxP95LatencyMs,
-    patch.maxCostPer1kUsd ?? current.maxCostPer1kUsd,
-    patch.lastRunId ?? current.lastRunId,
-    patch.lastRunAt ?? current.lastRunAt,
-    nextRunAt,
-    patch.lastScore ?? current.lastScore,
-    patch.lastP95LatencyMs ?? current.lastP95LatencyMs,
-    patch.consecutivePasses ?? current.consecutivePasses,
-    nowIso,
-    id,
-    userId
+  const updated = await pgRest<any[]>(
+    `eval_pipelines?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        enabled: typeof patch.enabled === 'boolean' ? patch.enabled : current.enabled,
+        cadence: nextCadence,
+        quality_threshold: patch.qualityThreshold ?? current.qualityThreshold,
+        max_p95_latency_ms: patch.maxP95LatencyMs ?? current.maxP95LatencyMs,
+        max_cost_per_1k_usd: patch.maxCostPer1kUsd ?? current.maxCostPer1kUsd,
+        last_run_id: patch.lastRunId ?? current.lastRunId,
+        last_run_at: patch.lastRunAt ?? current.lastRunAt,
+        next_run_at: nextRunAt,
+        last_score: patch.lastScore ?? current.lastScore,
+        last_p95_latency_ms: patch.lastP95LatencyMs ?? current.lastP95LatencyMs,
+        consecutive_passes: patch.consecutivePasses ?? current.consecutivePasses,
+        updated_at: nowIso,
+      },
+    }
   );
-  return getEvalPipelineById(userId, id);
+  return Array.isArray(updated) && updated[0] ? mapEvalPipelineRow(updated[0]) : getEvalPipelineById(userId, id);
 }
 
-export function deleteEvalPipeline(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM eval_pipelines WHERE id = ? AND user_id = ?').run(id, userId);
-  return res.changes > 0;
+export async function deleteEvalPipeline(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `eval_pipelines?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function createEvalDriftAlert(input: {
+export async function createEvalDriftAlert(input: {
   userId: string;
   pipelineId?: string | null;
   pipelineName?: string | null;
@@ -2580,43 +2466,53 @@ export function createEvalDriftAlert(input: {
 }) {
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO eval_alerts (
-      id, user_id, pipeline_id, pipeline_name, run_id, severity, metric,
-      baseline_value, observed_value, threshold_value, message, acknowledged, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
-  ).run(
-    id,
-    input.userId,
-    input.pipelineId || null,
-    input.pipelineName || null,
-    input.runId,
-    input.severity,
-    input.metric,
-    input.baselineValue,
-    input.observedValue,
-    input.thresholdValue,
-    input.message.slice(0, 400),
-    createdAt
+  const inserted = await pgRest<any[]>('eval_alerts', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id,
+      user_id: input.userId,
+      pipeline_id: input.pipelineId || null,
+      pipeline_name: input.pipelineName || null,
+      run_id: input.runId,
+      severity: input.severity,
+      metric: input.metric,
+      baseline_value: input.baselineValue,
+      observed_value: input.observedValue,
+      threshold_value: input.thresholdValue,
+      message: input.message.slice(0, 400),
+      acknowledged: false,
+      created_at: createdAt,
+    },
+  });
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapEvalAlertRow(inserted[0]);
+  }
+  const alerts = await listUserEvalAlerts(input.userId, 50);
+  return alerts.find((a) => a.id === id)!;
+}
+
+export async function listUserEvalAlerts(userId: string, limit = 40) {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 40)));
+  const rows = await pgRest<any[]>(
+    `eval_alerts?user_id=eq.${enc(userId)}&order=created_at.desc&limit=${safeLimit}`
   );
-  return listUserEvalAlerts(input.userId, 50).find((a) => a.id === id)!;
+  return (Array.isArray(rows) ? rows : []).map(mapEvalAlertRow);
 }
 
-export function listUserEvalAlerts(userId: string, limit = 40) {
-  const rows = db
-    .prepare('SELECT * FROM eval_alerts WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-  return rows.map(mapEvalAlertRow);
+export async function acknowledgeEvalAlert(userId: string, alertId: string): Promise<boolean> {
+  const updated = await pgRest<any[]>(
+    `eval_alerts?id=eq.${enc(alertId)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: { acknowledged: true },
+    }
+  );
+  return Array.isArray(updated) && updated.length > 0;
 }
 
-export function acknowledgeEvalAlert(userId: string, alertId: string): boolean {
-  const res = db
-    .prepare('UPDATE eval_alerts SET acknowledged = 1 WHERE id = ? AND user_id = ?')
-    .run(alertId, userId);
-  return res.changes > 0;
-}
-
-export function createVerifiableEvalReport(input: {
+export async function createVerifiableEvalReport(input: {
   userId: string;
   runId: string;
   title?: string;
@@ -2625,7 +2521,7 @@ export function createVerifiableEvalReport(input: {
   jurisdictionCode: string;
   executiveSummary: string;
 }) {
-  const run = getEvalRunByIdForUser(input.userId, input.runId);
+  const run = await getEvalRunByIdForUser(input.userId, input.runId);
   if (!run) return null;
 
   const id = crypto.randomUUID();
@@ -2687,83 +2583,94 @@ export function createVerifiableEvalReport(input: {
     (input.title || '').trim().slice(0, 160) ||
     `${run.modelId} Verification Report — ${run.packName}`;
 
-  db.prepare(
-    `INSERT INTO eval_reports (
-      id, report_code, user_id, run_id, title, organization_name, intended_use,
-      jurisdiction_code, model_evaluated, decision_verdict, executive_summary,
-      overall_score, african_context_score, p95_latency_ms, cost_per_1k_usd,
-      payload_hash, signature_hmac, canonical_payload, share_token, share_enabled,
-      verify_count, issued_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?)`
-  ).run(
-    id,
-    reportCode,
-    input.userId,
-    run.id,
-    title,
-    canonicalObj.organizationName,
-    canonicalObj.intendedUse,
-    canonicalObj.jurisdictionCode,
-    run.modelId,
-    verdict,
-    input.executiveSummary.trim().slice(0, 1500),
-    run.overallScore,
-    run.africanContextScore,
-    run.p95LatencyMs,
-    run.costPer1kRequestsUsd,
-    payloadHash,
-    signatureHmac,
-    canonicalPayload,
-    shareToken,
-    issuedAt
-  );
+  const inserted = await pgRest<any[]>('eval_reports', {
+    method: 'POST',
+    prefer: 'return=representation',
+    body: {
+      id,
+      report_code: reportCode,
+      user_id: input.userId,
+      run_id: run.id,
+      title,
+      organization_name: canonicalObj.organizationName,
+      intended_use: canonicalObj.intendedUse,
+      jurisdiction_code: canonicalObj.jurisdictionCode,
+      model_evaluated: run.modelId,
+      decision_verdict: verdict,
+      executive_summary: input.executiveSummary.trim().slice(0, 1500),
+      overall_score: run.overallScore,
+      african_context_score: run.africanContextScore,
+      p95_latency_ms: run.p95LatencyMs,
+      cost_per_1k_usd: run.costPer1kRequestsUsd,
+      payload_hash: payloadHash,
+      signature_hmac: signatureHmac,
+      canonical_payload: canonicalPayload,
+      share_token: shareToken,
+      share_enabled: true,
+      verify_count: 0,
+      issued_at: issuedAt,
+    },
+  });
 
+  if (Array.isArray(inserted) && inserted[0]) {
+    return mapEvalReportRow(inserted[0]);
+  }
   return getEvalReportByIdForUser(input.userId, id);
 }
 
-export function listUserEvalReports(userId: string, limit = 40) {
-  const rows = db
-    .prepare('SELECT * FROM eval_reports WHERE user_id = ? ORDER BY issued_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-  return rows.map(mapEvalReportRow);
+export async function listUserEvalReports(userId: string, limit = 40) {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(Number(limit) || 40)));
+  const rows = await pgRest<any[]>(
+    `eval_reports?user_id=eq.${enc(userId)}&order=issued_at.desc&limit=${safeLimit}`
+  );
+  return (Array.isArray(rows) ? rows : []).map(mapEvalReportRow);
 }
 
-export function getEvalReportByIdForUser(userId: string, id: string) {
-  const row = db
-    .prepare('SELECT * FROM eval_reports WHERE id = ? AND user_id = ?')
-    .get(id, userId) as any;
-  return row ? mapEvalReportRow(row) : null;
+export async function getEvalReportByIdForUser(userId: string, id: string) {
+  const rows = await pgRest<any[]>(
+    `eval_reports?id=eq.${enc(id)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  return Array.isArray(rows) && rows[0] ? mapEvalReportRow(rows[0]) : null;
 }
 
-export function updateEvalReportLink(
+export async function updateEvalReportLink(
   userId: string,
   id: string,
   options: { rotate?: boolean; enabled?: boolean }
 ) {
-  const current = getEvalReportByIdForUser(userId, id);
+  const current = await getEvalReportByIdForUser(userId, id);
   if (!current) return null;
   const shareToken = options.rotate || !current.shareToken ? crypto.randomBytes(18).toString('hex') : current.shareToken;
   const shareEnabled = typeof options.enabled === 'boolean' ? options.enabled : current.shareEnabled;
-  db.prepare('UPDATE eval_reports SET share_token = ?, share_enabled = ? WHERE id = ? AND user_id = ?').run(
-    shareToken,
-    shareEnabled ? 1 : 0,
-    id,
-    userId
+  const updated = await pgRest<any[]>(
+    `eval_reports?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    {
+      method: 'PATCH',
+      prefer: 'return=representation',
+      body: {
+        share_token: shareToken,
+        share_enabled: Boolean(shareEnabled),
+      },
+    }
   );
-  return getEvalReportByIdForUser(userId, id);
+  return Array.isArray(updated) && updated[0] ? mapEvalReportRow(updated[0]) : getEvalReportByIdForUser(userId, id);
 }
 
-export function deleteEvalReportForUser(userId: string, id: string): boolean {
-  const res = db.prepare('DELETE FROM eval_reports WHERE id = ? AND user_id = ?').run(id, userId);
-  return res.changes > 0;
+export async function deleteEvalReportForUser(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `eval_reports?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
-export function verifyPublicEvalReportByToken(token: string) {
+export async function verifyPublicEvalReportByToken(token: string) {
   const cleanToken = String(token || '').trim();
   if (!cleanToken) return null;
-  const row = db
-    .prepare('SELECT * FROM eval_reports WHERE share_token = ? AND share_enabled = 1')
-    .get(cleanToken) as any;
+  const rows = await pgRest<any[]>(
+    `eval_reports?share_token=eq.${enc(cleanToken)}&share_enabled=eq.true&limit=1`
+  );
+  const row = Array.isArray(rows) ? rows[0] : null;
   if (!row) return null;
 
   const report = mapEvalReportRow(row);
@@ -2778,16 +2685,14 @@ export function verifyPublicEvalReportByToken(token: string) {
     expectedSig.length === report.signatureHmac.length &&
     crypto.timingSafeEqual(Buffer.from(expectedSig, 'hex'), Buffer.from(report.signatureHmac, 'hex'));
 
-  const nowIso = new Date().toISOString();
-  db.prepare('UPDATE eval_reports SET verify_count = verify_count + 1, last_verified_at = ? WHERE id = ?').run(
-    nowIso,
-    report.id
+  const verifiedAt = await pgRpc<string>('olho_increment_eval_report_verify', { p_report_id: report.id }).catch(
+    () => new Date().toISOString()
   );
   report.verifyCount += 1;
-  report.lastVerifiedAt = nowIso;
+  report.lastVerifiedAt = typeof verifiedAt === 'string' && verifiedAt ? verifiedAt : new Date().toISOString();
 
-  const runRow = db.prepare('SELECT * FROM eval_runs WHERE id = ?').get(report.runId) as any;
-  const run = runRow ? mapEvalRunRow(runRow) : null;
+  const runRows = await pgRest<any[]>(`eval_runs?id=eq.${enc(report.runId)}&limit=1`);
+  const run = Array.isArray(runRows) && runRows[0] ? mapEvalRunRow(runRows[0]) : null;
 
   return {
     report,
@@ -2798,40 +2703,12 @@ export function verifyPublicEvalReportByToken(token: string) {
       signatureMatches: sigMatches,
       algorithm: 'SHA-256 + HMAC-SHA256',
       recomputedHash,
-      verifiedAt: nowIso,
+      verifiedAt: report.lastVerifiedAt,
     },
   };
 }
 
 // --- 7-STAGE TRACEABLE RESEARCH PIPELINE PERSISTENCE ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS research_pipeline_runs (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    question TEXT NOT NULL,
-    region TEXT NOT NULL,
-    disciplinary_lens TEXT NOT NULL,
-    seed_urls_json TEXT NOT NULL DEFAULT '[]',
-    status TEXT NOT NULL DEFAULT 'running',
-    current_stage INTEGER NOT NULL DEFAULT 1,
-    error_message TEXT,
-    tokens_charged INTEGER NOT NULL DEFAULT 0,
-    stages_json TEXT NOT NULL DEFAULT '[]',
-    plan_json TEXT,
-    search_queries_json TEXT NOT NULL DEFAULT '[]',
-    sources_json TEXT NOT NULL DEFAULT '[]',
-    evidence_json TEXT NOT NULL DEFAULT '[]',
-    agent_findings_json TEXT NOT NULL DEFAULT '[]',
-    synthesis_json TEXT,
-    final_report_json TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_research_pipeline_runs_user
-    ON research_pipeline_runs(user_id, updated_at DESC);
-`);
-
 export interface DbResearchPipelineRun {
   id: string;
   userId: string;
@@ -2855,15 +2732,6 @@ export interface DbResearchPipelineRun {
   updatedAt: string;
 }
 
-function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
-  if (!raw) return fallback;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 function mapResearchPipelineRow(row: any): DbResearchPipelineRun {
   return {
     id: row.id,
@@ -2871,110 +2739,83 @@ function mapResearchPipelineRow(row: any): DbResearchPipelineRun {
     question: row.question,
     region: row.region,
     disciplinaryLens: row.disciplinary_lens,
-    seedUrls: safeJsonParse<string[]>(row.seed_urls_json, []),
+    seedUrls: parseMaybeJson<string[]>(row.seed_urls_json, []),
     status: row.status,
     currentStage: Number(row.current_stage || 1),
     errorMessage: row.error_message || null,
     tokensCharged: Number(row.tokens_charged || 0),
-    stages: safeJsonParse<any[]>(row.stages_json, []),
-    plan: safeJsonParse<any | null>(row.plan_json, null),
-    searchQueriesExecuted: safeJsonParse<string[]>(row.search_queries_json, []),
-    sources: safeJsonParse<any[]>(row.sources_json, []),
-    evidence: safeJsonParse<any[]>(row.evidence_json, []),
-    agentFindings: safeJsonParse<any[]>(row.agent_findings_json, []),
-    synthesis: safeJsonParse<any | null>(row.synthesis_json, null),
-    finalReport: safeJsonParse<any | null>(row.final_report_json, null),
+    stages: parseMaybeJson<any[]>(row.stages_json, []),
+    plan: parseMaybeJson<any | null>(row.plan_json, null),
+    searchQueriesExecuted: parseMaybeJson<string[]>(row.search_queries_json, []),
+    sources: parseMaybeJson<any[]>(row.sources_json, []),
+    evidence: parseMaybeJson<any[]>(row.evidence_json, []),
+    agentFindings: parseMaybeJson<any[]>(row.agent_findings_json, []),
+    synthesis: parseMaybeJson<any | null>(row.synthesis_json, null),
+    finalReport: parseMaybeJson<any | null>(row.final_report_json, null),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-export function saveResearchPipelineRun(run: DbResearchPipelineRun): DbResearchPipelineRun {
+export async function saveResearchPipelineRun(run: DbResearchPipelineRun): Promise<DbResearchPipelineRun> {
   const nowIso = run.updatedAt || new Date().toISOString();
   const createdAt = run.createdAt || nowIso;
-  db.prepare(
-    `INSERT INTO research_pipeline_runs (
-      id, user_id, question, region, disciplinary_lens, seed_urls_json,
-      status, current_stage, error_message, tokens_charged, stages_json,
-      plan_json, search_queries_json, sources_json, evidence_json,
-      agent_findings_json, synthesis_json, final_report_json, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      status = excluded.status,
-      current_stage = excluded.current_stage,
-      error_message = excluded.error_message,
-      tokens_charged = excluded.tokens_charged,
-      stages_json = excluded.stages_json,
-      plan_json = excluded.plan_json,
-      search_queries_json = excluded.search_queries_json,
-      sources_json = excluded.sources_json,
-      evidence_json = excluded.evidence_json,
-      agent_findings_json = excluded.agent_findings_json,
-      synthesis_json = excluded.synthesis_json,
-      final_report_json = excluded.final_report_json,
-      updated_at = excluded.updated_at`
-  ).run(
-    run.id,
-    run.userId,
-    run.question,
-    run.region,
-    run.disciplinaryLens,
-    JSON.stringify(run.seedUrls || []),
-    run.status,
-    run.currentStage,
-    run.errorMessage || null,
-    Number(run.tokensCharged || 0),
-    JSON.stringify(run.stages || []),
-    run.plan ? JSON.stringify(run.plan) : null,
-    JSON.stringify(run.searchQueriesExecuted || []),
-    JSON.stringify(run.sources || []),
-    JSON.stringify(run.evidence || []),
-    JSON.stringify(run.agentFindings || []),
-    run.synthesis ? JSON.stringify(run.synthesis) : null,
-    run.finalReport ? JSON.stringify(run.finalReport) : null,
-    createdAt,
-    nowIso
+  const rows = await pgRest<any[]>('research_pipeline_runs?on_conflict=id', {
+    method: 'POST',
+    prefer: 'resolution=merge-duplicates,return=representation',
+    body: {
+      id: run.id,
+      user_id: run.userId,
+      question: run.question,
+      region: run.region,
+      disciplinary_lens: run.disciplinaryLens,
+      seed_urls_json: JSON.stringify(run.seedUrls || []),
+      status: run.status,
+      current_stage: run.currentStage,
+      error_message: run.errorMessage || null,
+      tokens_charged: Number(run.tokensCharged || 0),
+      stages_json: JSON.stringify(run.stages || []),
+      plan_json: run.plan ? JSON.stringify(run.plan) : null,
+      search_queries_json: JSON.stringify(run.searchQueriesExecuted || []),
+      sources_json: JSON.stringify(run.sources || []),
+      evidence_json: JSON.stringify(run.evidence || []),
+      agent_findings_json: JSON.stringify(run.agentFindings || []),
+      synthesis_json: run.synthesis ? JSON.stringify(run.synthesis) : null,
+      final_report_json: run.finalReport ? JSON.stringify(run.finalReport) : null,
+      created_at: createdAt,
+      updated_at: nowIso,
+    },
+  });
+  if (Array.isArray(rows) && rows[0]) {
+    return mapResearchPipelineRow(rows[0]);
+  }
+  return (await getResearchPipelineRunById(run.userId, run.id)) || run;
+}
+
+export async function listUserResearchPipelineRuns(userId: string, limit = 25): Promise<DbResearchPipelineRun[]> {
+  const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 25)));
+  const rows = await pgRest<any[]>(
+    `research_pipeline_runs?user_id=eq.${enc(userId)}&order=updated_at.desc&limit=${safeLimit}`
   );
-  return getResearchPipelineRunById(run.userId, run.id) || run;
+  return (Array.isArray(rows) ? rows : []).map(mapResearchPipelineRow);
 }
 
-export function listUserResearchPipelineRuns(userId: string, limit = 25): DbResearchPipelineRun[] {
-  const rows = db
-    .prepare('SELECT * FROM research_pipeline_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?')
-    .all(userId, limit) as any[];
-  return rows.map(mapResearchPipelineRow);
+export async function getResearchPipelineRunById(userId: string, id: string): Promise<DbResearchPipelineRun | null> {
+  const rows = await pgRest<any[]>(
+    `research_pipeline_runs?id=eq.${enc(id)}&user_id=eq.${enc(userId)}&limit=1`
+  );
+  return Array.isArray(rows) && rows[0] ? mapResearchPipelineRow(rows[0]) : null;
 }
 
-export function getResearchPipelineRunById(userId: string, id: string): DbResearchPipelineRun | null {
-  const row = db
-    .prepare('SELECT * FROM research_pipeline_runs WHERE id = ? AND user_id = ?')
-    .get(id, userId) as any;
-  return row ? mapResearchPipelineRow(row) : null;
-}
-
-export function deleteResearchPipelineRun(userId: string, id: string): boolean {
-  const res = db
-    .prepare('DELETE FROM research_pipeline_runs WHERE id = ? AND user_id = ?')
-    .run(id, userId);
-  return res.changes > 0;
+export async function deleteResearchPipelineRun(userId: string, id: string): Promise<boolean> {
+  const deleted = await pgRest<any[]>(
+    `research_pipeline_runs?id=eq.${enc(id)}&user_id=eq.${enc(userId)}`,
+    { method: 'DELETE', prefer: 'return=representation' }
+  );
+  return Array.isArray(deleted) && deleted.length > 0;
 }
 
 // --- CONTACT INQUIRIES PERSISTENCE ---
-db.exec(`
-  CREATE TABLE IF NOT EXISTS contact_inquiries (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    company TEXT NOT NULL DEFAULT '',
-    email TEXT NOT NULL,
-    message TEXT NOT NULL,
-    ip_address TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_contact_inquiries_created
-    ON contact_inquiries(created_at DESC);
-`);
-
 export interface DbContactInquiry {
   id: string;
   name: string;
@@ -2984,13 +2825,13 @@ export interface DbContactInquiry {
   createdAt: string;
 }
 
-export function createContactInquiry(input: {
+export async function createContactInquiry(input: {
   name: string;
   company?: string;
   email: string;
   message: string;
   ipAddress?: string | null;
-}): DbContactInquiry {
+}): Promise<DbContactInquiry> {
   const id = `inq_${crypto.randomBytes(8).toString('hex')}`;
   const createdAt = new Date().toISOString();
   const name = input.name.trim().slice(0, 120);
@@ -2999,10 +2840,19 @@ export function createContactInquiry(input: {
   const message = input.message.trim().slice(0, 5000);
   const ip = input.ipAddress ? String(input.ipAddress).slice(0, 80) : null;
 
-  db.prepare(
-    `INSERT INTO contact_inquiries (id, name, company, email, message, ip_address, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, name, company, email, message, ip, createdAt);
+  await pgRest('contact_inquiries', {
+    method: 'POST',
+    prefer: 'return=minimal',
+    body: {
+      id,
+      name,
+      company,
+      email,
+      message,
+      ip_address: ip,
+      created_at: createdAt,
+    },
+  });
 
   return { id, name, company, email, message, createdAt };
 }
@@ -3015,103 +2865,55 @@ export interface PlatformActivityItem {
   timestamp: string;
 }
 
-export function listRecentPlatformActivity(limit = 30): PlatformActivityItem[] {
+export async function listRecentPlatformActivity(limit = 30): Promise<PlatformActivityItem[]> {
   const safeLimit = Math.max(1, Math.min(100, Math.floor(limit || 30)));
   const items: PlatformActivityItem[] = [];
 
-  try {
-    const txRows = db
-      .prepare(
-        `SELECT t.id, t.kind, t.description, t.created_at, u.email
-         FROM token_transactions t
-         LEFT JOIN user_token_accounts u ON u.user_id = t.user_id
-         ORDER BY t.created_at DESC
-         LIMIT ?`
-      )
-      .all(safeLimit) as any[];
-    for (const r of txRows) {
-      items.push({
-        id: `tx-${r.id}`,
-        category: 'billing',
-        actor: r.email || 'Workspace User',
-        action: String(r.description || r.kind || 'Token transaction'),
-        timestamp: String(r.created_at),
-      });
-    }
-  } catch {
-    // ignore missing table
+  const [evalRows, resRows, inqRows] = await Promise.all([
+    pgRest<any[]>(
+      `eval_runs?select=id,title,model_id,overall_score,created_at,user_id&order=created_at.desc&limit=${safeLimit}`
+    ).catch(() => []),
+    pgRest<any[]>(
+      `research_pipeline_runs?select=id,question,status,current_stage,updated_at,user_id&order=updated_at.desc&limit=${safeLimit}`
+    ).catch(() => []),
+    pgRest<any[]>(
+      `contact_inquiries?select=id,name,company,email,created_at&order=created_at.desc&limit=${safeLimit}`
+    ).catch(() => []),
+  ]);
+
+  for (const r of Array.isArray(evalRows) ? evalRows : []) {
+    items.push({
+      id: `eval-${r.id}`,
+      category: 'eval',
+      actor: String(r.user_id || 'Evaluator'),
+      action: `Evaluated ${r.model_id} (${r.overall_score}%): ${r.title}`,
+      timestamp: String(r.created_at),
+    });
   }
 
-  try {
-    const evalRows = db
-      .prepare(
-        `SELECT id, title, model_id, overall_score, created_at, user_id
-         FROM eval_runs
-         ORDER BY created_at DESC
-         LIMIT ?`
-      )
-      .all(safeLimit) as any[];
-    for (const r of evalRows) {
-      items.push({
-        id: `eval-${r.id}`,
-        category: 'eval',
-        actor: String(r.user_id || 'Evaluator'),
-        action: `Evaluated ${r.model_id} (${r.overall_score}%): ${r.title}`,
-        timestamp: String(r.created_at),
-      });
-    }
-  } catch {
-    // ignore
+  for (const r of Array.isArray(resRows) ? resRows : []) {
+    const q = String(r.question || '').trim();
+    const shortQ = q.length > 60 ? `${q.slice(0, 57)}...` : q;
+    items.push({
+      id: `res-${r.id}`,
+      category: 'research',
+      actor: String(r.user_id || 'Researcher'),
+      action: `Research pipeline (${r.status}, stage ${r.current_stage}/7): ${shortQ}`,
+      timestamp: String(r.updated_at),
+    });
   }
 
-  try {
-    const resRows = db
-      .prepare(
-        `SELECT id, question, status, current_stage, updated_at, user_id
-         FROM research_pipeline_runs
-         ORDER BY updated_at DESC
-         LIMIT ?`
-      )
-      .all(safeLimit) as any[];
-    for (const r of resRows) {
-      const q = String(r.question || '').trim();
-      const shortQ = q.length > 60 ? `${q.slice(0, 57)}...` : q;
-      items.push({
-        id: `res-${r.id}`,
-        category: 'research',
-        actor: String(r.user_id || 'Researcher'),
-        action: `Research pipeline (${r.status}, stage ${r.current_stage}/7): ${shortQ}`,
-        timestamp: String(r.updated_at),
-      });
-    }
-  } catch {
-    // ignore
-  }
-
-  try {
-    const inqRows = db
-      .prepare(
-        `SELECT id, name, company, email, created_at
-         FROM contact_inquiries
-         ORDER BY created_at DESC
-         LIMIT ?`
-      )
-      .all(safeLimit) as any[];
-    for (const r of inqRows) {
-      items.push({
-        id: `inq-${r.id}`,
-        category: 'inquiry',
-        actor: r.email || r.name || 'Visitor',
-        action: `Submitted contact inquiry${r.company ? ` (${r.company})` : ''}`,
-        timestamp: String(r.created_at),
-      });
-    }
-  } catch {
-    // ignore
+  for (const r of Array.isArray(inqRows) ? inqRows : []) {
+    items.push({
+      id: `inq-${r.id}`,
+      category: 'inquiry',
+      actor: r.email || r.name || 'Visitor',
+      action: `Submitted contact inquiry${r.company ? ` (${r.company})` : ''}`,
+      timestamp: String(r.created_at),
+    });
   }
 
   return items
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
     .slice(0, safeLimit);
 }
-

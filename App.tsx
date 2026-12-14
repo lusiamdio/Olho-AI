@@ -6,6 +6,11 @@ import {
     verifyStripeSession,
     onWalletChanged,
     onInsufficientTokens,
+    authSignIn,
+    authSignUp,
+    authResetPassword,
+    fetchAdminUsers,
+    updateAdminUserRole,
 } from './services/tokenClient';
 import {
     parseRoute,
@@ -265,11 +270,9 @@ const TranslatorApp: React.FC<{
         fetchConversations();
 
         if (currentUser.role === 'admin') {
-            const fetchAllUsers = async () => {
-                const { data } = await supabase.from('profiles').select('*');
-                setAllUsers(data as User[] || []);
-            };
-            fetchAllUsers();
+            fetchAdminUsers()
+                .then((users) => setAllUsers(users as User[]))
+                .catch(() => setAllUsers([]));
         }
     }, [currentUser]);
 
@@ -448,9 +451,8 @@ const TranslatorApp: React.FC<{
     };
 
     const handleUpdateUserRole = async (userId: string, newRole: UserRole) => {
-        await supabase.from('profiles').update({ role: newRole }).eq('id', userId);
-        const { data } = await supabase.from('profiles').select('*');
-        setAllUsers(data as User[] || []);
+        const updatedUsers = await updateAdminUserRole(userId, newRole);
+        setAllUsers(updatedUsers as User[]);
     };
 
     const resolveLangCode = (input: string | undefined, fallback: string) => {
@@ -812,55 +814,69 @@ const App: React.FC = () => {
 
     const handleLogin = async (email: string, pass: string) => {
         wasJustSignedUpRef.current = false;
-        const { error } = await supabase.auth.signInWithPassword({ email, password: pass });
-        if (error) setAuthError(error.message);
-        return !error;
+        try {
+            const data = await authSignIn(email, pass);
+            const { error } = await supabase.auth.setSession({
+                access_token: data.session.access_token,
+                refresh_token: data.session.refresh_token,
+            });
+            if (error) {
+                setAuthError(error.message);
+                return false;
+            }
+            return true;
+        } catch (err: any) {
+            setAuthError(err?.message || 'Unable to sign in.');
+            return false;
+        }
     };
 
     const handleSignUp = async (payload: SignUpPayload) => {
         wasJustSignedUpRef.current = true;
-        const { data, error } = await supabase.auth.signUp({
-            email: payload.email,
-            password: payload.password,
-            options: {
-                data: {
-                    name: payload.name,
-                    profession: payload.jobRole,
-                    company_name: payload.companyName,
-                    job_role: payload.jobRole,
-                    phone: payload.phone,
-                    country: payload.country,
-                    company_address: payload.companyAddress,
-                },
-                emailRedirectTo: window.location.origin,
-            },
-        });
-        if (error) {
-            setAuthError(error.message);
+        try {
+            const data = await authSignUp({
+                email: payload.email,
+                password: payload.password,
+                name: payload.name,
+                companyName: payload.companyName,
+                jobRole: payload.jobRole,
+                phone: payload.phone,
+                country: payload.country,
+                companyAddress: payload.companyAddress,
+            });
+            if (data.session?.access_token && data.session?.refresh_token) {
+                const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
+                    access_token: data.session.access_token,
+                    refresh_token: data.session.refresh_token,
+                });
+                const uid = sessionData?.user?.id || data.user?.id;
+                if (!sessionErr && uid) {
+                    const { error: profileError } = await supabase
+                        .from('profiles')
+                        .upsert({
+                            id: uid,
+                            name: payload.name,
+                            email: payload.email,
+                            profession: payload.jobRole,
+                            company_name: payload.companyName,
+                            job_role: payload.jobRole,
+                            phone: payload.phone,
+                            country: payload.country,
+                            company_address: payload.companyAddress,
+                        });
+                    if (profileError) {
+                        console.warn('Unable to sync user profile on signup:', profileError.message);
+                    }
+                }
+            }
+            return {
+                success: true,
+                needsConfirmation: Boolean(data.needsConfirmation),
+            };
+        } catch (err: any) {
+            setAuthError(err?.message || 'Unable to create account.');
             return { success: false };
         }
-        if (data.session?.user) {
-            const { error: profileError } = await supabase
-                .from('profiles')
-                .upsert({
-                    id: data.session.user.id,
-                    name: payload.name,
-                    email: payload.email,
-                    profession: payload.jobRole,
-                    company_name: payload.companyName,
-                    job_role: payload.jobRole,
-                    phone: payload.phone,
-                    country: payload.country,
-                    company_address: payload.companyAddress,
-                });
-            if (profileError) {
-                console.warn('Unable to sync user profile on signup:', profileError.message);
-            }
-        }
-        return {
-            success: true,
-            needsConfirmation: !data.session,
-        };
     };
 
     const handleGoogleLogin = async () => {
@@ -882,11 +898,13 @@ const App: React.FC = () => {
     };
 
     const handleResetPassword = async (email: string) => {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-            redirectTo: window.location.origin,
-        });
-        if (error) setAuthError(error.message);
-        return !error;
+        try {
+            await authResetPassword(email);
+            return true;
+        } catch (err: any) {
+            setAuthError(err?.message || 'Unable to send password reset email.');
+            return false;
+        }
     };
 
     if (loading) {
