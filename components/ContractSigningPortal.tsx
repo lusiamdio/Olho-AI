@@ -473,7 +473,6 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
               <div className="space-y-1.5 text-xs text-[#5C5447] dark:text-[#B5AEA0]">
                 <div>Counterparty: <span className="font-medium text-[#171B1C] dark:text-[#F2EFE8]">{contract.counterpartyName || 'Designated Recipient'}</span></div>
                 {contract.counterpartyEmail && <div>Email: <span className="font-mono-tabular">{contract.counterpartyEmail}</span></div>}
-                <div>Views recorded: <span className="font-mono-tabular font-semibold text-[#171B1C] dark:text-[#F2EFE8]">{contract.totalViews}</span></div>
               </div>
 
               {contract.status === 'signed' ? (
@@ -496,19 +495,10 @@ const ContractSigningPortal: React.FC<ContractSigningPortalProps> = ({
                       <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Verified At:</span> <span className="font-mono-tabular">{new Date(contract.signerVerifiedAt).toLocaleString()}</span></p>
                     )}
                     {contract.signedAt && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Timestamp:</span> <span className="font-mono-tabular">{new Date(contract.signedAt).toLocaleString()}</span></p>}
-                    {contract.signerIp && <p><span className="text-[#5C5447] dark:text-[#B5AEA0]">Recorded IP:</span> <span className="font-mono-tabular">{contract.signerIp}</span></p>}
                   </div>
-                  {contract.signatureData?.startsWith('data:image/') ? (
-                    <img
-                      src={contract.signatureData}
-                      alt="Executed counterparty signature"
-                      className="max-h-24 object-contain py-2"
-                    />
-                  ) : contract.signatureData ? (
-                    <p className="font-serif italic text-xl text-[#896A39] dark:text-[#DDBB82] py-2">
-                      {contract.signatureData.replace(/^typed:/, '')}
-                    </p>
-                  ) : null}
+                  <p className="text-[11px] text-[#5C5447] dark:text-[#B5AEA0]">
+                    Executed signature artifact and audit evidence are sealed in the sender&apos;s legal workspace.
+                  </p>
                 </div>
               ) : contract.status === 'declined' ? (
                 <div className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">

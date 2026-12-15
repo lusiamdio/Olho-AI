@@ -1433,7 +1433,86 @@ grant execute on function public.olho_increment_eval_report_verify(text) to serv
 revoke all on function public.olho_track_contract_view(text, text, text, integer, integer, text) from public, anon, authenticated;
 grant execute on function public.olho_track_contract_view(text, text, text, integer, integer, text) to service_role;
 
+
+-- ----------------------------------------------------------------------------
+-- 15. Shared Rate-Limit Buckets & Atomic Window RPC
+-- ----------------------------------------------------------------------------
+create table if not exists public.rate_limit_buckets (
+  bucket_key text primary key,
+  window_start timestamp with time zone not null,
+  request_count integer not null default 1,
+  expires_at timestamp with time zone not null
+);
+create index if not exists idx_rate_limit_expires on public.rate_limit_buckets(expires_at);
+alter table public.rate_limit_buckets enable row level security;
+revoke all on public.rate_limit_buckets from public, anon, authenticated;
+
+create or replace function public.olho_check_rate_limit(
+  p_bucket_key text,
+  p_max_requests integer,
+  p_window_ms integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_now timestamp with time zone := timezone('utc', now());
+  v_safe_max integer := greatest(1, coalesce(p_max_requests, 1));
+  v_safe_window_ms integer := greatest(1000, coalesce(p_window_ms, 60000));
+  v_window interval := (v_safe_window_ms::text || ' milliseconds')::interval;
+  v_row public.rate_limit_buckets%rowtype;
+  v_allowed boolean;
+  v_remaining integer;
+  v_retry_after integer;
+begin
+  if auth.role() <> 'service_role' then
+    raise exception 'Service role required';
+  end if;
+
+  if random() < 0.02 then
+    delete from public.rate_limit_buckets
+    where expires_at < (v_now - interval '1 hour');
+  end if;
+
+  insert into public.rate_limit_buckets (bucket_key, window_start, request_count, expires_at)
+  values (p_bucket_key, v_now, 1, v_now + v_window)
+  on conflict (bucket_key) do update
+    set window_start = case
+          when rate_limit_buckets.expires_at <= v_now then v_now
+          else rate_limit_buckets.window_start
+        end,
+        expires_at = case
+          when rate_limit_buckets.expires_at <= v_now then v_now + v_window
+          else rate_limit_buckets.expires_at
+        end,
+        request_count = case
+          when rate_limit_buckets.expires_at <= v_now then 1
+          else rate_limit_buckets.request_count + 1
+        end
+  returning * into v_row;
+
+  v_allowed := (v_row.request_count <= v_safe_max);
+  v_remaining := greatest(0, v_safe_max - v_row.request_count);
+  v_retry_after := case
+    when v_allowed then 0
+    else greatest(1, ceil(extract(epoch from (v_row.expires_at - v_now)))::integer)
+  end;
+
+  return jsonb_build_object(
+    'allowed', v_allowed,
+    'remaining', v_remaining,
+    'retryAfterSeconds', v_retry_after
+  );
+end;
+$$;
+
+revoke all on function public.olho_check_rate_limit(text, integer, integer) from public, anon, authenticated;
+grant execute on function public.olho_check_rate_limit(text, integer, integer) to service_role;
+
 notify pgrst, 'reload schema';
+
 
 
 

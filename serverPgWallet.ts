@@ -169,7 +169,7 @@ export async function creditPurchasedTokensPg(params: {
   email?: string | null;
   tokens: number;
   amountUsdCents: number;
-  provider: 'stripe' | 'paypal' | 'eft' | 'manual';
+  provider: 'stripe' | 'manual';
   externalRef: string;
   description: string;
 }): Promise<{ wallet: WalletSnapshot; alreadyProcessed: boolean }> {

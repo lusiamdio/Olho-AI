@@ -18,6 +18,7 @@ import {
   isGeminiDirectAvailable,
   markGeminiDirectFailure,
 } from './serverAi.ts';
+import { getAuthgearConfig, executeAuthgearAdminGraphql } from './serverAuthgear.ts';
 import {
   FREE_MONTHLY_TOKENS,
   TOKENS_PER_PACK,
@@ -34,7 +35,9 @@ import {
   listRecentPostgresBillingActivity,
 } from './serverPgWallet.ts';
 import {
-  getOrCreatePersistentSecret,
+  getMissingPersistentSecrets,
+  requirePersistentSecret,
+  checkSharedRateLimit,
   loadPersistedBots,
   persistTrackedBot,
   loadPersistedWebhookLogs,
@@ -97,6 +100,7 @@ import {
   type DbContractRecord,
   type DbResearchPipelineRun,
 } from './serverDb.ts';
+import { verifyPowSolution } from './utils/pow.ts';
 import { AFRICAN_JURISDICTIONS } from './constants/africanJurisdictions.ts';
 import { AFRICAN_EVAL_BENCHMARK_PACKS } from './constants/africanEvalBenchmarks.ts';
 
@@ -246,10 +250,10 @@ const bookTranslationSchema = {
 };
 
 const MEETING_BAAS_API_URL = 'https://api.meetingbaas.com';
-const MEETING_BAAS_CALLBACK_SECRET = getOrCreatePersistentSecret(
-  'MEETING_BAAS_CALLBACK_SECRET',
-  process.env.MEETING_BAAS_CALLBACK_SECRET
-);
+
+function getMeetingBaasCallbackSecret(): string {
+  return (process.env.MEETING_BAAS_CALLBACK_SECRET || '').trim();
+}
 
 const { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY } = getSupabaseConfig();
 const SUPABASE_FROM_ENV = Boolean(
@@ -264,7 +268,26 @@ interface ResolvedUser {
   isDemo: boolean;
 }
 
+const AUTH_CACHE_TTL_MS = 2_000;
 const authCache = new Map<string, { userId: string; email: string | null; expiresAt: number }>();
+
+function readJwtExpMs(token: string): number | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    return typeof payload?.exp === 'number' && Number.isFinite(payload.exp) ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+function invalidateSupabaseJwtCache(token: string): void {
+  const clean = String(token || '').trim();
+  if (!clean) return;
+  const hash = crypto.createHash('sha256').update(clean).digest('hex');
+  authCache.delete(hash);
+}
 
 async function verifySupabaseJwt(token: string): Promise<{ userId: string; email: string | null } | null> {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
@@ -273,6 +296,7 @@ async function verifySupabaseJwt(token: string): Promise<{ userId: string; email
   if (cached && cached.expiresAt > Date.now()) {
     return { userId: cached.userId, email: cached.email };
   }
+  if (cached) authCache.delete(hash);
 
   try {
     const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
@@ -288,15 +312,22 @@ async function verifySupabaseJwt(token: string): Promise<{ userId: string; email
     const userJson: any = await safeParseResponseJson(resp);
     if (!userJson?.id) return null;
 
-    if (authCache.size > 500) {
-      const oldest = authCache.keys().next().value;
-      if (oldest) authCache.delete(oldest);
+    const jwtExpMs = readJwtExpMs(token);
+    const cacheUntil = jwtExpMs
+      ? Math.min(Date.now() + AUTH_CACHE_TTL_MS, jwtExpMs)
+      : Date.now() + AUTH_CACHE_TTL_MS;
+
+    if (cacheUntil > Date.now()) {
+      if (authCache.size > 500) {
+        const oldest = authCache.keys().next().value;
+        if (oldest) authCache.delete(oldest);
+      }
+      authCache.set(hash, {
+        userId: String(userJson.id),
+        email: userJson.email ? String(userJson.email) : null,
+        expiresAt: cacheUntil,
+      });
     }
-    authCache.set(hash, {
-      userId: String(userJson.id),
-      email: userJson.email ? String(userJson.email) : null,
-      expiresAt: Date.now() + 45_000,
-    });
     return { userId: String(userJson.id), email: userJson.email ? String(userJson.email) : null };
   } catch (err) {
     console.warn('[Supabase auth verify warning]:', err);
@@ -323,43 +354,10 @@ async function verifySupabaseAdmin(jwt: string, userId: string): Promise<boolean
   }
 }
 
-function getClientIp(req: http.IncomingMessage | express.Request): string {
-  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  const expressIp = (req as express.Request).ip;
-  return xff || expressIp || req.socket?.remoteAddress || 'unknown';
-}
-
-const rateLimitWindows = new Map<string, number[]>();
-
-function checkSlidingWindowLimit(bucket: string, keyPart: string, maxRequests: number, windowMs: number): {
-  allowed: boolean;
-  remaining: number;
-  retryAfterSeconds: number;
-} {
-  const key = `${bucket}:${keyPart}`;
-  const now = Date.now();
-  const recent = (rateLimitWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-  if (recent.length >= maxRequests) {
-    rateLimitWindows.set(key, recent);
-    const oldest = recent[0] ?? now;
-    return {
-      allowed: false,
-      remaining: 0,
-      retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)),
-    };
-  }
-  recent.push(now);
-  rateLimitWindows.set(key, recent);
-  if (rateLimitWindows.size > 5000) {
-    for (const [k, list] of rateLimitWindows.entries()) {
-      if (list.every((ts) => now - ts >= windowMs)) rateLimitWindows.delete(k);
-    }
-  }
-  return {
-    allowed: true,
-    remaining: Math.max(0, maxRequests - recent.length),
-    retryAfterSeconds: 0,
-  };
+function getClientIp(req: express.Request): string {
+  const raw = String(req.ip || req.socket?.remoteAddress || 'unknown').trim();
+  if (!raw) return 'unknown';
+  return raw.startsWith('::ffff:') ? raw.slice(7) : raw;
 }
 
 function createRateLimiter(options: {
@@ -369,20 +367,24 @@ function createRateLimiter(options: {
   keyFn: (req: express.Request) => string | null;
   message: string;
 }): express.RequestHandler {
-  return (req, res, next) => {
-    const keyPart = options.keyFn(req);
-    if (!keyPart) return next();
-    const verdict = checkSlidingWindowLimit(options.bucket, keyPart, options.max, options.windowMs);
-    res.setHeader('X-RateLimit-Limit', String(options.max));
-    res.setHeader('X-RateLimit-Remaining', String(verdict.remaining));
-    if (!verdict.allowed) {
-      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
-      return res.status(429).json({
-        error: options.message,
-        retryAfterSeconds: verdict.retryAfterSeconds,
-      });
+  return async (req, res, next) => {
+    try {
+      const keyPart = options.keyFn(req);
+      if (!keyPart) return next();
+      const verdict = await checkSharedRateLimit(options.bucket, keyPart, options.max, options.windowMs);
+      res.setHeader('X-RateLimit-Limit', String(options.max));
+      res.setHeader('X-RateLimit-Remaining', String(verdict.remaining));
+      if (!verdict.allowed) {
+        res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+        return res.status(429).json({
+          error: options.message,
+          retryAfterSeconds: verdict.retryAfterSeconds,
+        });
+      }
+      return next();
+    } catch (err) {
+      return next(err);
     }
-    return next();
   };
 }
 
@@ -1404,6 +1406,13 @@ async function meetingBaasFetch(endpoint: string, init: RequestInit = {}) {
 }
 
 async function startServer() {
+  const missingPersistentSecrets = getMissingPersistentSecrets();
+  if (missingPersistentSecrets.length > 0) {
+    console.error(
+      `[Security] Missing required persistent secret(s): ${missingPersistentSecrets.join(', ')}. Sensitive encryption, OTP verification, challenge signing, and report signing endpoints will fail closed (HTTP 503) until set.`
+    );
+  }
+
   const [botsRes, logsRes] = await Promise.allSettled([
     loadPersistedBots<TrackedMeetingBot>(),
     loadPersistedWebhookLogs<WebhookEventLog>(80),
@@ -1418,6 +1427,68 @@ async function startServer() {
   }
 
   const app = express();
+  app.disable('x-powered-by');
+
+  const trustProxyEnv = (process.env.TRUST_PROXY || '').trim();
+  if (trustProxyEnv) {
+    const numericHops = Number(trustProxyEnv);
+    app.set('trust proxy', Number.isInteger(numericHops) && numericHops >= 0 ? numericHops : trustProxyEnv);
+  } else {
+    app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+  }
+
+  const supabaseConnectOrigin = (() => {
+    if (!SUPABASE_URL) return '';
+    try {
+      const u = new URL(SUPABASE_URL);
+      const wsProto = u.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${u.origin} ${wsProto}//${u.host}`;
+    } catch {
+      return '';
+    }
+  })();
+
+  const baseCspDirectives = [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "form-action 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob:",
+    `connect-src 'self' ws: wss: ${supabaseConnectOrigin} https://*.supabase.co wss://*.supabase.co`.replace(/\s+/g, ' ').trim(),
+    "frame-src 'self'",
+    "worker-src 'self' blob:",
+  ];
+  const strictCspPolicy = [...baseCspDirectives.slice(0, 3), "frame-ancestors 'none'", ...baseCspDirectives.slice(3)].join('; ');
+  const aiStudioPreviewCspPolicy = [
+    ...baseCspDirectives.slice(0, 3),
+    "frame-ancestors 'self' https://aistudio.google.com https://*.aistudio.google.com https://*.usercontent.goog https://*.googleusercontent.com",
+    ...baseCspDirectives.slice(3),
+  ].join('; ');
+
+  app.use((req, res, next) => {
+    const host = String(req.hostname || '').toLowerCase();
+    const isAiStudioPreviewHost =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(host);
+    const hasSensitiveUrlToken = Boolean(req.query?.contract_token || req.query?.eval_report_token);
+    const isApiRoute = req.path.startsWith('/api/');
+    const allowPreviewFrame = isAiStudioPreviewHost && !hasSensitiveUrlToken && !isApiRoute;
+
+    res.setHeader('Content-Security-Policy', allowPreviewFrame ? aiStudioPreviewCspPolicy : strictCspPolicy);
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    if (!allowPreviewFrame) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), payment=(self)');
+    next();
+  });
 
   function isLargeBodyRoute(req: express.Request): boolean {
     const urlPath = (req.originalUrl || req.url || '').split('?')[0];
@@ -1586,8 +1657,42 @@ async function startServer() {
     }
   });
 
-  // Healthcheck
-  app.get('/api/health', async (_req, res) => {
+  app.post('/api/auth/signout', authIpLimiter, async (req, res) => {
+    try {
+      const authHeader = String(req.headers.authorization || '').trim();
+      const token = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
+      if (token) {
+        invalidateSupabaseJwtCache(token);
+        if (SUPABASE_URL && SUPABASE_ANON_KEY) {
+          await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+            method: 'POST',
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+          }).catch(() => undefined);
+        }
+      }
+      return res.json({ ok: true });
+    } catch (err) {
+      sendJsonError(res, err, 'signing out');
+    }
+  });
+
+  const healthLimiter = createRateLimiter({
+    bucket: 'health-ip',
+    max: 60,
+    windowMs: 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Too many health check requests. Please slow down.',
+  });
+
+  // Minimal public healthcheck (boolean only; full diagnostics require admin authentication at /api/admin/health)
+  app.get('/api/health', healthLimiter, (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.get('/api/admin/health', requireAdminMiddleware, adminLimiter, async (_req, res) => {
     const { serviceRoleKey } = getSupabaseConfig();
     const healthApiKey = serviceRoleKey || SUPABASE_ANON_KEY;
     const supabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -1621,6 +1726,7 @@ async function startServer() {
       research_pipeline_runs: 'id,user_id,status,current_stage,updated_at',
       contact_inquiries: 'id,name,email,created_at',
       meeting_bots: 'bot_id,updated_at',
+      rate_limit_buckets: 'bucket_key,expires_at',
     };
 
     const schema: Record<string, { ok: boolean; error?: string }> = {};
@@ -1664,6 +1770,7 @@ async function startServer() {
       security: {
         adminDirectoryReady: Boolean(serviceRoleKey),
         otpEmailConfigured,
+        persistentSecretsReady: getMissingPersistentSecrets().length === 0,
       },
       supabase: {
         configured: supabaseConfigured,
@@ -1675,31 +1782,144 @@ async function startServer() {
     });
   });
 
-  // --- PUBLIC RATE LIMITER & CONTACT / SHOWCASE ENDPOINTS ---
-  const publicRateWindows = new Map<string, number[]>();
-  function checkPublicRateLimit(req: express.Request, bucket: string, maxRequests: number, windowMs: number): boolean {
-    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
-    const key = `${bucket}:${ip}`;
-    const now = Date.now();
-    const recent = (publicRateWindows.get(key) || []).filter((ts) => now - ts < windowMs);
-    if (recent.length >= maxRequests) {
-      publicRateWindows.set(key, recent);
-      return false;
-    }
-    recent.push(now);
-    publicRateWindows.set(key, recent);
-    if (publicRateWindows.size > 2000) {
-      for (const [k, list] of publicRateWindows.entries()) {
-        if (list.every((ts) => now - ts >= windowMs)) publicRateWindows.delete(k);
-      }
-    }
-    return true;
+  // --- PUBLIC PROOF-OF-WORK CHALLENGE & SHARED-LIMIT CONTACT / SHOWCASE ENDPOINTS ---
+  const PUBLIC_POW_DIFFICULTY = 14;
+  const PUBLIC_POW_TTL_MS = 180_000;
+
+  function signPowChallengePayload(payloadB64: string): string {
+    const secret = requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+    return crypto.createHmac('sha256', secret).update(`pow:${payloadB64}`).digest('hex');
   }
 
-  app.post('/api/contact', async (req, res) => {
+  async function requireSessionOrPow(req: express.Request): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+    const authHeader = String(req.headers.authorization || '').trim();
+    if (authHeader.toLowerCase().startsWith('bearer ')) {
+      const resolved = await resolveRequestUser(req);
+      if (resolved.ok === false) {
+        return { ok: false, status: resolved.status, error: resolved.error };
+      }
+      return { ok: true };
+    }
+
+    const challengeToken = String(req.body?.powChallenge || '').trim();
+    const powNonce = String(req.body?.powNonce || '').trim();
+    if (!challengeToken || !powNonce) {
+      return { ok: false, status: 403, error: 'Security verification challenge is required for public requests.' };
+    }
+
+    const dotIdx = challengeToken.indexOf('.');
+    if (dotIdx <= 0) {
+      return { ok: false, status: 403, error: 'Invalid verification challenge token.' };
+    }
+    const payloadB64 = challengeToken.slice(0, dotIdx);
+    const sigHex = challengeToken.slice(dotIdx + 1);
+    const expectedHex = signPowChallengePayload(payloadB64);
+    const a = Buffer.from(sigHex, 'hex');
+    const b = Buffer.from(expectedHex, 'hex');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { ok: false, status: 403, error: 'Invalid verification challenge signature.' };
+    }
+
+    let parsed: { nonce?: string; exp?: number; diff?: number };
     try {
-      if (!checkPublicRateLimit(req, 'contact', 10, 60_000)) {
-        return res.status(429).json({ error: 'Too many contact submissions. Please wait a minute and retry.' });
+      parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    } catch {
+      return { ok: false, status: 403, error: 'Malformed verification challenge payload.' };
+    }
+
+    if (!parsed?.nonce || !parsed?.exp || Date.now() > Number(parsed.exp)) {
+      return { ok: false, status: 403, error: 'Verification challenge has expired. Please retry.' };
+    }
+
+    const diff = Number(parsed.diff || PUBLIC_POW_DIFFICULTY);
+    if (!verifyPowSolution(String(parsed.nonce), powNonce, diff)) {
+      return { ok: false, status: 403, error: 'Invalid proof-of-work solution.' };
+    }
+
+    const replayGuard = await checkSharedRateLimit('pow-nonce', String(parsed.nonce), 1, PUBLIC_POW_TTL_MS + 60_000);
+    if (!replayGuard.allowed) {
+      return { ok: false, status: 403, error: 'Verification challenge has already been used. Please retry.' };
+    }
+    return { ok: true };
+  }
+
+  const challengeIpLimiter = createRateLimiter({
+    bucket: 'public-challenge-ip',
+    max: 30,
+    windowMs: 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Too many verification challenges requested. Please wait a moment.',
+  });
+  const contactIpLimiter = createRateLimiter({
+    bucket: 'contact-ip',
+    max: 5,
+    windowMs: 15 * 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Too many contact submissions from this IP. Please wait before trying again.',
+  });
+  const contactIpDailyLimiter = createRateLimiter({
+    bucket: 'contact-ip-daily',
+    max: 12,
+    windowMs: 24 * 60 * 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Daily contact submission cap reached for this address.',
+  });
+  const contactEmailDailyLimiter = createRateLimiter({
+    bucket: 'contact-email-daily',
+    max: 3,
+    windowMs: 24 * 60 * 60_000,
+    keyFn: (req) => {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      return email ? email : null;
+    },
+    message: 'Daily inquiry cap reached for this email address.',
+  });
+  const showcaseIpLimiter = createRateLimiter({
+    bucket: 'showcase-ip',
+    max: 8,
+    windowMs: 10 * 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Preview rate limit reached. Sign in to Olho Studio for continued runs.',
+  });
+  const showcaseIpDailyLimiter = createRateLimiter({
+    bucket: 'showcase-ip-daily',
+    max: 25,
+    windowMs: 24 * 60 * 60_000,
+    keyFn: (req) => getClientIp(req),
+    message: 'Daily public preview allowance reached for your address. Sign in to Olho Studio to continue.',
+  });
+  const showcaseGlobalDailyLimiter = createRateLimiter({
+    bucket: 'showcase-global-daily',
+    max: 1000,
+    windowMs: 24 * 60 * 60_000,
+    keyFn: () => 'global',
+    message: 'Public showcase capacity reached for today. Please sign in to Olho Studio.',
+  });
+
+  app.get('/api/public/challenge', challengeIpLimiter, (_req, res) => {
+    try {
+      const nonce = crypto.randomBytes(16).toString('hex');
+      const exp = Date.now() + PUBLIC_POW_TTL_MS;
+      const payload = { nonce, exp, diff: PUBLIC_POW_DIFFICULTY };
+      const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+      const sigHex = signPowChallengePayload(payloadB64);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        challengeToken: `${payloadB64}.${sigHex}`,
+        nonce,
+        difficulty: PUBLIC_POW_DIFFICULTY,
+        expiresAt: exp,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'issuing verification challenge');
+    }
+  });
+
+  app.post('/api/contact', contactIpLimiter, contactIpDailyLimiter, contactEmailDailyLimiter, async (req, res) => {
+    try {
+      const powCheck = await requireSessionOrPow(req);
+      if (powCheck.ok === false) {
+        return res.status(powCheck.status).json({ error: powCheck.error });
       }
       const name = String(req.body?.name || '').trim();
       const company = String(req.body?.company || '').trim();
@@ -1714,103 +1934,69 @@ async function startServer() {
       if (message.length < 5 || message.length > 5000) {
         return res.status(400).json({ error: 'Message must be between 5 and 5,000 characters.' });
       }
-      const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim() || null;
-      const saved = await createContactInquiry({ name, company, email, message, ipAddress: clientIp });
+      const clientIp = getClientIp(req);
+      const saved = await createContactInquiry({
+        name,
+        company,
+        email,
+        message,
+        ipAddress: clientIp === 'unknown' ? null : clientIp,
+      });
       res.status(201).json({ ok: true, inquiryId: saved.id, createdAt: saved.createdAt });
     } catch (err) {
       sendJsonError(res, err, 'saving contact inquiry');
     }
   });
 
-  app.post('/api/public/showcase-translate', async (req, res) => {
-    try {
-      if (!checkPublicRateLimit(req, 'showcase', 15, 60_000)) {
-        return res.status(429).json({ error: 'Preview rate limit reached. Sign in to Olho Studio for unlimited runs.' });
-      }
-      const text = String(req.body?.text || '').trim();
-      const targetLang = String(req.body?.targetLang || 'sw').trim().slice(0, 24);
-      const tone = String(req.body?.tone || 'Business').trim().slice(0, 40) || 'Business';
-      const targetRegion = String(req.body?.targetRegion || 'General').trim().slice(0, 80) || 'General';
-      if (!text) {
-        return res.status(400).json({ error: 'Please enter a short phrase to preview.' });
-      }
-      if (text.length > 280) {
-        return res.status(400).json({ error: 'Public preview supports up to 280 characters. Open Olho Studio for full assets.' });
-      }
-      const prompt = `You are an Enterprise Cultural Localization AI specializing in African and global languages.
+  app.post(
+    '/api/public/showcase-translate',
+    showcaseIpLimiter,
+    showcaseIpDailyLimiter,
+    showcaseGlobalDailyLimiter,
+    async (req, res) => {
+      try {
+        const powCheck = await requireSessionOrPow(req);
+        if (powCheck.ok === false) {
+          return res.status(powCheck.status).json({ error: powCheck.error });
+        }
+        const text = String(req.body?.text || '').trim();
+        const targetLang = String(req.body?.targetLang || 'sw').trim().slice(0, 24);
+        const tone = String(req.body?.tone || 'Business').trim().slice(0, 40) || 'Business';
+        const targetRegion = String(req.body?.targetRegion || 'General').trim().slice(0, 80) || 'General';
+        if (!text) {
+          return res.status(400).json({ error: 'Please enter a short phrase to preview.' });
+        }
+        if (text.length > 280) {
+          return res.status(400).json({ error: 'Public preview supports up to 280 characters. Open Olho Studio for full assets.' });
+        }
+        const prompt = `You are an Enterprise Cultural Localization AI specializing in African and global languages.
 Localize the source phrase from en to ${targetLang} with a ${tone} tone${targetRegion !== 'General' ? ` tailored for ${targetRegion}` : ''}.
 Return JSON with directTranslation, culturallyAwareTranslation, explanation, and pronunciation.
 Source Text: "${text}"`;
-      const aiRes = await generateWithFallback({
-        prompt,
-        responseSchema: translationSchema,
-      });
-      const parsed = JSON.parse(aiRes.text || '{}');
-      res.json({ ...parsed, aiProvider: aiRes.provider });
-    } catch (err) {
-      sendJsonError(res, err, 'running public showcase localization');
+        const aiRes = await generateWithFallback({
+          prompt,
+          responseSchema: translationSchema,
+        });
+        const parsed = JSON.parse(aiRes.text || '{}');
+        res.json({ ...parsed, aiProvider: aiRes.provider });
+      } catch (err) {
+        sendJsonError(res, err, 'running public showcase localization');
+      }
     }
-  });
+  );
 
-  // --- BILLING, TOKEN WALLET & REAL-TIME PAYMENTS (STRIPE + PAYPAL) ---
+  // --- BILLING, TOKEN WALLET & REAL-TIME PAYMENTS (STRIPE) ---
   function getBillingEnvConfig() {
     const stripeSecretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
-    const paypalClientId = (process.env.PAYPAL_CLIENT_ID || '').trim();
-    const paypalClientSecret = (process.env.PAYPAL_CLIENT_SECRET || '').trim();
-    const paypalEnv: 'live' | 'sandbox' =
-      (process.env.PAYPAL_ENV || 'live').trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'live';
-    const eftBank = (process.env.EFT_BANK_NAME || '').trim();
-    const eftAccountName = (process.env.EFT_ACCOUNT_NAME || '').trim();
-    const eftAccountNumber = (process.env.EFT_ACCOUNT_NUMBER || '').trim();
-    const eftBranchCode = (process.env.EFT_BRANCH_CODE || '').trim();
-    const eftConfigured = Boolean(eftBank && eftAccountName && eftAccountNumber && eftBranchCode);
-
     return {
       stripeSecretKey,
-      paypalClientId,
-      paypalClientSecret,
-      paypalEnv,
-      paypalApiBase: paypalEnv === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com',
-      eftConfigured,
-      eftDetails: eftConfigured
-        ? {
-            bankName: eftBank,
-            accountName: eftAccountName,
-            accountNumber: eftAccountNumber,
-            branchCode: eftBranchCode,
-          }
-        : null,
     };
-  }
-
-  async function fetchPayPalAccessToken(apiBase: string, clientId: string, clientSecret: string): Promise<string> {
-    const creds = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-    const resp = await fetch(`${apiBase}/v1/oauth2/token`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${creds}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: 'grant_type=client_credentials',
-    });
-    const data: any = await safeParseResponseJson(resp);
-    if (!resp.ok || !data?.access_token) {
-      throw Object.assign(new Error(data?.error_description || 'PayPal authentication failed.'), {
-        status: resp.status || 502,
-      });
-    }
-    return String(data.access_token);
   }
 
   app.get('/api/billing/config', (_req, res) => {
     const cfg = getBillingEnvConfig();
     res.json({
       stripeConfigured: Boolean(cfg.stripeSecretKey),
-      paypalConfigured: Boolean(cfg.paypalClientId && cfg.paypalClientSecret),
-      paypalClientId: cfg.paypalClientId && cfg.paypalClientSecret ? cfg.paypalClientId : null,
-      paypalEnv: cfg.paypalEnv,
-      eftConfigured: cfg.eftConfigured,
-      eftDetails: cfg.eftDetails,
       currency: 'USD',
       tokensPerPack: TOKENS_PER_PACK,
       packPriceUsdCents: PACK_PRICE_USD_CENTS,
@@ -1971,147 +2157,6 @@ Source Text: "${text}"`;
     }
   });
 
-  app.post('/api/billing/paypal/create-order', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
-    try {
-      const resolved = await resolveRequestUser(req);
-      if (resolved.ok === false) {
-        return res.status(resolved.status).json({ error: resolved.error });
-      }
-      if (resolved.user.isDemo) {
-        return res.status(401).json({ error: 'Please sign in to your account before purchasing tokens.' });
-      }
-      const cfg = getBillingEnvConfig();
-      if (!cfg.paypalClientId || !cfg.paypalClientSecret) {
-        return res.status(503).json({
-          error: 'PayPal checkout is not configured on this server (missing PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET).',
-        });
-      }
-
-      const packs = Math.min(500, Math.max(1, Math.floor(Number(req.body?.packs) || 1)));
-      const tokens = packs * TOKENS_PER_PACK;
-      const amountUsdCents = packs * PACK_PRICE_USD_CENTS;
-      const amountValue = (amountUsdCents / 100).toFixed(2);
-
-      const accessToken = await fetchPayPalAccessToken(cfg.paypalApiBase, cfg.paypalClientId, cfg.paypalClientSecret);
-      const orderResp = await fetch(`${cfg.paypalApiBase}/v2/checkout/orders`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          intent: 'CAPTURE',
-          purchase_units: [
-            {
-              custom_id: `${resolved.user.userId}:${packs}`,
-              description: `Olho AI ${tokens.toLocaleString()} Tokens ($0.89 / 100 tokens)`,
-              amount: {
-                currency_code: 'USD',
-                value: amountValue,
-              },
-            },
-          ],
-        }),
-      });
-      const order: any = await safeParseResponseJson(orderResp);
-      if (!orderResp.ok || !order?.id) {
-        throw Object.assign(new Error(order?.message || 'Unable to create PayPal order.'), {
-          status: orderResp.status || 502,
-        });
-      }
-
-      res.json({
-        orderId: order.id,
-        packs,
-        tokens,
-        amountUsdCents,
-      });
-    } catch (err) {
-      sendJsonError(res, err, 'creating paypal order');
-    }
-  });
-
-  app.post('/api/billing/paypal/capture-order', requireAuthMiddleware, billingIpLimiter, billingUserLimiter, async (req, res) => {
-    try {
-      const resolved = await resolveRequestUser(req);
-      if (resolved.ok === false) {
-        return res.status(resolved.status).json({ error: resolved.error });
-      }
-      if (resolved.user.isDemo) {
-        return res.status(401).json({ error: 'Please sign in to capture PayPal payment.' });
-      }
-      const cfg = getBillingEnvConfig();
-      if (!cfg.paypalClientId || !cfg.paypalClientSecret) {
-        return res.status(503).json({ error: 'PayPal billing is not configured on this server.' });
-      }
-
-      const orderId = String(req.body?.orderId || '').trim();
-      if (!/^[A-Za-z0-9_-]{6,40}$/.test(orderId)) {
-        return res.status(400).json({ error: 'Invalid PayPal order identifier.' });
-      }
-
-      const accessToken = await fetchPayPalAccessToken(cfg.paypalApiBase, cfg.paypalClientId, cfg.paypalClientSecret);
-      const captureResp = await fetch(`${cfg.paypalApiBase}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      const captureData: any = await safeParseResponseJson(captureResp);
-      if (!captureResp.ok) {
-        throw Object.assign(new Error(captureData?.message || 'Unable to capture PayPal payment.'), {
-          status: captureResp.status || 502,
-        });
-      }
-
-      if (captureData?.status !== 'COMPLETED') {
-        return res.status(402).json({ error: `PayPal order status is "${captureData?.status || 'INCOMPLETE'}".` });
-      }
-
-      const unit = captureData?.purchase_units?.[0];
-      const cap = unit?.payments?.captures?.[0];
-      if (!cap || cap.status !== 'COMPLETED') {
-        return res.status(402).json({ error: 'PayPal capture was not completed.' });
-      }
-
-      const [ownerId, packsStr] = String(unit?.custom_id || cap?.custom_id || ':').split(':');
-      if (ownerId && ownerId !== resolved.user.userId) {
-        return res.status(403).json({ error: 'This PayPal order does not belong to the signed-in account.' });
-      }
-
-      const paidCents = Math.round(Number(cap?.amount?.value || 0) * 100);
-      const parsedPacks = Number(packsStr || 0);
-      const packs =
-        parsedPacks > 0 && paidCents >= parsedPacks * PACK_PRICE_USD_CENTS
-          ? parsedPacks
-          : Math.floor(paidCents / PACK_PRICE_USD_CENTS);
-
-      if (packs <= 0) {
-        return res.status(400).json({ error: 'Captured PayPal amount is below one token pack ($0.89).' });
-      }
-
-      const tokens = packs * TOKENS_PER_PACK;
-      const result = await creditPurchasedTokensPg({
-        userId: resolved.user.userId,
-        email: resolved.user.email,
-        tokens,
-        amountUsdCents: paidCents,
-        provider: 'paypal',
-        externalRef: `paypal:${orderId}`,
-        description: `PayPal Checkout: +${tokens.toLocaleString()} tokens ($${(paidCents / 100).toFixed(2)})`,
-      });
-
-      res.json({
-        ok: true,
-        alreadyProcessed: result.alreadyProcessed,
-        tokensAdded: result.alreadyProcessed ? 0 : tokens,
-        wallet: result.wallet,
-      });
-    } catch (err) {
-      sendJsonError(res, err, 'capturing paypal payment');
-    }
-  });
 
   // --- PROFILE PREFERENCES, GLOSSARY & DATA EXPORT ---
   app.get('/api/profile/preferences', async (req, res) => {
@@ -2871,11 +2916,15 @@ Source Text: "${text}"`;
       };
 
       if (enableCallback) {
+        const cbSecret = getMeetingBaasCallbackSecret();
+        if (!cbSecret) {
+          return res.status(503).json({ error: 'MEETING_BAAS_CALLBACK_SECRET is required when callback is enabled.' });
+        }
         payload.callback_enabled = true;
         payload.callback_config = {
           url: `${httpBase}/api/meeting-agent/callback`,
           method: 'POST',
-          secret: MEETING_BAAS_CALLBACK_SECRET,
+          secret: cbSecret,
         };
       }
 
@@ -2966,6 +3015,7 @@ Source Text: "${text}"`;
       }
 
       const { httpBase } = getBaseUrls(req);
+      const cbSecret = getMeetingBaasCallbackSecret();
       const mbResponse = await meetingBaasFetch('/v2/bots/scheduled', {
         method: 'POST',
         body: JSON.stringify({
@@ -2974,12 +3024,16 @@ Source Text: "${text}"`;
           join_at: new Date(joinAt).toISOString(),
           transcription_enabled: true,
           transcription_config: { provider: transcriptionProvider === 'elevenlabs' ? 'gladia' : transcriptionProvider },
-          callback_enabled: true,
-          callback_config: {
-            url: `${httpBase}/api/meeting-agent/callback`,
-            method: 'POST',
-            secret: MEETING_BAAS_CALLBACK_SECRET,
-          },
+          ...(cbSecret
+            ? {
+                callback_enabled: true,
+                callback_config: {
+                  url: `${httpBase}/api/meeting-agent/callback`,
+                  method: 'POST',
+                  secret: cbSecret,
+                },
+              }
+            : {}),
         }),
       });
       res.status(201).json(mbResponse);
@@ -3286,9 +3340,13 @@ Source Text: "${text}"`;
   // Per-bot direct Callback endpoint (verifies x-mb-secret)
   app.post('/api/meeting-agent/callback', async (req, res) => {
     try {
+      const expectedSecret = getMeetingBaasCallbackSecret();
+      if (!expectedSecret) {
+        return res.status(401).json({ error: 'Callback verification requires MEETING_BAAS_CALLBACK_SECRET.' });
+      }
       const providedSecret = String(req.headers['x-mb-secret'] || '');
       const a = Buffer.from(providedSecret, 'utf8');
-      const b = Buffer.from(MEETING_BAAS_CALLBACK_SECRET, 'utf8');
+      const b = Buffer.from(expectedSecret, 'utf8');
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
         return res.status(401).json({ error: 'Invalid callback secret.' });
       }
@@ -4667,6 +4725,53 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     }
   });
 
+  function sanitizeEmailHeaderTitle(rawTitle: string): string {
+    return String(rawTitle || 'Contract Agreement')
+      .replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ')
+      .trim()
+      .slice(0, 140) || 'Contract Agreement';
+  }
+
+  function escapeEmailHtml(raw: string): string {
+    return String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function sanitizePublicContractPayload(contract: DbContractRecord) {
+    return {
+      id: contract.id,
+      title: contract.title,
+      contractType: contract.contractType,
+      jurisdictionCode: contract.jurisdictionCode,
+      jurisdictionName: contract.jurisdictionName,
+      governingLaw: contract.governingLaw,
+      language: contract.language,
+      localizedLanguage: contract.localizedLanguage,
+      currency: contract.currency,
+      contractValue: contract.contractValue,
+      counterpartyName: contract.counterpartyName,
+      counterpartyEmail: contract.counterpartyEmail,
+      status: contract.status,
+      summary: contract.summary,
+      clauses: contract.clauses,
+      bodyMarkdown: contract.bodyMarkdown,
+      localizedTitle: contract.localizedTitle,
+      localizedBody: contract.localizedBody,
+      sentAt: contract.sentAt,
+      signedAt: contract.signedAt,
+      signerName: contract.signerName,
+      signerTitle: contract.signerTitle,
+      signerEmail: contract.signerEmail,
+      signerVerified: contract.signerVerified,
+      signerVerifiedAt: contract.signerVerifiedAt,
+      signerVerificationMethod: contract.signerVerificationMethod,
+    };
+  }
+
   async function sendTransactionalOtpEmail(params: {
     to: string;
     contractTitle: string;
@@ -4674,12 +4779,13 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
     expiresInMinutes: number;
   }): Promise<void> {
     const fromEmail = (process.env.EMAIL_FROM || 'no-reply@olho.ai').trim();
-    const subject = `Olho AI Verification Code (${params.otpCode}) — ${params.contractTitle}`;
-    const text = `Your one-time verification code to sign "${params.contractTitle}" is ${params.otpCode}. It expires in ${params.expiresInMinutes} minutes. If you did not request this code, you can ignore this email.`;
+    const safeTitle = sanitizeEmailHeaderTitle(params.contractTitle);
+    const subject = 'Olho AI — Contract Signing Verification Code';
+    const text = `Your one-time verification code to sign "${safeTitle}" is ${params.otpCode}. It expires in ${params.expiresInMinutes} minutes. If you did not request this code, you can ignore this email.`;
     const html = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:20px;color:#171B1C">
       <h2 style="margin:0 0 12px">Contract Signing Verification Code</h2>
-      <p>Use this one-time code to verify your email address before executing <strong>${params.contractTitle.replace(/[<>&]/g, '')}</strong>:</p>
-      <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:14px 18px;background:#F2EFE8;border-radius:10px;display:inline-block;margin:12px 0">${params.otpCode}</div>
+      <p>Use this one-time code to verify your email address before executing <strong>${escapeEmailHtml(safeTitle)}</strong>:</p>
+      <div style="font-size:28px;font-weight:700;letter-spacing:6px;padding:14px 18px;background:#F2EFE8;border-radius:10px;display:inline-block;margin:12px 0">${escapeEmailHtml(params.otpCode)}</div>
       <p style="color:#5C5447;font-size:13px">This code expires in ${params.expiresInMinutes} minutes.</p>
     </div>`;
 
@@ -4751,7 +4857,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       const resp = await fetch(safeWebhookUrl.toString(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ to: params.to, from: fromEmail, subject, text, html, contractTitle: params.contractTitle }),
+        body: JSON.stringify({ to: params.to, from: fromEmail, subject, text, html, contractTitle: safeTitle }),
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
       });
@@ -4769,45 +4875,15 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
 
   app.get('/api/contracts/public/:token', publicReadLimiter, async (req, res) => {
     try {
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('Cache-Control', 'no-store');
       const token = String(req.params.token || '').trim();
       const contract = await getPublicContractByToken(token);
       if (!contract) {
         return res.status(404).json({ error: 'This contract link is invalid, expired, or has been revoked.' });
       }
       res.json({
-        contract: {
-          id: contract.id,
-          title: contract.title,
-          contractType: contract.contractType,
-          jurisdictionCode: contract.jurisdictionCode,
-          jurisdictionName: contract.jurisdictionName,
-          governingLaw: contract.governingLaw,
-          language: contract.language,
-          localizedLanguage: contract.localizedLanguage,
-          currency: contract.currency,
-          contractValue: contract.contractValue,
-          counterpartyName: contract.counterpartyName,
-          counterpartyEmail: contract.counterpartyEmail,
-          status: contract.status,
-          summary: contract.summary,
-          clauses: contract.clauses,
-          bodyMarkdown: contract.bodyMarkdown,
-          localizedTitle: contract.localizedTitle,
-          localizedBody: contract.localizedBody,
-          sentAt: contract.sentAt,
-          signedAt: contract.signedAt,
-          signerName: contract.signerName,
-          signerTitle: contract.signerTitle,
-          signerEmail: contract.signerEmail,
-          signatureData: contract.signatureData,
-          signerIp: contract.signerIp,
-          signerVerified: contract.signerVerified,
-          signerVerifiedAt: contract.signerVerifiedAt,
-          signerVerificationMethod: contract.signerVerificationMethod,
-          totalViews: contract.totalViews,
-          uniqueViews: contract.uniqueViews,
-          maxScrollPct: contract.maxScrollPct,
-        },
+        contract: sanitizePublicContractPayload(contract),
       });
     } catch (err) {
       sendJsonError(res, err, 'loading shared contract');
@@ -4816,6 +4892,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
 
   app.post('/api/contracts/public/:token/track', publicReadLimiter, async (req, res) => {
     try {
+      res.setHeader('Referrer-Policy', 'no-referrer');
       const token = String(req.params.token || '').trim();
       const rawType = String(req.body?.eventType || 'viewed');
       const eventType = (['link_clicked', 'viewed', 'scroll_milestone'].includes(rawType)
@@ -4840,10 +4917,6 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       res.json({
         ok: true,
         status: updated.status,
-        totalViews: updated.totalViews,
-        uniqueViews: updated.uniqueViews,
-        totalReadSeconds: updated.totalReadSeconds,
-        maxScrollPct: updated.maxScrollPct,
       });
     } catch (err) {
       sendJsonError(res, err, 'tracking contract interaction');
@@ -4852,6 +4925,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
 
   app.post('/api/contracts/public/:token/request-otp', publicOtpIpLimiter, publicOtpTargetLimiter, async (req, res) => {
     try {
+      res.setHeader('Referrer-Policy', 'no-referrer');
       const token = String(req.params.token || '').trim();
       const otpResult = await createContractSigningOtp({
         token,
@@ -4880,6 +4954,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
 
   app.post('/api/contracts/public/:token/sign', publicSignIpLimiter, publicSignTargetLimiter, async (req, res) => {
     try {
+      res.setHeader('Referrer-Policy', 'no-referrer');
       const token = String(req.params.token || '').trim();
       const result = await signPublicContract({
         token,
@@ -4894,7 +4969,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       if (result.ok === false) {
         return res.status(result.status).json({ error: result.error });
       }
-      res.json({ ok: true, contract: result.contract });
+      res.json({ ok: true, contract: sanitizePublicContractPayload(result.contract) });
     } catch (err) {
       sendJsonError(res, err, 'signing contract');
     }
@@ -4902,6 +4977,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
 
   app.post('/api/contracts/public/:token/decline', publicSignIpLimiter, publicSignTargetLimiter, async (req, res) => {
     try {
+      res.setHeader('Referrer-Policy', 'no-referrer');
       const token = String(req.params.token || '').trim();
       const result = await declinePublicContract({
         token,
@@ -4913,7 +4989,7 @@ Tailor dispute resolution to ${jur.arbitrationBody}, electronic execution to ${j
       if (result.ok === false) {
         return res.status(result.status).json({ error: result.error });
       }
-      res.json({ ok: true, contract: result.contract });
+      res.json({ ok: true, contract: sanitizePublicContractPayload(result.contract) });
     } catch (err) {
       sendJsonError(res, err, 'declining contract');
     }
@@ -6158,6 +6234,55 @@ Write rigorous academic/institutional prose using inline citation brackets like 
       return res.json({ events });
     } catch (err) {
       sendJsonError(res, err, 'loading admin activity');
+    }
+  });
+
+  app.get('/api/admin/authgear/status', requireAdminMiddleware, adminLimiter, async (req, res) => {
+    try {
+      const cfg = getAuthgearConfig();
+      const probe = req.query?.probe === '1' || req.query?.probe === 'true';
+      let probeResult: { ok: boolean; typename?: string | null; error?: string } | null = null;
+      if (probe && cfg.configured) {
+        try {
+          const gql = await executeAuthgearAdminGraphql({ query: '{ __typename }' });
+          probeResult = {
+            ok: !Array.isArray(gql.data?.errors) || gql.data.errors.length === 0,
+            typename: gql.data?.data?.__typename ?? null,
+            error: Array.isArray(gql.data?.errors) && gql.data.errors[0]?.message ? String(gql.data.errors[0].message) : undefined,
+          };
+        } catch (err: any) {
+          probeResult = { ok: false, error: err?.message || 'Authgear probe failed.' };
+        }
+      }
+      return res.json({
+        configured: cfg.configured,
+        endpoint: cfg.endpoint,
+        projectId: cfg.projectId,
+        missing: cfg.missing,
+        probe: probeResult,
+      });
+    } catch (err) {
+      sendJsonError(res, err, 'checking authgear status');
+    }
+  });
+
+  app.post('/api/admin/authgear/graphql', requireAdminMiddleware, adminLimiter, async (req, res) => {
+    try {
+      const query = typeof req.body?.query === 'string' ? req.body.query.trim() : '';
+      if (!query) {
+        return res.status(400).json({ error: 'GraphQL query is required.' });
+      }
+      const variables =
+        req.body?.variables && typeof req.body.variables === 'object' && !Array.isArray(req.body.variables)
+          ? req.body.variables
+          : undefined;
+      const operationName =
+        typeof req.body?.operationName === 'string' ? req.body.operationName : undefined;
+
+      const result = await executeAuthgearAdminGraphql({ query, variables, operationName });
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      sendJsonError(res, err, 'executing authgear graphql');
     }
   });
 

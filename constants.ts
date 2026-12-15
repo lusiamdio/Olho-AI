@@ -934,7 +934,7 @@ export const AFRITRANSLATE_MODELS: AfriTranslateModel[] = [
     price: '$0.89 / 100 tokens',
     isFeatured: true,
     features: [
-      'Instant verified top-ups via Stripe Card or PayPal',
+      'Instant verified top-ups via Stripe',
       'Purchased tokens never expire & stack with monthly free allowance',
       'Monthly free 1,000 tokens always consumed first',
       'Transparent token usage ledger synced to your account',
@@ -958,7 +958,7 @@ export const ADD_ONS: AddOn[] = [
     description: 'Essential top-up pack for translations and AI intelligence requests.',
     price: '$0.89',
     icon: VoiceIcon,
-    features: ['100 non-expiring tokens', '$0.89 one-time via Stripe or PayPal', 'Instant account credit'],
+    features: ['100 non-expiring tokens', '$0.89 one-time via Stripe', 'Instant account credit'],
   },
   {
     name: '500 Tokens',

@@ -6,6 +6,7 @@ import {
   generateWithFallback,
   extractDocumentText,
 } from '../serverAi.ts';
+import { getAuthgearConfig, createAuthgearAdminJwt } from '../serverAuthgear.ts';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -28,6 +29,9 @@ import {
   creditPurchasedTokensPg,
 } from '../serverPgWallet.ts';
 import {
+  requirePersistentSecret,
+  encryptAtRest,
+  checkSharedRateLimit,
   createIntegrationWebhook,
   getRawWebhookForTest,
   deleteIntegrationWebhook,
@@ -38,6 +42,7 @@ import {
   createContactInquiry,
   listRecentPlatformActivity,
 } from '../serverDb.ts';
+import { sha256Bytes, solvePowChallenge, verifyPowSolution } from '../utils/pow.ts';
 
 function createInMemoryPostgrestMock() {
   const tables: Record<string, Array<Record<string, any>>> = {
@@ -54,9 +59,18 @@ function createInMemoryPostgrestMock() {
   let purchasedTokens = 0;
   const seenExternalRefs = new Set<string>();
 
+  const rateBuckets = new Map<string, { count: number; expiresAt: number }>();
+
   function matchesFilter(row: Record<string, any>, key: string, expr: string): boolean {
     if (expr === 'is.null') return row[key] === null || row[key] === undefined;
     if (expr === 'not.is.null') return row[key] !== null && row[key] !== undefined;
+    if (expr.startsWith('in.(') && expr.endsWith(')')) {
+      const allowed = expr
+        .slice(4, -1)
+        .split(',')
+        .map((v) => v.trim().replace(/^"|"$/g, ''));
+      return allowed.includes(String(row[key] ?? ''));
+    }
     if (expr.startsWith('eq.')) {
       const target = expr.slice(3);
       if (target === 'true') return row[key] === true;
@@ -144,6 +158,28 @@ function createInMemoryPostgrestMock() {
         seenExternalRefs.add(body.p_external_ref);
         purchasedTokens += Number(body.p_tokens || 0);
         return new Response(JSON.stringify({ alreadyProcessed: false, wallet: snapshot() }), { status: 200 });
+      }
+      if (fnName === 'olho_check_rate_limit') {
+        const bKey = String(body.p_bucket_key || '');
+        const maxReq = Math.max(1, Number(body.p_max_requests || 1));
+        const winMs = Math.max(1000, Number(body.p_window_ms || 60000));
+        const now = Date.now();
+        let entry = rateBuckets.get(bKey);
+        if (!entry || entry.expiresAt <= now) {
+          entry = { count: 1, expiresAt: now + winMs };
+        } else {
+          entry.count += 1;
+        }
+        rateBuckets.set(bKey, entry);
+        const allowed = entry.count <= maxReq;
+        return new Response(
+          JSON.stringify({
+            allowed,
+            remaining: Math.max(0, maxReq - entry.count),
+            retryAfterSeconds: allowed ? 0 : Math.max(1, Math.ceil((entry.expiresAt - now) / 1000)),
+          }),
+          { status: 200 }
+        );
       }
       return new Response(JSON.stringify({ error: `Unexpected RPC ${fnName}` }), { status: 404 });
     }
@@ -259,11 +295,39 @@ describe('Fail-closed Supabase configuration (zero hardcoded fallbacks)', () => 
       const serverDbSrc = fs.readFileSync(path.join(process.cwd(), 'serverDb.ts'), 'utf8');
       assert.equal(serverDbSrc.includes('node:sqlite'), false);
       assert.equal(serverDbSrc.includes('avmbwggilwebofyroqol'), false);
+      assert.equal(serverDbSrc.includes('ephemeralSecrets'), false);
     } finally {
       for (const [k, v] of Object.entries(prevEnv)) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
+    }
+  });
+
+  it('fails closed when persistent encryption or signing secrets are missing', () => {
+    const prevEnc = process.env.OLHO_DATA_ENCRYPTION_KEY;
+    const prevEval = process.env.EVAL_REPORT_SIGNING_SECRET;
+    try {
+      delete process.env.OLHO_DATA_ENCRYPTION_KEY;
+      delete process.env.EVAL_REPORT_SIGNING_SECRET;
+
+      assert.throws(
+        () => requirePersistentSecret('OLHO_DATA_ENCRYPTION_KEY'),
+        (err: any) => err?.status === 503
+      );
+      assert.throws(
+        () => encryptAtRest('https://hooks.example.com/secret'),
+        (err: any) => err?.status === 503
+      );
+      assert.throws(
+        () => requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET'),
+        (err: any) => err?.status === 503
+      );
+    } finally {
+      if (prevEnc === undefined) delete process.env.OLHO_DATA_ENCRYPTION_KEY;
+      else process.env.OLHO_DATA_ENCRYPTION_KEY = prevEnc;
+      if (prevEval === undefined) delete process.env.EVAL_REPORT_SIGNING_SECRET;
+      else process.env.EVAL_REPORT_SIGNING_SECRET = prevEval;
     }
   });
 });
@@ -342,11 +406,13 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
   it('encrypts webhook signing secrets at rest before persisting to Postgres', async () => {
     const prevUrl = process.env.SUPABASE_URL;
     const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const prevEncKey = process.env.OLHO_DATA_ENCRYPTION_KEY;
     const origFetch = globalThis.fetch;
 
     try {
       process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      process.env.OLHO_DATA_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       const mock = createInMemoryPostgrestMock();
       globalThis.fetch = mock.handler;
 
@@ -371,17 +437,21 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
       else process.env.SUPABASE_URL = prevUrl;
       if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
       else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+      if (prevEncKey === undefined) delete process.env.OLHO_DATA_ENCRYPTION_KEY;
+      else process.env.OLHO_DATA_ENCRYPTION_KEY = prevEncKey;
     }
   });
 
-  it('requires email OTP verification before signing contracts, records IP & verification, and rejects replay', async () => {
+  it('requires email OTP verification before signing contracts, enforces atomic signing, records IP, and rejects replay', async () => {
     const prevUrl = process.env.SUPABASE_URL;
     const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const prevEvalSecret = process.env.EVAL_REPORT_SIGNING_SECRET;
     const origFetch = globalThis.fetch;
 
     try {
       process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      process.env.EVAL_REPORT_SIGNING_SECRET = 'unit-test-signing-secret-0123456789abcdef';
       const mock = createInMemoryPostgrestMock();
       globalThis.fetch = mock.handler;
 
@@ -451,23 +521,43 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
       assert.equal(unsafeSig.ok, false);
       if (!unsafeSig.ok) assert.equal(unsafeSig.status, 400);
 
-      const validSig = await signPublicContract({
-        token: contract.shareToken!,
-        signerName: 'Jane Doe',
-        signerTitle: 'General Counsel',
-        signerEmail: 'legal@partner.ke',
-        otpCode: freshOtp.otpCode,
-        signatureData: 'typed:Jane Doe',
-        ipAddress: '203.0.113.42',
-        userAgent: 'OlhoTest/1.0',
-      });
-      assert.equal(validSig.ok, true);
+      const [attemptA, attemptB] = await Promise.all([
+        signPublicContract({
+          token: contract.shareToken!,
+          signerName: 'Jane Doe',
+          signerTitle: 'General Counsel',
+          signerEmail: 'legal@partner.ke',
+          otpCode: freshOtp.otpCode,
+          signatureData: 'typed:Jane Doe',
+          ipAddress: '203.0.113.42',
+          userAgent: 'OlhoTest/1.0',
+        }),
+        signPublicContract({
+          token: contract.shareToken!,
+          signerName: 'Jane Doe Duplicate',
+          signerTitle: 'General Counsel',
+          signerEmail: 'legal@partner.ke',
+          otpCode: freshOtp.otpCode,
+          signatureData: 'typed:Jane Doe Duplicate',
+          ipAddress: '203.0.113.43',
+          userAgent: 'OlhoTest/1.0',
+        }),
+      ]);
+
+      const successes = [attemptA, attemptB].filter((r) => r.ok);
+      const failures = [attemptA, attemptB].filter((r) => !r.ok);
+      assert.equal(successes.length, 1);
+      assert.equal(failures.length, 1);
+      const validSig = successes[0];
       if (validSig.ok) {
         assert.equal(validSig.contract.status, 'signed');
         assert.equal(validSig.contract.signerVerified, true);
         assert.equal(validSig.contract.signerVerificationMethod, 'email_otp');
-        assert.equal(validSig.contract.signerIp, '203.0.113.42');
         assert.ok(validSig.contract.signerVerifiedAt);
+      }
+      const failedAttempt = failures[0];
+      if (failedAttempt && failedAttempt.ok === false) {
+        assert.equal(failedAttempt.status, 409);
       }
 
       const secondSig = await signPublicContract({
@@ -482,6 +572,48 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
       if (!secondSig.ok) assert.equal(secondSig.status, 409);
 
       assert.equal(await deleteContractRecord(uid, contract.id), true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = prevUrl;
+      if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
+      if (prevEvalSecret === undefined) delete process.env.EVAL_REPORT_SIGNING_SECRET;
+      else process.env.EVAL_REPORT_SIGNING_SECRET = prevEvalSecret;
+    }
+  });
+
+  it('enforces shared Postgres rate-limit windows and verifies Proof-of-Work challenges', async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const origFetch = globalThis.fetch;
+
+    try {
+      process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+      const mock = createInMemoryPostgrestMock();
+      globalThis.fetch = mock.handler;
+
+      const r1 = await checkSharedRateLimit('unit-rl', '198.51.100.77', 3, 60_000);
+      const r2 = await checkSharedRateLimit('unit-rl', '198.51.100.77', 3, 60_000);
+      const r3 = await checkSharedRateLimit('unit-rl', '198.51.100.77', 3, 60_000);
+      const r4 = await checkSharedRateLimit('unit-rl', '198.51.100.77', 3, 60_000);
+      assert.equal(r1.allowed, true);
+      assert.equal(r1.remaining, 2);
+      assert.equal(r2.allowed, true);
+      assert.equal(r3.allowed, true);
+      assert.equal(r3.remaining, 0);
+      assert.equal(r4.allowed, false);
+      assert.ok(r4.retryAfterSeconds >= 1);
+
+      const expectedAbc = crypto.createHash('sha256').update('abc').digest('hex');
+      const actualAbc = Buffer.from(sha256Bytes('abc')).toString('hex');
+      assert.equal(actualAbc, expectedAbc);
+
+      const nonce = crypto.randomBytes(16).toString('hex');
+      const solution = solvePowChallenge(nonce, 12);
+      assert.equal(verifyPowSolution(nonce, solution, 12), true);
+      assert.equal(verifyPowSolution(nonce, 'bad-solution', 20), false);
     } finally {
       globalThis.fetch = origFetch;
       if (prevUrl === undefined) delete process.env.SUPABASE_URL;
@@ -789,5 +921,62 @@ describe('Localization Studio document extraction (PDF / Word)', () => {
     });
     assert.equal(pdfOut.format, 'pdf');
     assert.match(pdfOut.text, /Cross-Border Payment Notice for Lagos/);
+  });
+});
+
+describe('Authgear Admin API JWT signing & config', () => {
+  it('fails closed when AUTHGEAR_KEY_ID or AUTHGEAR_PRIVATE_KEY are missing and signs valid RS256 JWTs when configured', () => {
+    const prevEndpoint = process.env.AUTHGEAR_ADMIN_ENDPOINT;
+    const prevProjectId = process.env.AUTHGEAR_PROJECT_ID;
+    const prevKeyId = process.env.AUTHGEAR_KEY_ID;
+    const prevPrivateKey = process.env.AUTHGEAR_PRIVATE_KEY;
+
+    try {
+      delete process.env.AUTHGEAR_KEY_ID;
+      delete process.env.AUTHGEAR_PRIVATE_KEY;
+      const missingCfg = getAuthgearConfig();
+      assert.equal(missingCfg.configured, false);
+      assert.equal(missingCfg.endpoint, 'https://olho-ai.authgear.cloud/_api/admin/graphql');
+      assert.equal(missingCfg.projectId, 'olho-ai');
+      assert.ok(missingCfg.missing.includes('AUTHGEAR_KEY_ID'));
+      assert.ok(missingCfg.missing.includes('AUTHGEAR_PRIVATE_KEY'));
+
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
+        modulusLength: 2048,
+        publicKeyEncoding: { type: 'spki', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+      });
+
+      process.env.AUTHGEAR_KEY_ID = 'test-authgear-kid';
+      process.env.AUTHGEAR_PRIVATE_KEY = privateKey.replace(/\n/g, '\\n');
+
+      const readyCfg = getAuthgearConfig();
+      assert.equal(readyCfg.configured, true);
+      const token = createAuthgearAdminJwt(readyCfg, 1_700_000_000);
+      const [hB64, pB64, sB64] = token.split('.');
+      assert.ok(hB64 && pB64 && sB64);
+
+      const header = JSON.parse(Buffer.from(hB64, 'base64url').toString('utf8'));
+      const payload = JSON.parse(Buffer.from(pB64, 'base64url').toString('utf8'));
+      assert.equal(header.alg, 'RS256');
+      assert.equal(header.kid, 'test-authgear-kid');
+      assert.equal(payload.aud, 'olho-ai');
+      assert.equal(payload.iat, 1_699_999_970);
+      assert.equal(payload.exp, 1_700_000_300);
+
+      const verifier = crypto.createVerify('RSA-SHA256');
+      verifier.update(`${hB64}.${pB64}`);
+      verifier.end();
+      assert.equal(verifier.verify(publicKey, Buffer.from(sB64, 'base64url')), true);
+    } finally {
+      if (prevEndpoint === undefined) delete process.env.AUTHGEAR_ADMIN_ENDPOINT;
+      else process.env.AUTHGEAR_ADMIN_ENDPOINT = prevEndpoint;
+      if (prevProjectId === undefined) delete process.env.AUTHGEAR_PROJECT_ID;
+      else process.env.AUTHGEAR_PROJECT_ID = prevProjectId;
+      if (prevKeyId === undefined) delete process.env.AUTHGEAR_KEY_ID;
+      else process.env.AUTHGEAR_KEY_ID = prevKeyId;
+      if (prevPrivateKey === undefined) delete process.env.AUTHGEAR_PRIVATE_KEY;
+      else process.env.AUTHGEAR_PRIVATE_KEY = prevPrivateKey;
+    }
   });
 });

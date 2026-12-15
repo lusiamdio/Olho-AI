@@ -277,6 +277,18 @@ const TranslatorApp: React.FC<{
     }, [currentUser]);
 
     const handleLogout = async () => {
+        try {
+            const { data } = await supabase.auth.getSession();
+            const token = data?.session?.access_token;
+            if (token) {
+                await fetch('/api/auth/signout', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` },
+                }).catch(() => undefined);
+            }
+        } catch {
+            // ignore signout proxy error
+        }
         await supabase.auth.signOut();
         setCurrentUser(null);
         onSignedOut();
@@ -533,24 +545,7 @@ const TranslatorApp: React.FC<{
                     wallet={wallet}
                     isDemo={false}
                     onBack={() => handleSetView('pricing')}
-                    onPaymentVerified={(tokensAdded, updatedWallet) => {
-                        setLastCreditedTokens(tokensAdded);
-                        setWallet(updatedWallet);
-                        setCurrentUser((prev) =>
-                            prev
-                                ? {
-                                      ...prev,
-                                      plan: (updatedWallet.plan as User['plan']) || prev.plan,
-                                      token_balance: updatedWallet.availableTokens,
-                                      purchased_tokens: updatedWallet.purchasedTokens,
-                                  }
-                                : prev
-                        );
-                        onNavigate('/payment-success', { replace: true });
-                        void refreshWallet();
-                    }}
                     onRequireAuth={handleLogout}
-                    onContactSales={() => handleSetView('contact')}
                 />
             );
         }

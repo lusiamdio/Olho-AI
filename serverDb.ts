@@ -1,33 +1,28 @@
 import crypto from 'crypto';
 import { getSupabaseConfig } from './serverPgWallet.ts';
 
-// --- Runtime Secrets (sourced from environment variables; never written to disk/DB) ---
-const ephemeralSecrets = new Map<string, string>();
-const warnedSecrets = new Set<string>();
+// --- Runtime Secrets (sourced strictly from environment variables; fail closed when unset) ---
+export function getMissingPersistentSecrets(): string[] {
+  return ['OLHO_DATA_ENCRYPTION_KEY', 'EVAL_REPORT_SIGNING_SECRET'].filter(
+    (k) => !(process.env[k] || '').trim()
+  );
+}
 
-export function getOrCreatePersistentSecret(key: string, envValue?: string): string {
+export function requirePersistentSecret(key: string, envValue?: string): string {
   const fromEnv = (envValue || process.env[key] || '').trim();
-  if (fromEnv) return fromEnv;
-
-  const existing = ephemeralSecrets.get(key);
-  if (existing) return existing;
-
-  const generated = crypto.randomBytes(32).toString('hex');
-  ephemeralSecrets.set(key, generated);
-  if (!warnedSecrets.has(key)) {
-    warnedSecrets.add(key);
-    console.warn(`[Security] ${key} is not set in environment variables; using an ephemeral in-memory key for this process.`);
+  if (!fromEnv) {
+    throw Object.assign(
+      new Error(`Required security secret ${key} is not configured in environment variables.`),
+      { status: 503 }
+    );
   }
-  return generated;
+  return fromEnv;
 }
 
 const ENC_PREFIX = 'enc:v1:';
 
 function getDataEncryptionKey(): Buffer {
-  const raw = (
-    process.env.OLHO_DATA_ENCRYPTION_KEY ||
-    getOrCreatePersistentSecret('OLHO_DATA_ENCRYPTION_KEY')
-  ).trim();
+  const raw = requirePersistentSecret('OLHO_DATA_ENCRYPTION_KEY', process.env.OLHO_DATA_ENCRYPTION_KEY);
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
     return Buffer.from(raw, 'hex');
   }
@@ -1654,7 +1649,7 @@ export async function trackPublicContractInteraction(params: {
 }
 
 function hashContractOtp(shareToken: string, signerEmail: string, otpCode: string): string {
-  const secret = getOrCreatePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+  const secret = requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
   return crypto
     .createHmac('sha256', secret)
     .update(`${shareToken}|${signerEmail.toLowerCase()}|${otpCode.trim()}`)
@@ -1883,7 +1878,7 @@ export async function signPublicContract(params: {
   const cleanUa = params.userAgent ? params.userAgent.slice(0, 240) : null;
 
   const matchingRows = await pgRest<Array<{ id: string }>>(
-    `contracts?share_token=eq.${enc(params.token)}`,
+    `contracts?share_token=eq.${enc(params.token)}&share_enabled=eq.true&status=in.(sent,viewed,draft)`,
     {
       method: 'PATCH',
       prefer: 'return=representation',
@@ -1905,7 +1900,15 @@ export async function signPublicContract(params: {
     }
   );
 
-  for (const row of Array.isArray(matchingRows) ? matchingRows : [{ id: pub.id }]) {
+  if (!Array.isArray(matchingRows) || matchingRows.length === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'This contract has already been executed, declined, or disabled.',
+    };
+  }
+
+  for (const row of matchingRows) {
     await recordContractEvent({
       contractId: row.id,
       eventType: 'otp_verified',
@@ -1954,7 +1957,7 @@ export async function declinePublicContract(params: {
   const reason = String(params.reason || 'Declined by counterparty').trim().slice(0, 400);
 
   const matchingRows = await pgRest<Array<{ id: string }>>(
-    `contracts?share_token=eq.${enc(params.token)}`,
+    `contracts?share_token=eq.${enc(params.token)}&share_enabled=eq.true&status=in.(sent,viewed,draft)`,
     {
       method: 'PATCH',
       prefer: 'return=representation',
@@ -1962,7 +1965,15 @@ export async function declinePublicContract(params: {
     }
   );
 
-  for (const row of Array.isArray(matchingRows) ? matchingRows : [{ id: pub.id }]) {
+  if (!Array.isArray(matchingRows) || matchingRows.length === 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'This contract has already been signed, declined, or disabled.',
+    };
+  }
+
+  for (const row of matchingRows) {
     await recordContractEvent({
       contractId: row.id,
       eventType: 'declined',
@@ -2091,7 +2102,7 @@ export async function getContractsAnalytics(userId: string) {
 
 // --- AI Evaluation, African Benchmarks, Continuous Lifecycle & Verifiable Reports ---
 function getEvalSigningSecret(): string {
-  return getOrCreatePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+  return requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
 }
 
 export function computeNextEvalRunIso(cadence: string, fromDate = new Date()): string | null {
@@ -2917,3 +2928,74 @@ export async function listRecentPlatformActivity(limit = 30): Promise<PlatformAc
     .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
     .slice(0, safeLimit);
 }
+
+// --- Shared Postgres-Backed Rate Limiting (with degraded local fallback when DB/RPC unavailable) ---
+const fallbackRateLimitWindows = new Map<string, number[]>();
+let warnedSharedRateLimitFallback = false;
+
+function checkFallbackLocalRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; remaining: number; retryAfterSeconds: number } {
+  const now = Date.now();
+  const recent = (fallbackRateLimitWindows.get(bucketKey) || []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= maxRequests) {
+    fallbackRateLimitWindows.set(bucketKey, recent);
+    const oldest = recent[0] ?? now;
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.max(1, Math.ceil((oldest + windowMs - now) / 1000)),
+    };
+  }
+  recent.push(now);
+  fallbackRateLimitWindows.set(bucketKey, recent);
+  if (fallbackRateLimitWindows.size > 5000) {
+    for (const [k, list] of fallbackRateLimitWindows.entries()) {
+      if (list.every((ts) => now - ts >= windowMs)) fallbackRateLimitWindows.delete(k);
+    }
+  }
+  return {
+    allowed: true,
+    remaining: Math.max(0, maxRequests - recent.length),
+    retryAfterSeconds: 0,
+  };
+}
+
+export async function checkSharedRateLimit(
+  bucket: string,
+  keyPart: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
+  const bucketKey = `${bucket}:${keyPart}`.slice(0, 240);
+  try {
+    const res = await pgRpc<{
+      allowed?: boolean;
+      remaining?: number;
+      retryAfterSeconds?: number;
+    }>('olho_check_rate_limit', {
+      p_bucket_key: bucketKey,
+      p_max_requests: maxRequests,
+      p_window_ms: windowMs,
+    });
+    if (res && typeof res.allowed === 'boolean') {
+      return {
+        allowed: res.allowed,
+        remaining: Math.max(0, Number(res.remaining ?? 0)),
+        retryAfterSeconds: Math.max(0, Number(res.retryAfterSeconds ?? 0)),
+      };
+    }
+  } catch (err: any) {
+    if (!warnedSharedRateLimitFallback) {
+      warnedSharedRateLimitFallback = true;
+      console.warn(
+        '[RateLimit] Shared Postgres rate-limit RPC unavailable; using process-local fallback:',
+        err?.message || err
+      );
+    }
+  }
+  return checkFallbackLocalRateLimit(bucketKey, maxRequests, windowMs);
+}
+

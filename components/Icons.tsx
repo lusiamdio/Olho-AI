@@ -265,18 +265,6 @@ export const GoogleIcon: React.FC<{className?: string}> = ({ className }) => (
     </svg>
 );
 
-export const PayPalIcon: React.FC<{className?: string}> = ({ className }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
-        <path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.946 5.05-4.336 6.794-9.116 6.794H9.468a.522.522 0 0 0-.516.435l-.922 6.094a.52.52 0 0 0 .515.597h3.84c.478 0 .882-.363.955-.838l.425-2.734a.952.952 0 0 1 .942-.806h.25c2.613 0 4.752-1.077 5.336-4.757.01-.06.02-.122.03-.186.202-1.304.103-2.316-.486-3.14-.59-1.026-1.66-1.492-3.132-1.492H8.72l-3.313 18.23c-.084.532.327.994.869.994z" />
-    </svg>
-);
-
-export const BankIcon: React.FC<{className?: string}> = ({ className }) => (
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={className}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0012 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75z" />
-    </svg>
-);
-
 export const VisaIcon: React.FC<{className?: string}> = ({ className }) => (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className={className}>
         <path d="M10.875 16.5H7.5L5.625 5.25h3.375l1.875 11.25z" />

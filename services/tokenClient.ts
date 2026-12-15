@@ -1,4 +1,5 @@
 import { supabase } from '../supabaseClient';
+import { solvePowChallenge } from '../utils/pow';
 import type {
   BillingConfig,
   TokenTransaction,
@@ -300,43 +301,6 @@ export async function verifyStripeSession(sessionId: string): Promise<{
   const data = await safeParseJson<any>(resp);
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to verify Stripe payment.');
-  }
-  notifyWalletChanged();
-  return data;
-}
-
-export async function createPayPalOrder(packs: number): Promise<{
-  orderId: string;
-  packs: number;
-  tokens: number;
-  amountUsdCents: number;
-}> {
-  const resp = await authorizedFetch('/api/billing/paypal/create-order', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ packs }),
-  });
-  const data = await safeParseJson<any>(resp);
-  if (!resp.ok) {
-    throw new Error(data?.error || 'Unable to create PayPal order.');
-  }
-  return data;
-}
-
-export async function capturePayPalOrder(orderId: string): Promise<{
-  ok: boolean;
-  alreadyProcessed: boolean;
-  tokensAdded: number;
-  wallet: TokenWallet;
-}> {
-  const resp = await authorizedFetch('/api/billing/paypal/capture-order', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ orderId }),
-  });
-  const data = await safeParseJson<any>(resp);
-  if (!resp.ok) {
-    throw new Error(data?.error || 'Unable to capture PayPal payment.');
   }
   notifyWalletChanged();
   return data;
@@ -953,16 +917,40 @@ export function safeHttpUrl(rawUrl?: string | null, allowRelative = false): stri
   }
 }
 
+async function getPublicRequestVerification(): Promise<{
+  headers: Record<string, string>;
+  powBody: Record<string, string>;
+}> {
+  const authHeaders = await getAuthHeaders();
+  if (authHeaders.Authorization) {
+    return { headers: authHeaders, powBody: {} };
+  }
+  const chResp = await fetch('/api/public/challenge', { cache: 'no-store' });
+  const chData = await safeParseJson<any>(chResp);
+  if (!chResp.ok || !chData?.challengeToken || !chData?.nonce || !chData?.difficulty) {
+    throw new Error(chData?.error || 'Unable to obtain security verification challenge.');
+  }
+  const powNonce = solvePowChallenge(String(chData.nonce), Number(chData.difficulty));
+  return {
+    headers: {},
+    powBody: {
+      powChallenge: String(chData.challengeToken),
+      powNonce,
+    },
+  };
+}
+
 export async function submitContactInquiry(payload: {
   name: string;
   company?: string;
   email: string;
   message: string;
 }): Promise<{ ok: boolean; inquiryId: string; createdAt: string }> {
+  const { headers, powBody } = await getPublicRequestVerification();
   const resp = await fetch('/api/contact', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ ...payload, ...powBody }),
   });
   const data = await safeParseJson<any>(resp);
   if (!resp.ok || data?._convertedFromHtml) {
@@ -977,10 +965,11 @@ export async function runPublicShowcaseTranslate(payload: {
   tone?: string;
   targetRegion?: string;
 }): Promise<any> {
+  const { headers, powBody } = await getPublicRequestVerification();
   const resp = await fetch('/api/public/showcase-translate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ ...payload, ...powBody }),
   });
   const data = await safeParseJson<any>(resp);
   if (!resp.ok || data?._convertedFromHtml) {

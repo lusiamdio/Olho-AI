@@ -214,7 +214,7 @@ const Pricing: React.FC<PricingProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
-              Select a bundle or custom pack count. Verified checkout credits your balance immediately via Stripe Card or PayPal.
+              Select a bundle or custom pack count. Verified checkout credits your balance immediately via Stripe.
             </p>
           </div>
 
@@ -453,7 +453,7 @@ const Pricing: React.FC<PricingProps> = ({
           <div>
             <h2 className="font-brand text-base font-bold">Token Audit Ledger</h2>
             <p className="text-xs text-[#5C5447] dark:text-[#B5AEA0]">
-              Server-verified debits, monthly grants, and Stripe / PayPal top-up credits.
+              Server-verified debits, monthly grants, and Stripe top-up credits.
             </p>
           </div>
 

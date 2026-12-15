@@ -310,16 +310,6 @@ export interface TokenTransaction {
 
 export interface BillingConfig {
   stripeConfigured: boolean;
-  paypalConfigured: boolean;
-  paypalClientId: string | null;
-  paypalEnv: 'live' | 'sandbox';
-  eftConfigured: boolean;
-  eftDetails: {
-    bankName: string;
-    accountName: string;
-    accountNumber: string;
-    branchCode: string;
-  } | null;
   currency: 'USD';
   tokensPerPack: number;
   packPriceUsdCents: number;
