@@ -1787,7 +1787,7 @@ async function startServer() {
   const PUBLIC_POW_TTL_MS = 180_000;
 
   function signPowChallengePayload(payloadB64: string): string {
-    const secret = requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+    const secret = requirePersistentSecret('AUTHGEAR_SIGNING_SECRET', process.env.AUTHGEAR_SIGNING_SECRET);
     return crypto.createHmac('sha256', secret).update(`pow:${payloadB64}`).digest('hex');
   }
 

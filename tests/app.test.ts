@@ -306,10 +306,10 @@ describe('Fail-closed Supabase configuration (zero hardcoded fallbacks)', () => 
 
   it('fails closed when persistent encryption or signing secrets are missing', () => {
     const prevEnc = process.env.OLHO_DATA_ENCRYPTION_KEY;
-    const prevEval = process.env.EVAL_REPORT_SIGNING_SECRET;
+    const prevSigning = process.env.AUTHGEAR_SIGNING_SECRET;
     try {
       delete process.env.OLHO_DATA_ENCRYPTION_KEY;
-      delete process.env.EVAL_REPORT_SIGNING_SECRET;
+      delete process.env.AUTHGEAR_SIGNING_SECRET;
 
       assert.throws(
         () => requirePersistentSecret('OLHO_DATA_ENCRYPTION_KEY'),
@@ -320,14 +320,14 @@ describe('Fail-closed Supabase configuration (zero hardcoded fallbacks)', () => 
         (err: any) => err?.status === 503
       );
       assert.throws(
-        () => requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET'),
+        () => requirePersistentSecret('AUTHGEAR_SIGNING_SECRET'),
         (err: any) => err?.status === 503
       );
     } finally {
       if (prevEnc === undefined) delete process.env.OLHO_DATA_ENCRYPTION_KEY;
       else process.env.OLHO_DATA_ENCRYPTION_KEY = prevEnc;
-      if (prevEval === undefined) delete process.env.EVAL_REPORT_SIGNING_SECRET;
-      else process.env.EVAL_REPORT_SIGNING_SECRET = prevEval;
+      if (prevSigning === undefined) delete process.env.AUTHGEAR_SIGNING_SECRET;
+      else process.env.AUTHGEAR_SIGNING_SECRET = prevSigning;
     }
   });
 });
@@ -445,13 +445,13 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
   it('requires email OTP verification before signing contracts, enforces atomic signing, records IP, and rejects replay', async () => {
     const prevUrl = process.env.SUPABASE_URL;
     const prevServiceRole = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const prevEvalSecret = process.env.EVAL_REPORT_SIGNING_SECRET;
+    const prevSigningSecret = process.env.AUTHGEAR_SIGNING_SECRET;
     const origFetch = globalThis.fetch;
 
     try {
       process.env.SUPABASE_URL = 'https://mock-project.supabase.co';
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
-      process.env.EVAL_REPORT_SIGNING_SECRET = 'unit-test-signing-secret-0123456789abcdef';
+      process.env.AUTHGEAR_SIGNING_SECRET = 'unit-test-signing-secret-0123456789abcdef';
       const mock = createInMemoryPostgrestMock();
       globalThis.fetch = mock.handler;
 
@@ -578,8 +578,8 @@ describe('Postgres token ledger, encrypted secrets, OTP contract signing, and ac
       else process.env.SUPABASE_URL = prevUrl;
       if (prevServiceRole === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
       else process.env.SUPABASE_SERVICE_ROLE_KEY = prevServiceRole;
-      if (prevEvalSecret === undefined) delete process.env.EVAL_REPORT_SIGNING_SECRET;
-      else process.env.EVAL_REPORT_SIGNING_SECRET = prevEvalSecret;
+      if (prevSigningSecret === undefined) delete process.env.AUTHGEAR_SIGNING_SECRET;
+      else process.env.AUTHGEAR_SIGNING_SECRET = prevSigningSecret;
     }
   });
 

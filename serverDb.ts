@@ -3,7 +3,7 @@ import { getSupabaseConfig } from './serverPgWallet.ts';
 
 // --- Runtime Secrets (sourced strictly from environment variables; fail closed when unset) ---
 export function getMissingPersistentSecrets(): string[] {
-  return ['OLHO_DATA_ENCRYPTION_KEY', 'EVAL_REPORT_SIGNING_SECRET'].filter(
+  return ['OLHO_DATA_ENCRYPTION_KEY', 'AUTHGEAR_SIGNING_SECRET'].filter(
     (k) => !(process.env[k] || '').trim()
   );
 }
@@ -1649,7 +1649,7 @@ export async function trackPublicContractInteraction(params: {
 }
 
 function hashContractOtp(shareToken: string, signerEmail: string, otpCode: string): string {
-  const secret = requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+  const secret = requirePersistentSecret('AUTHGEAR_SIGNING_SECRET', process.env.AUTHGEAR_SIGNING_SECRET);
   return crypto
     .createHmac('sha256', secret)
     .update(`${shareToken}|${signerEmail.toLowerCase()}|${otpCode.trim()}`)
@@ -2102,7 +2102,7 @@ export async function getContractsAnalytics(userId: string) {
 
 // --- AI Evaluation, African Benchmarks, Continuous Lifecycle & Verifiable Reports ---
 function getEvalSigningSecret(): string {
-  return requirePersistentSecret('EVAL_REPORT_SIGNING_SECRET', process.env.EVAL_REPORT_SIGNING_SECRET);
+  return requirePersistentSecret('AUTHGEAR_SIGNING_SECRET', process.env.AUTHGEAR_SIGNING_SECRET);
 }
 
 export function computeNextEvalRunIso(cadence: string, fromDate = new Date()): string | null {
