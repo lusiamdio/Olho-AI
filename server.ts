@@ -1536,6 +1536,16 @@ async function startServer() {
     );
   });
 
+  function extractSupabaseAuthError(data: any, fallback: string): string {
+    const msg =
+      data?.error_description ||
+      data?.msg ||
+      data?.message ||
+      (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
+      data?.error_code;
+    return typeof msg === 'string' && msg.trim() ? msg.trim() : fallback;
+  }
+
   // Rate-limited authentication proxy endpoints
   app.post('/api/auth/signin', authIpLimiter, authEmailLimiter, async (req, res) => {
     try {
@@ -1557,8 +1567,12 @@ async function startServer() {
       });
       const data: any = await safeParseResponseJson(resp);
       if (!resp.ok || !data?.access_token || !data?.refresh_token) {
-        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 401).json({
-          error: data?.error_description || data?.msg || data?.message || 'Invalid login credentials.',
+        const errorMsg = extractSupabaseAuthError(data, 'Invalid login credentials.');
+        if (resp.status >= 500) {
+          console.warn(`[Auth Signin Upstream ${resp.status}]: ${errorMsg}`);
+        }
+        return res.status(resp.status >= 400 && resp.status < 600 ? resp.status : 401).json({
+          error: errorMsg,
         });
       }
       return res.json({
@@ -1610,8 +1624,10 @@ async function startServer() {
       });
       const data: any = await safeParseResponseJson(resp);
       if (!resp.ok) {
-        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 400).json({
-          error: data?.error_description || data?.msg || data?.message || 'Unable to create account.',
+        const errorMsg = extractSupabaseAuthError(data, `Unable to create account (HTTP ${resp.status}).`);
+        console.warn(`[Auth Signup Upstream ${resp.status}]: ${errorMsg}`);
+        return res.status(resp.status >= 400 && resp.status < 600 ? resp.status : 400).json({
+          error: errorMsg,
         });
       }
       const hasSession = Boolean(data?.access_token && data?.refresh_token);
@@ -1647,8 +1663,12 @@ async function startServer() {
       });
       const data: any = await safeParseResponseJson(resp);
       if (!resp.ok) {
-        return res.status(resp.status >= 400 && resp.status < 500 ? resp.status : 400).json({
-          error: data?.error_description || data?.msg || data?.message || 'Unable to send password reset email.',
+        const errorMsg = extractSupabaseAuthError(data, 'Unable to send password reset email.');
+        if (resp.status >= 500) {
+          console.warn(`[Auth Reset Upstream ${resp.status}]: ${errorMsg}`);
+        }
+        return res.status(resp.status >= 400 && resp.status < 600 ? resp.status : 400).json({
+          error: errorMsg,
         });
       }
       return res.json({ ok: true });
