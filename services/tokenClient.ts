@@ -1,4 +1,4 @@
-import { supabase } from '../supabaseClient';
+import { supabase, isSupabaseConfigured } from '../supabaseClient';
 import { solvePowChallenge } from '../utils/pow';
 import type {
   BillingConfig,
@@ -195,6 +195,24 @@ export async function authSignIn(
     body: JSON.stringify({ email, password }),
   });
   const data = await safeParseJson<any>(resp);
+  if (resp.status === 404 && data?._convertedFromHtml) {
+    if (!isSupabaseConfigured) {
+      throw new Error(
+        'Backend route /api/auth/signin was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+      );
+    }
+    const { data: sbData, error: sbError } = await supabase.auth.signInWithPassword({ email, password });
+    if (sbError || !sbData.session?.access_token || !sbData.session?.refresh_token) {
+      throw new Error(sbError?.message || 'Invalid login credentials.');
+    }
+    return {
+      session: {
+        access_token: sbData.session.access_token,
+        refresh_token: sbData.session.refresh_token,
+      },
+      user: sbData.user || null,
+    };
+  }
   if (!resp.ok || !data?.session?.access_token) {
     throw new Error(data?.error || 'Invalid login credentials.');
   }
@@ -217,6 +235,40 @@ export async function authSignUp(payload: {
     body: JSON.stringify(payload),
   });
   const data = await safeParseJson<any>(resp);
+  if (resp.status === 404 && data?._convertedFromHtml) {
+    if (!isSupabaseConfigured) {
+      throw new Error(
+        'Backend route /api/auth/signup was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+      );
+    }
+    const { data: sbData, error: sbError } = await supabase.auth.signUp({
+      email: payload.email.trim().toLowerCase(),
+      password: payload.password,
+      options: {
+        emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        data: {
+          name: (payload.name || '').trim().slice(0, 120),
+          profession: (payload.jobRole || '').trim().slice(0, 120),
+          company_name: (payload.companyName || '').trim().slice(0, 140),
+          job_role: (payload.jobRole || '').trim().slice(0, 120),
+          phone: (payload.phone || '').trim().slice(0, 40),
+          country: (payload.country || '').trim().slice(0, 80),
+          company_address: (payload.companyAddress || '').trim().slice(0, 200),
+        },
+      },
+    });
+    if (sbError) {
+      throw new Error(sbError.message || 'Unable to create account.');
+    }
+    const hasSession = Boolean(sbData.session?.access_token && sbData.session?.refresh_token);
+    return {
+      session: hasSession
+        ? { access_token: sbData.session!.access_token, refresh_token: sbData.session!.refresh_token }
+        : null,
+      user: sbData.user || null,
+      needsConfirmation: !hasSession,
+    };
+  }
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to create account.');
   }
@@ -230,6 +282,20 @@ export async function authResetPassword(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   });
   const data = await safeParseJson<any>(resp);
+  if (resp.status === 404 && data?._convertedFromHtml) {
+    if (!isSupabaseConfigured) {
+      throw new Error(
+        'Backend route /api/auth/reset-password was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+      );
+    }
+    const { error: sbError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+    });
+    if (sbError) {
+      throw new Error(sbError.message || 'Unable to send password reset email.');
+    }
+    return;
+  }
   if (!resp.ok) {
     throw new Error(data?.error || 'Unable to send password reset email.');
   }
