@@ -117,19 +117,27 @@ const AfricaNetwork3D: React.FC<AfricaNetwork3DProps> = ({ activeRegion, onSelec
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isDarkInit = themeRef.current === 'dark';
 
-    const isSoftwareGl = (() => {
+    const probeResult = (() => {
       try {
         const probe = document.createElement('canvas');
         const gl = probe.getContext('webgl2') || probe.getContext('webgl');
-        if (!gl) return true;
+        if (!gl) return { supported: false, isSoftwareGl: true };
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        const isSoftware = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
         gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        return { supported: true, isSoftwareGl: isSoftware };
       } catch {
-        return true;
+        return { supported: false, isSoftwareGl: true };
       }
     })();
+
+    if (!probeResult.supported) {
+      setWebglFailed(true);
+      return;
+    }
+
+    const isSoftwareGl = probeResult.isSoftwareGl;
 
     let renderer: THREE.WebGLRenderer;
     try {

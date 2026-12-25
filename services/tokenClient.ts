@@ -104,10 +104,19 @@ export async function safeParseJson<T = Record<string, any>>(resp: Response): Pr
     const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
     const h1Match = trimmed.match(/<h1[^>]*>([^<]+)<\/h1>/i);
     const detail = (h1Match?.[1] || titleMatch?.[1] || '').trim();
+    let reqPath = '';
+    if (resp.url) {
+      try {
+        reqPath = new URL(resp.url).pathname;
+      } catch {
+        reqPath = '';
+      }
+    }
+    const target = reqPath ? ` for ${reqPath}` : '';
     return {
       error: detail
-        ? `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}: ${detail}).`
-        : `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}). Please retry or refresh.`,
+        ? `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}${target}: ${detail}).`
+        : `Server returned an HTML response instead of JSON (HTTP ${resp.status || 502}${target}). Please retry or refresh.`,
       _convertedFromHtml: true,
     } as unknown as T;
   }
