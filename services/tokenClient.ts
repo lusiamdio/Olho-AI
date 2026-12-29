@@ -99,7 +99,7 @@ export async function getWsAuthQueryParams(): Promise<string> {
 export async function safeParseJson<T = Record<string, any>>(resp: Response): Promise<T> {
   const raw = await resp.text();
   const trimmed = raw.trim();
-  if (!trimmed) return {} as T;
+  if (!trimmed) return { _isEmpty: true } as unknown as T;
   if (trimmed.startsWith('<') || /^<!doctype\s+html/i.test(trimmed) || /^<html/i.test(trimmed)) {
     const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
     const h1Match = trimmed.match(/<h1[^>]*>([^<]+)<\/h1>/i);
@@ -126,8 +126,22 @@ export async function safeParseJson<T = Record<string, any>>(resp: Response): Pr
     return {
       error: `Invalid JSON response from server (HTTP ${resp.status || 502}).`,
       rawPreview: trimmed.slice(0, 160),
+      _isNonJson: true,
     } as unknown as T;
   }
+}
+
+function isMissingAuthProxyRoute(resp: Response, data: any): boolean {
+  if (resp.status === 404) {
+    const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+    return (
+      data?._convertedFromHtml === true ||
+      data?._isNonJson === true ||
+      data?._isEmpty === true ||
+      !contentType.includes('application/json')
+    );
+  }
+  return resp.status === 200 && data?._convertedFromHtml === true;
 }
 
 export async function authorizedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
@@ -195,10 +209,10 @@ export async function authSignIn(
     body: JSON.stringify({ email, password }),
   });
   const data = await safeParseJson<any>(resp);
-  if (resp.status === 404 && data?._convertedFromHtml) {
+  if (isMissingAuthProxyRoute(resp, data)) {
     if (!isSupabaseConfigured) {
       throw new Error(
-        'Backend route /api/auth/signin was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+        'Backend route /api/auth/signin was not found (HTTP 404). Deploy the full-stack server (npm start) or configure Supabase client variables (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
       );
     }
     const { data: sbData, error: sbError } = await supabase.auth.signInWithPassword({ email, password });
@@ -235,10 +249,10 @@ export async function authSignUp(payload: {
     body: JSON.stringify(payload),
   });
   const data = await safeParseJson<any>(resp);
-  if (resp.status === 404 && data?._convertedFromHtml) {
+  if (isMissingAuthProxyRoute(resp, data)) {
     if (!isSupabaseConfigured) {
       throw new Error(
-        'Backend route /api/auth/signup was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+        'Backend route /api/auth/signup was not found (HTTP 404). Deploy the full-stack server (npm start) or configure Supabase client variables (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
       );
     }
     const { data: sbData, error: sbError } = await supabase.auth.signUp({
@@ -282,10 +296,10 @@ export async function authResetPassword(email: string): Promise<void> {
     body: JSON.stringify({ email }),
   });
   const data = await safeParseJson<any>(resp);
-  if (resp.status === 404 && data?._convertedFromHtml) {
+  if (isMissingAuthProxyRoute(resp, data)) {
     if (!isSupabaseConfigured) {
       throw new Error(
-        'Backend route /api/auth/reset-password was not found (HTML 404). Deploy the full-stack server (npm start) or configure Supabase client variables.'
+        'Backend route /api/auth/reset-password was not found (HTTP 404). Deploy the full-stack server (npm start) or configure Supabase client variables (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).'
       );
     }
     const { error: sbError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {

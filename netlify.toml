@@ -1,0 +1,31 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# To proxy /api/* requests to your deployed Node backend (server.ts on Render, Railway, Fly.io, or Cloud Run),
+# uncomment this block and replace the placeholder URL with your backend origin:
+#
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR_BACKEND_ORIGIN/api/:splat"
+#   status = 200
+#   force = true
+
+# SPA fallback so client routes (/signin, /signup, /dashboard, etc.) resolve cleanly
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://*.supabase.co wss://*.supabase.co; frame-src 'self'; worker-src 'self' blob:"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), geolocation=(), payment=(self)"
